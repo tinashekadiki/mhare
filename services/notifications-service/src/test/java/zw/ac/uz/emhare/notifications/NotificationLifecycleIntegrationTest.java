@@ -102,6 +102,11 @@ class NotificationLifecycleIntegrationTest {
   }
 
   @Autowired NotificationService service;
+
+  @Autowired
+  zw.ac.uz.emhare.notifications.infrastructure.persistence.NotificationRequestAttachmentRepository
+      attachmentRepository;
+
   @Autowired NotificationRegister inboxRegister;
   @Autowired zw.ac.uz.emhare.notifications.api.controller.NotificationRegisterController registers;
 
@@ -598,9 +603,24 @@ class NotificationLifecycleIntegrationTest {
                     "offerNumber",
                     "O-123",
                     "acceptanceDeadline",
-                    "2027-01-02T22:05:00Z")));
+                    "2027-01-02T22:05:00Z"),
+                java.util.List.of(
+                    new zw.ac.uz.emhare.common.messaging.NotificationAttachmentReference(
+                        UUID.randomUUID(),
+                        "O-123",
+                        "letters",
+                        "offer.pdf",
+                        "a".repeat(64),
+                        "offer.pdf",
+                        "application/pdf"))));
+    assertTrue(
+        attachmentRepository
+            .findAllByNotificationRequestIdOrderByAttachmentSequenceAsc(request.id())
+            .isEmpty());
     var stored = entityManager.find(NotificationRequest.class, request.id());
     assertTrue(stored.getBody().contains("3 January 2027 at 00:05 CAT"), stored.getBody());
     assertTrue(stored.getBody().contains("accept or decline"));
+    assertFalse(stored.getBody().contains("letter"));
+    assertFalse(stored.getBody().contains("attached"));
   }
 }

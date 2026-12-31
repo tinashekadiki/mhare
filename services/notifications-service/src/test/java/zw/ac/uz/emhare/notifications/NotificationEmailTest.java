@@ -14,6 +14,22 @@ class NotificationEmailTest {
       new NotificationEmail("https://portal.example.test/mhare/");
 
   @Test
+  void legacyOfferMessagesNeverPromiseAPdfOnRetry() {
+    var message =
+        email.render(
+            "ADMISSION_OFFER_PUBLISHED_EMAIL",
+            "Admission",
+            "Your official offer letter is attached. Read the conditions in the letter, then open Admission offers in the applicant portal and select OF-1.");
+    assertFalse(message.text().contains("letter"));
+    assertFalse(message.html().contains("attached"));
+    assertTrue(message.text().contains("OF-1"));
+    assertTrue(NotificationWording.isOffer("ADMISSION_OFFER_PUBLISHED", "CUSTOM"));
+    assertTrue(NotificationWording.isOffer("OFFER_DISPATCHED", "CUSTOM"));
+    assertTrue(NotificationWording.isOffer(null, "OFFER_DISPATCHED_EMAIL"));
+    assertFalse(NotificationWording.isOffer("OTHER", "OTHER_EMAIL"));
+  }
+
+  @Test
   void usesSpecificActionsAndOmitsUnnecessaryButtons() {
     String offer =
         email

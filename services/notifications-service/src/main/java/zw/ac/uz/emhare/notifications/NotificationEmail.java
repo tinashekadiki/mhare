@@ -54,6 +54,18 @@ final class NotificationEmail {
   }
 
   Message render(String code, String subject, String body) {
+    // Already queued messages retain their original rendered template in the audit record.
+    if (NotificationWording.isOffer(null, code)) {
+      body =
+          body.replace("Your official offer letter is attached.", "")
+              .replace("The official offer letter is attached.", "")
+              .replace("Read the conditions in the letter, then open", "Open")
+              .replace("Read the offer letter and its conditions. ", "")
+              .replace(
+                  "Once your letter appears under Admission offers,", "Under Admission offers,")
+              .replace("Once your letter is available, ", "")
+              .strip();
+    }
     var target = destination(code, body);
     String plain = body;
     String button = "";

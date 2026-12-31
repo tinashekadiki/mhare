@@ -725,7 +725,7 @@ The applicant's first and last name shall initially be prefilled from the authen
 
 **FR-CONV-003:** Conversion shall be idempotent so repeated requests do not create duplicate students.
 
-**FR-CONV-004:** For a first-time student, conversion shall generate one unique permanent student/registration number. By default, local numbers shall use `RYY####C` and foreign numbers shall use `FRYY####C`, where `YY` is the final two digits of the cohort year and `C` is selected from configured letters that exclude characters easily confused with numbers. When the four-digit allocation range overflows, the allocator shall use another safe check letter without creating a duplicate.
+**FR-CONV-004:** For a first-time student, Student Records shall reserve a unique permanent registration number when preparing the letter or, for older offers, at dispatch. Display it in parentheses after the name on the official letter and published portal offer. Conversion reuses it (ADR-0033). By default, local numbers shall use `RYY####C` and foreign numbers shall use `FRYY####C`, where `YY` is the final two digits of the cohort year and `C` is selected from configured letters that exclude characters easily confused with numbers. When the four-digit allocation range overflows, the allocator shall use another safe check letter without creating a duplicate.
 
 **FR-CONV-005:** Conversion shall link the source applicant and accepted offer to the verified existing student profile or create one for a first-time student.
 
@@ -953,11 +953,11 @@ These requirements preserve the Functional Requirements 4.2 baseline and define 
 
 **FR-NOTIF-003:** Failed notification delivery shall not silently change business state.
 
-**FR-NOTIF-004:** Offer dispatch shall email the generated offer-letter PDF as an attachment to the applicant's primary registered email only.
+**FR-NOTIF-004:** Offer dispatch shall email an attachment-free notification to the applicant's primary registered email only. Only authorised staff can preview or download the official letter.
 
 **FR-NOTIF-005:** Email delivery status shall be tracked as Queued, Sent, Failed, or Bounced, and shall be visible to Admissions staff on the offer.
 
-**FR-NOTIF-006:** A failed or bounced offer email shall not remove or hide the applicant's portal-published offer letter; the portal copy shall remain available regardless of email delivery outcome.
+**FR-NOTIF-006:** The offer and response actions shall remain available in the applicant portal even if email delivery fails.
 
 **FR-NOTIF-007:** Admissions staff shall be able to retry a failed or bounced offer email through a controlled retry action, and the retry shall be recorded as separate delivery evidence.
 

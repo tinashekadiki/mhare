@@ -174,9 +174,12 @@ public class OfficialOfferLetterPdfRenderer {
   private String applicantAddress(
       OfferLetterProjection offer, OfferLetterContentSnapshot snapshot) {
     return first(offer.getApplicantName(), "Applicant")
-        + " ("
+        + (isBlank(snapshot.registrationNumber())
+            ? ""
+            : " (" + snapshot.registrationNumber().trim() + ")")
+        + "\nApplication no. "
         + first(offer.getApplicationNumber(), "-")
-        + ")\n"
+        + "\n"
         + first(snapshot.applicantPostalAddress(), offer.getApplicantEmail());
   }
 
@@ -316,6 +319,7 @@ public class OfficialOfferLetterPdfRenderer {
       String references =
           snapshot.bankAccounts().stream()
               .map(BankAccountSnapshot::paymentReferenceInstructions)
+              .map(this::paymentInstructions)
               .filter(value -> !isBlank(value))
               .map(String::trim)
               .distinct()
@@ -335,7 +339,16 @@ public class OfficialOfferLetterPdfRenderer {
             + bank.bankName().trim()
             + " | CURRENCY: NOT RECORDED | ACCOUNT NUMBER: "
             + bank.accountNumber().trim();
-    return details + optional(". ", bank.paymentReferenceInstructions()) + rating;
+    return details
+        + optional(". ", paymentInstructions(bank.paymentReferenceInstructions()))
+        + rating;
+  }
+
+  private String paymentInstructions(String instructions) {
+    if (instructions == null) return null;
+    return instructions.replace(
+        "After accepting this offer, eMhare will generate your registration number. Quote that registration number as the payment reference.",
+        "Quote your registration number as the payment reference.");
   }
 
   private String optional(String prefix, String value) {

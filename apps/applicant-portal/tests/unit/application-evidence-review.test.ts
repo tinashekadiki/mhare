@@ -126,7 +126,6 @@ const syncCoreUser = vi.fn();
 const push = vi.fn();
 const showSuccess = vi.fn();
 const confirmAction = vi.fn();
-const openOfferLetter = vi.fn();
 const name = { firstName: "Ada", middleNames: null, lastName: "Example" };
 function identityCorrection(overrides = {}) {
   return {
@@ -260,7 +259,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   context = operationalContext();
   authenticated.value = true;
-  for (const mock of [loadUser, syncCoreUser, push, showSuccess, openOfferLetter])
+  for (const mock of [loadUser, syncCoreUser, push, showSuccess])
     mock.mockReset().mockResolvedValue(undefined);
   confirmAction.mockReset().mockResolvedValue(true);
   vi.mocked(Swal.fire)
@@ -278,7 +277,6 @@ beforeEach(() => {
     displayName: ref("Applicant Example"),
     logout,
   }));
-  vi.stubGlobal("useApplicantOfferLetter", () => ({ openingOfferId: ref(null), openOfferLetter }));
   vi.stubGlobal("useEmhareConfirm", () => ({
     confirmAction,
     showSuccess,

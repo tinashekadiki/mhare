@@ -8,13 +8,19 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.junit.jupiter.*;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import zw.ac.uz.emhare.common.admissions.OfferRegistration;
 import zw.ac.uz.emhare.common.messaging.AcceptedOfferReadyForConversionEvent;
 import zw.ac.uz.emhare.common.persistence.RegisterQuery;
+import zw.ac.uz.emhare.studentrecords.conversion.api.controller.OfferRegistrationController;
 import zw.ac.uz.emhare.studentrecords.conversion.api.controller.StudentConversionController;
 import zw.ac.uz.emhare.studentrecords.lifecycle.api.controller.StudentLifecycleController;
 import zw.ac.uz.emhare.studentrecords.registration.governance.RegistrationOverrideService;
@@ -52,6 +58,83 @@ class ReturningStudentConversionPostgresqlTest {
 
   @Autowired ReturningStudentReviewService review;
   @Autowired StudentConversionService conversions;
+  @Autowired StudentNumberReservations reservations;
+  @Autowired OfferRegistrationController registrationController;
+
+  @Test
+  void onlyAdmissionsServiceCanReserveNumbers() {
+    var request = new OfferRegistration.Request(user, UUID.randomUUID(), "LOCAL", 2027, false);
+    var context = SecurityContextHolder.getContext();
+    try {
+      for (String username : List.of("applicant", "service-account-emhare-admissions-service")) {
+        var jwt =
+            Jwt.withTokenValue("test")
+                .header("alg", "none")
+                .subject("test")
+                .claim("azp", "emhare-admissions-service")
+                .claim("preferred_username", username)
+                .build();
+        context.setAuthentication(new JwtAuthenticationToken(jwt, List.of()));
+        if (username.equals("applicant"))
+          assertThatThrownBy(() -> registrationController.reserve(request))
+              .isInstanceOf(AccessDeniedException.class);
+        else
+          assertThat(registrationController.reserve(request).registrationNumber())
+              .startsWith("R27");
+      }
+    } finally {
+      SecurityContextHolder.clearContext();
+    }
+  }
+
+  @Test
+  void concurrentPublicationsReserveOnePermanentNumberBeforeEnrolment() throws Exception {
+    var event = offer(null);
+    var request = new OfferRegistration.Request(user, event.offerId(), "LOCAL", 2027, false);
+    try (var executor = java.util.concurrent.Executors.newFixedThreadPool(3)) {
+      var attempts =
+          executor.invokeAll(
+              Collections.nCopies(
+                  3,
+                  (java.util.concurrent.Callable<String>)
+                      () -> reservations.reserve(request).registrationNumber()));
+      var number = attempts.getFirst().get();
+      assertThat(number).startsWith("R27");
+      for (var attempt : attempts) assertThat(attempt.get()).isEqualTo(number);
+      assertThat(
+              database.queryForObject(
+                  "select count(*) from students where user_id=?", Integer.class, user))
+          .isZero();
+      assertThat(
+              database.queryForObject(
+                  "select count(*) from student_number_reservations_aud where user_id=?",
+                  Integer.class,
+                  user))
+          .isOne();
+      var replacement =
+          new OfferRegistration.Request(user, UUID.randomUUID(), "LOCAL", 2028, false);
+      assertThat(reservations.reserve(replacement).registrationNumber()).isEqualTo(number);
+      var converted = conversions.startConversion(event);
+      assertThat(converted.studentNumber()).isEqualTo(number);
+      assertThat(conversions.startConversion(event).studentNumber()).isEqualTo(number);
+      assertThat(reservations.reserve(request).registrationNumber()).isEqualTo(number);
+    }
+  }
+
+  @Test
+  void foreignApplicantsHaveDistinctNumbersAndUnmatchedReturnsAwaitRegistry() {
+    var foreign = new OfferRegistration.Request(user, UUID.randomUUID(), "SADC", 2028, false);
+    var another =
+        new OfferRegistration.Request(UUID.randomUUID(), UUID.randomUUID(), "SADC", 2028, false);
+    var number = reservations.reserve(foreign).registrationNumber();
+    assertThat(number)
+        .startsWith("FR28")
+        .isNotEqualTo(reservations.reserve(another).registrationNumber());
+    var returning =
+        new OfferRegistration.Request(UUID.randomUUID(), UUID.randomUUID(), "LOCAL", 2027, true);
+    assertThat(reservations.reserve(returning).registrationNumber()).isNull();
+  }
+
   @Autowired StudentSelfServiceService selfService;
   @Autowired zw.ac.uz.emhare.studentrecords.lifecycle.StudentLifecycleService lifecycle;
   @Autowired JdbcTemplate database;

@@ -22,7 +22,6 @@ import type {
   ApplicationDocumentRequirementState,
   ApplicationTypeOption,
   ProgrammeOption,
-  AdmissionOfferSummary,
   QualificationReferenceData,
   IdentityName,
   IdentityNameCorrectionSummary,
@@ -74,13 +73,11 @@ const api = useEmhareApi();
 const auth = useEmhareAuth();
 const toast = useToast();
 const { confirmAction, showError, showSuccess } = useEmhareConfirm();
-const { openingOfferId, openOfferLetter } = useApplicantOfferLetter();
 const applicationId = computed(() => String(route.params.applicationId));
 
 const workspace = ref<ApplicantApplicationWorkspace | null>(null);
 const identityNameMismatch = ref<IdentityNameCorrectionSummary | null>(null);
 const identityNameCorrectionWorking = ref(false);
-const applicationOffer = ref<AdmissionOfferSummary | null>(null);
 const configuredRoute = ref<ApplicationTypeOption | null>(null);
 const qualificationReferences = ref<QualificationReferenceData | null>(null);
 const countries = ref<CountryOption[]>([]);
@@ -445,7 +442,7 @@ onMounted(async () => {
   await auth.loadUser();
   if (!auth.authenticated.value) return;
   await auth.syncCoreUser();
-  await Promise.all([loadWorkspace(true), loadApplicationOffer()]);
+  await loadWorkspace(true);
 });
 
 onBeforeUnmount(() => {
@@ -554,18 +551,6 @@ async function loadWorkspace(loadReferences = false) {
     loadError.value = api.errorMessage(error, "The application workspace could not be loaded.");
   } finally {
     loading.value = false;
-  }
-}
-
-async function loadApplicationOffer() {
-  try {
-    const { items: offers } = await api.request<{ items: AdmissionOfferSummary[] }>(
-      `/api/admissions/registers/myOffers?page=0&size=1&applicationId=${encodeURIComponent(applicationId.value)}`,
-    );
-    applicationOffer.value =
-      offers.find((offer) => offer.applicationId === applicationId.value) ?? null;
-  } catch (error) {
-    await showError("Offer letter could not be loaded", api.errorMessage(error));
   }
 }
 
@@ -2378,24 +2363,6 @@ function formatStatus(value: string) {
         />
       </template>
       <template #actions>
-        <UButton
-          v-if="applicationOffer?.currentPublicationId"
-          label="Preview offer letter"
-          icon="i-lucide-eye"
-          color="primary"
-          variant="soft"
-          :loading="openingOfferId === applicationOffer.id"
-          @click="openOfferLetter(applicationOffer, 'inline')"
-        />
-        <UButton
-          v-if="applicationOffer?.currentPublicationId"
-          label="Download offer letter"
-          icon="i-lucide-download"
-          color="neutral"
-          variant="outline"
-          :loading="openingOfferId === applicationOffer.id"
-          @click="openOfferLetter(applicationOffer, 'attachment')"
-        />
         <span
           class="min-w-0 max-w-52 flex-1 truncate text-sm font-medium text-emhare-ink sm:flex-auto"
           >{{ auth.displayName.value }}</span

@@ -20,12 +20,12 @@ import org.mockito.ArgumentCaptor;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
+import zw.ac.uz.emhare.documentsreporting.document.api.controller.OfficialDocumentController;
 import zw.ac.uz.emhare.documentsreporting.document.infrastructure.persistence.GeneratedDocumentRepository;
 import zw.ac.uz.emhare.documentsreporting.document.infrastructure.persistence.model.GeneratedDocument;
-import zw.ac.uz.emhare.documentsreporting.infrastructure.persistence.projection.PublishedOfferLetterProjectionRepository;
 import zw.ac.uz.emhare.documentsreporting.infrastructure.persistence.projection.model.OfferLetterProjection;
 import zw.ac.uz.emhare.documentsreporting.infrastructure.persistence.projection.model.ProgressionDecisionProjection;
-import zw.ac.uz.emhare.documentsreporting.infrastructure.persistence.projection.model.PublishedOfferLetterProjection;
+import zw.ac.uz.emhare.documentsreporting.integration.CoreIdentityClient;
 
 /**
  * @author Tinashe K
@@ -55,7 +55,6 @@ class OfficialDocumentServiceTest {
     OfficialDocumentService service =
         new OfficialDocumentService(
             repository,
-            mock(PublishedOfferLetterProjectionRepository.class),
             mock(S3Presigner.class),
             new DocumentsStorageProperties(
                 null, null, null, null, "documents", true, 300, 10_000_000),
@@ -92,7 +91,6 @@ class OfficialDocumentServiceTest {
     OfficialDocumentService service =
         new OfficialDocumentService(
             repository,
-            mock(PublishedOfferLetterProjectionRepository.class),
             presigner,
             new DocumentsStorageProperties(
                 null, null, null, null, "documents", true, 300, 10_000_000),
@@ -114,50 +112,41 @@ class OfficialDocumentServiceTest {
   }
 
   @Test
-  void applicantCanDownloadOnlyTheirCurrentPublishedOfferLetter() throws Exception {
-    GeneratedDocumentRepository documentRepository = mock(GeneratedDocumentRepository.class);
-    PublishedOfferLetterProjectionRepository publicationRepository =
-        mock(PublishedOfferLetterProjectionRepository.class);
-    S3Presigner presigner = mock(S3Presigner.class);
-    PresignedGetObjectRequest presignedRequest = mock(PresignedGetObjectRequest.class);
-    GeneratedDocument document = mock(GeneratedDocument.class);
-    OfferLetterProjection offerLetter = mock(OfferLetterProjection.class);
-    PublishedOfferLetterProjection publication = mock(PublishedOfferLetterProjection.class);
-    UUID documentId = UUID.randomUUID();
-    UUID applicantUserId = UUID.randomUUID();
-
+  void applicantCannotOpenEvenTheirCurrentPublishedOfferLetter() throws Exception {
+    var documentRepository = mock(GeneratedDocumentRepository.class);
+    var presigner = mock(S3Presigner.class);
+    var document = mock(GeneratedDocument.class);
+    var documentId = UUID.randomUUID();
+    var applicantUserId = UUID.randomUUID();
     when(documentRepository.findByIdAndDeletedAtIsNull(documentId))
         .thenReturn(Optional.of(document));
-    when(document.getId()).thenReturn(documentId);
-    when(publicationRepository.findByGeneratedDocumentIdAndCurrentPublicationTrue(documentId))
-        .thenReturn(Optional.of(publication));
-    when(publication.getApplicantUserId()).thenReturn(applicantUserId);
-    when(document.getOfferLetter()).thenReturn(offerLetter);
+    when(document.getDocumentType()).thenReturn(GeneratedDocument.DocumentType.OFFER_LETTER);
+    when(document.getOwnerUserId()).thenReturn(applicantUserId);
     when(document.getStatus()).thenReturn(GeneratedDocument.Status.STORED);
-    when(document.getStorageBucket()).thenReturn("documents");
-    when(document.getStorageKey()).thenReturn("offers/OFR-2027-0001-v1.pdf");
-    when(document.getDocumentNumber()).thenReturn("OFR-2027-0001-V1");
-    when(document.getContentType()).thenReturn("application/pdf");
-    when(document.getChecksumSha256()).thenReturn("offer-letter-checksum");
-    when(presignedRequest.url())
-        .thenReturn(URI.create("http://localhost:9000/documents/OFR-2027-0001-V1.pdf").toURL());
-    when(presigner.presignGetObject(any(GetObjectPresignRequest.class)))
-        .thenReturn(presignedRequest);
-    OfficialDocumentService service =
-        new OfficialDocumentService(
-            documentRepository,
-            publicationRepository,
-            presigner,
-            new DocumentsStorageProperties(
-                null, null, null, null, "documents", true, 300, 10_000_000),
-            Clock.systemUTC());
-
-    assertEquals(
-        documentId,
-        service.applicantOfferDownload(documentId, applicantUserId, "inline").documentId());
+    var service = service(documentRepository, presigner, 300);
+    var identity = mock(CoreIdentityClient.class);
+    var caller = mock(org.springframework.security.core.Authentication.class);
+    var user =
+        new CoreIdentityClient.CoreUserSummary(
+            applicantUserId,
+            UUID.randomUUID(),
+            "applicant",
+            "applicant@example.test",
+            "Applicant",
+            "ACTIVE");
+    when(identity.syncCurrentUser(caller))
+        .thenReturn(
+            new CoreIdentityClient.CoreCurrentUserProfile(user, java.util.List.of(), null, false));
+    var controller = new OfficialDocumentController(null, service, identity, null);
+    for (String disposition : java.util.List.of("inline", "attachment")) {
+      assertThrows(
+          org.springframework.security.access.AccessDeniedException.class,
+          () -> controller.applicantDownload(caller, documentId, disposition));
+    }
+    org.mockito.Mockito.verifyNoInteractions(presigner);
     assertThrows(
         org.springframework.security.access.AccessDeniedException.class,
-        () -> service.applicantOfferDownload(documentId, UUID.randomUUID(), "inline"));
+        () -> service.applicantReceiptDownload(documentId, UUID.randomUUID(), "inline"));
   }
 
   @Test
@@ -185,38 +174,34 @@ class OfficialDocumentServiceTest {
     var document = new GeneratedDocument(receipt, now);
     org.springframework.test.util.ReflectionTestUtils.setField(document, "id", documentId);
     when(repository.findByIdAndDeletedAtIsNull(documentId)).thenReturn(Optional.of(document));
-    var service =
-        service(repository, mock(PublishedOfferLetterProjectionRepository.class), presigner, 300);
+    var service = service(repository, presigner, 300);
     assertThrows(
         IllegalStateException.class,
-        () -> service.applicantOfferDownload(documentId, owner, "attachment"));
+        () -> service.applicantReceiptDownload(documentId, owner, "attachment"));
     document.beginGeneration(now);
     document.markStored("documents", document.storageKey(), "version", "sha", 100, 1, now);
     assertThrows(
         org.springframework.security.access.AccessDeniedException.class,
-        () -> service.applicantOfferDownload(documentId, null, "attachment"));
+        () -> service.applicantReceiptDownload(documentId, null, "attachment"));
     assertThrows(
         org.springframework.security.access.AccessDeniedException.class,
-        () -> service.applicantOfferDownload(documentId, UUID.randomUUID(), "attachment"));
+        () -> service.applicantReceiptDownload(documentId, UUID.randomUUID(), "attachment"));
     when(signed.url()).thenReturn(URI.create("https://storage.example.test/receipt").toURL());
     when(presigner.presignGetObject(any(GetObjectPresignRequest.class))).thenReturn(signed);
     assertEquals(
-        documentId, service.applicantOfferDownload(documentId, owner, "attachment").documentId());
+        documentId, service.applicantReceiptDownload(documentId, owner, "attachment").documentId());
   }
 
   @Test
   void ownerBoundDownloadsFailClosedAcrossCardReportAndOfferPaths() {
     GeneratedDocumentRepository documents = mock(GeneratedDocumentRepository.class);
-    PublishedOfferLetterProjectionRepository publications =
-        mock(PublishedOfferLetterProjectionRepository.class);
     GeneratedDocument card = mock(GeneratedDocument.class);
     UUID cardId = UUID.randomUUID();
     UUID owner = UUID.randomUUID();
     when(documents.findByIdAndDeletedAtIsNull(cardId)).thenReturn(Optional.of(card));
     when(card.getDocumentType()).thenReturn(GeneratedDocument.DocumentType.STUDENT_ID_CARD);
     when(card.getOwnerUserId()).thenReturn(owner);
-    OfficialDocumentService service =
-        service(documents, publications, mock(S3Presigner.class), 300);
+    OfficialDocumentService service = service(documents, mock(S3Presigner.class), 300);
 
     assertThrows(
         org.springframework.security.access.AccessDeniedException.class,
@@ -233,8 +218,7 @@ class OfficialDocumentServiceTest {
         () -> service.registrationReportDownload(cardId, owner, "inline"));
     assertThrows(
         org.springframework.security.access.AccessDeniedException.class,
-        () -> service.applicantOfferDownload(cardId, owner, "inline"));
-    verify(publications).findByGeneratedDocumentIdAndCurrentPublicationTrue(cardId);
+        () -> service.applicantReceiptDownload(cardId, owner, "inline"));
   }
 
   @Test
@@ -243,8 +227,7 @@ class OfficialDocumentServiceTest {
     S3Presigner presigner = mock(S3Presigner.class);
     UUID missingId = UUID.randomUUID();
     when(documents.findByIdAndDeletedAtIsNull(missingId)).thenReturn(Optional.empty());
-    OfficialDocumentService service =
-        service(documents, mock(PublishedOfferLetterProjectionRepository.class), presigner, 10);
+    OfficialDocumentService service = service(documents, presigner, 10);
     assertThrows(IllegalArgumentException.class, () -> service.download(missingId, "inline"));
 
     GeneratedDocument requested = mock(GeneratedDocument.class);
@@ -270,12 +253,7 @@ class OfficialDocumentServiceTest {
     when(report.getRegistrationReportType())
         .thenReturn(GeneratedDocument.RegistrationReportType.CLASS_LIST);
     when(documents.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
-    OfficialDocumentService service =
-        service(
-            documents,
-            mock(PublishedOfferLetterProjectionRepository.class),
-            mock(S3Presigner.class),
-            5000);
+    OfficialDocumentService service = service(documents, mock(S3Presigner.class), 5000);
 
     var summaries = List.of(card, report, result).stream().map(service::summary).toList();
 
@@ -305,13 +283,9 @@ class OfficialDocumentServiceTest {
   }
 
   private OfficialDocumentService service(
-      GeneratedDocumentRepository documents,
-      PublishedOfferLetterProjectionRepository publications,
-      S3Presigner presigner,
-      long validitySeconds) {
+      GeneratedDocumentRepository documents, S3Presigner presigner, long validitySeconds) {
     return new OfficialDocumentService(
         documents,
-        publications,
         presigner,
         new DocumentsStorageProperties(
             null, null, null, null, "documents", true, validitySeconds, 10_000_000),

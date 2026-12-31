@@ -30,7 +30,8 @@ public record OfferLetterContentSnapshot(
     String signatorySignatureDocumentId,
     String signatoryName,
     String signatoryTitle,
-    String contentPolicyVersion) {
+    String contentPolicyVersion,
+    String registrationNumber) {
 
   public OfferLetterContentSnapshot {
     studyOptions = studyOptions == null ? List.of() : List.copyOf(studyOptions);
@@ -39,6 +40,59 @@ public record OfferLetterContentSnapshot(
             ? List.of()
             : List.copyOf(requiredVerificationDocuments);
     bankAccounts = bankAccounts == null ? List.of() : List.copyOf(bankAccounts);
+  }
+
+  public OfferLetterContentSnapshot(
+      String institutionName,
+      String institutionLegalName,
+      String institutionPostalAddress,
+      String institutionTelephone,
+      String institutionEmail,
+      String institutionWebsite,
+      String applicantPostalAddress,
+      String applicantCategoryCode,
+      String applicationRouteCode,
+      String applicationRouteName,
+      String intakeName,
+      String academicUnitName,
+      String awardName,
+      String programmeLevelName,
+      String programmeVersionCode,
+      List<String> studyOptions,
+      List<String> requiredVerificationDocuments,
+      FeeScheduleSnapshot feeSchedule,
+      BankDetailsSnapshot bankDetails,
+      List<BankAccountSnapshot> bankAccounts,
+      String signatorySignatureDocumentId,
+      String signatoryName,
+      String signatoryTitle,
+      String contentPolicyVersion) {
+    this(
+        institutionName,
+        institutionLegalName,
+        institutionPostalAddress,
+        institutionTelephone,
+        institutionEmail,
+        institutionWebsite,
+        applicantPostalAddress,
+        applicantCategoryCode,
+        applicationRouteCode,
+        applicationRouteName,
+        intakeName,
+        academicUnitName,
+        awardName,
+        programmeLevelName,
+        programmeVersionCode,
+        studyOptions,
+        requiredVerificationDocuments,
+        feeSchedule,
+        bankDetails,
+        bankAccounts,
+        signatorySignatureDocumentId,
+        signatoryName,
+        signatoryTitle,
+        contentPolicyVersion,
+        null);
   }
 
   public OfferLetterContentSnapshot(

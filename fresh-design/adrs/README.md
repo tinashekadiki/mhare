@@ -40,6 +40,7 @@ This folder records the architecture decisions for the new eMhare before impleme
 | [ADR-0030](0030-test-service-monitoring.md) | TEST service monitoring | Accepted |
 | [ADR-0031](0031-current-user-permissions.md) | Resolve staff permissions from Core Identity | Accepted |
 | [ADR-0032](0032-faculty-selection.md) | Faculty selection after verification | Accepted |
+| [ADR-0033](0033-offer-registration-numbers.md) | Offer notifications and registration numbers | Accepted |
 
 ## Rules
 

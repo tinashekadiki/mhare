@@ -128,7 +128,8 @@ class OfficialOfferLetterPdfRendererTest {
                 "42b272b2-6f22-4fad-baf2-cfc3d6438e76",
                 "Dr Registrar",
                 "Registrar",
-                "UZ-OFFER-LETTER-2026-01"));
+                "UZ-OFFER-LETTER-2026-01",
+                "R280012A"));
 
     var rendered =
         new OfficialOfferLetterPdfRenderer(
@@ -153,7 +154,8 @@ class OfficialOfferLetterPdfRendererTest {
           text.contains(
               "ADMISSION IN THE YEAR 2028 TO THE Bachelor of Science in Computer Science (BSC-CS) IN THE Faculty of Science"));
       assertTrue(text.contains("a place has been reserved for you"));
-      assertTrue(text.contains("Nyasha Moyo"));
+      assertTrue(text.contains("Nyasha Moyo (R280012A)"));
+      assertTrue(text.contains("Application no. EMH-2028-000001"));
       assertTrue(text.contains("BSC-CS"));
       assertTrue(text.contains("Faculty of Science"));
       assertTrue(text.contains("Computer Science"));
@@ -168,9 +170,8 @@ class OfficialOfferLetterPdfRendererTest {
       assertFalse(text.contains("COBZZWHAXXX"));
       assertTrue(text.contains("Dr Registrar"));
       assertTrue(text.contains("Yours sincerely"));
-      assertTrue(text.contains("eMhare will generate your registration number"));
-      assertTrue(text.contains("Quote that registration"));
-      assertTrue(text.contains("number as the payment reference"));
+      assertFalse(text.contains("eMhare will generate your registration number"));
+      assertTrue(text.contains("Quote your registration number as the payment reference"));
       assertTrue(text.contains("I accept/do not accept the university offer"));
       assertFalse(text.contains("Full Name(s)"));
       assertFalse(text.contains("Signature................................"));

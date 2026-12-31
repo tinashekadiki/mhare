@@ -135,7 +135,22 @@ public class AdmissionOffer extends AuditableEntity {
   @Column(name = "converted_student_number", length = 40)
   private String convertedStudentNumber;
 
+  @Column(name = "registration_number", length = 40)
+  private String registrationNumber;
+
   protected AdmissionOffer() {}
+
+  public void assignRegistrationNumber(String number) {
+    if (number == null || number.isBlank())
+      throw new IllegalArgumentException("A registration number is required.");
+    if (registrationNumber != null && !registrationNumber.equals(number.trim()))
+      throw new IllegalStateException("The permanent registration number cannot change.");
+    registrationNumber = number.trim();
+  }
+
+  public String getRegistrationNumber() {
+    return registrationNumber;
+  }
 
   public AdmissionOffer(
       Application application,
@@ -370,6 +385,7 @@ public class AdmissionOffer extends AuditableEntity {
       throw new IllegalArgumentException(
           "Conversion request and student identifiers are required.");
     }
+    assignRegistrationNumber(studentNumber);
     status = OfferStatus.CONVERTED;
     this.conversionRequestId = conversionRequestId;
     this.convertedStudentId = studentId;

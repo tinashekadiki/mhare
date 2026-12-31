@@ -21,7 +21,7 @@ import zw.ac.uz.emhare.notifications.domain.model.NotificationRequest;
 import zw.ac.uz.emhare.notifications.domain.model.NotificationRequestAttachment;
 import zw.ac.uz.emhare.notifications.infrastructure.persistence.NotificationRequestAttachmentRepository;
 
-/** SMTP delivery with checksum-validated S3 offer-letter attachments. @author Tinashe K */
+/** SMTP delivery with checksum-validated S3 attachments. @author Tinashe K */
 @Component
 @ConditionalOnProperty(name = "emhare.notifications.provider", havingValue = "smtp")
 public class SmtpNotificationDeliveryProvider implements NotificationDeliveryProvider {
@@ -60,7 +60,7 @@ public class SmtpNotificationDeliveryProvider implements NotificationDeliveryPro
         request.getBody(),
         request.getTemplateCode(),
         request.getId(),
-        true);
+        !NotificationWording.isOffer(request.getEventType(), request.getTemplateCode()));
   }
 
   void checkConnection() throws jakarta.mail.MessagingException {

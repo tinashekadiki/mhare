@@ -2044,296 +2044,290 @@ test.describe("Applicant programme choices", () => {
     }
   });
 
-  test("shows offer-letter actions only when a current portal publication is available", async ({
+  test("shows a registration number with a published offer and no letter actions", async ({
     page,
   }) => {
     test.setTimeout(60_000);
-    let fixture: ApplicantFixture | null = null;
-    try {
-      fixture = await createFixture();
+    const issuer =
+      process.env.NUXT_PUBLIC_OIDC_ISSUER ??
+      process.env.VITE_EMHARE_OIDC_ISSUER ??
+      "http://localhost:8099/realms/emhare";
+    const clientId =
+      process.env.NUXT_PUBLIC_OIDC_CLIENT_ID ??
+      process.env.VITE_EMHARE_OIDC_CLIENT_ID ??
+      "emhare-web";
 
-      const publishedOfferId = randomUUID();
-      const unpublishedOfferId = randomUUID();
-      const publishedApplicationId = randomUUID();
-      const publicationId = randomUUID();
-      const documentVersionId = randomUUID();
-      const generatedDocumentId = randomUUID();
-      const commonOffer = {
-        offerBatchId: null,
-        applicationId: publishedApplicationId,
-        applicationNumber: "EMH-OFFER-UI-0001",
-        applicantNumber: "APP-OFFER-UI-0001",
-        applicantName: "Browser Applicant",
-        programmeChoiceId: randomUUID(),
-        programmeId: fixture.programmeId,
-        programmeVersionId: fixture.programmeVersionId,
-        programmeCode: fixture.programmeCode,
-        programmeName: "Browser Verified Programme",
-        intakeId: fixture.intakeId,
-        offerType: "FIRM",
-        amendmentPending: false,
-        conditionsText: null,
-        acceptanceDeadline: "2099-12-31T23:59:59Z",
-        registrationDate: null,
-        orientationDate: null,
-        commencementDate: "2099-01-15",
-        approvedAt: "2098-11-01T10:00:00Z",
-        sentAt: "2098-11-02T10:00:00Z",
-        expiredAt: null,
-        expiryReason: null,
-        conversionRequestedAt: null,
-        conversionRequestId: null,
-        convertedStudentId: null,
-        convertedStudentNumber: null,
-        convertedAt: null,
-        conditions: [],
-      };
+    await page.addInitScript((key) => {
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          id_token: "applicant-fixture",
+          access_token: "applicant-fixture",
+          token_type: "Bearer",
+          profile: { sub: "applicant", name: "Applicant Example" },
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+        }),
+      );
+    }, `oidc.user:${issuer}:${clientId}`);
+    await page.route("**/api/core/me", (route) =>
+      route.fulfill({
+        json: { user: { id: "applicant", displayName: "Applicant Example" }, roleAssignments: [] },
+      }),
+    );
+    await page.route("**/api/admissions/registers/myApplications?**", (route) =>
+      route.fulfill({ json: { items: [], totalElements: 0 } }),
+    );
 
-      await page.route("**/api/admissions/registers/myOffers?**", (route) =>
+    const fixture = {
+      programmeId: randomUUID(),
+      programmeVersionId: randomUUID(),
+      programmeCode: "BIO",
+      intakeId: randomUUID(),
+      codeSuffix: "OFFER",
+      applicationTypeId: randomUUID(),
+      applicationTypeName: "Undergraduate",
+      countryId: randomUUID(),
+      username: "applicant@example.test",
+    };
+    const letterRequests: string[] = [];
+    page.on("request", (request) => {
+      if (/published-document|applicant-download/.test(request.url()))
+        letterRequests.push(request.url());
+    });
+    const publishedOfferId = randomUUID();
+    const unpublishedOfferId = randomUUID();
+    const publishedApplicationId = randomUUID();
+    const publicationId = randomUUID();
+    const documentVersionId = randomUUID();
+    const generatedDocumentId = randomUUID();
+    const commonOffer = {
+      offerBatchId: null,
+      applicationId: publishedApplicationId,
+      applicationNumber: "EMH-OFFER-UI-0001",
+      applicantNumber: "APP-OFFER-UI-0001",
+      applicantName: "Browser Applicant",
+      programmeChoiceId: randomUUID(),
+      programmeId: fixture.programmeId,
+      programmeVersionId: fixture.programmeVersionId,
+      programmeCode: fixture.programmeCode,
+      programmeName: "Browser Verified Programme",
+      intakeId: fixture.intakeId,
+      offerType: "FIRM",
+      amendmentPending: false,
+      conditionsText: null,
+      acceptanceDeadline: "2099-12-31T23:59:59Z",
+      registrationDate: null,
+      orientationDate: null,
+      commencementDate: "2099-01-15",
+      approvedAt: "2098-11-01T10:00:00Z",
+      sentAt: "2098-11-02T10:00:00Z",
+      expiredAt: null,
+      expiryReason: null,
+      conversionRequestedAt: null,
+      conversionRequestId: null,
+      convertedStudentId: null,
+      convertedStudentNumber: null,
+      convertedAt: null,
+      conditions: [],
+    };
+
+    await page.route("**/api/admissions/registers/myOffers?**", (route) =>
+      route.fulfill({
+        json: {
+          totalElements: 2,
+          items: [
+            {
+              ...commonOffer,
+              id: publishedOfferId,
+              registrationNumber: "R990001A",
+              offerNumber: "OFR-PUBLISHED-0001",
+              status: "SENT",
+              currentDocumentVersionId: documentVersionId,
+              currentPublicationId: publicationId,
+              generatedDocumentId,
+              response: null,
+            },
+            {
+              ...commonOffer,
+              id: unpublishedOfferId,
+              offerNumber: "OFR-PREPARING-0002",
+              status: "SENT",
+              currentDocumentVersionId: null,
+              currentPublicationId: null,
+              generatedDocumentId: null,
+              response: null,
+            },
+          ],
+        },
+      }),
+    );
+    const [offersResponse] = await Promise.all([
+      page.waitForResponse("**/api/admissions/registers/myOffers?**"),
+      page.goto(applicantPortalUrl),
+    ]);
+    expect(offersResponse.ok()).toBe(true);
+    await expect(
+      page.getByRole("heading", { name: "Admission offers", exact: true }),
+    ).toBeVisible();
+
+    const publishedOffer = page.getByTestId(`admission-offer-${publishedOfferId}`);
+    await expect(publishedOffer.getByRole("button", { name: "Preview", exact: true })).toHaveCount(
+      0,
+    );
+    await expect(publishedOffer.getByRole("button", { name: "Download", exact: true })).toHaveCount(
+      0,
+    );
+    await expect(
+      publishedOffer.getByRole("button", {
+        name: "Accept offer",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      publishedOffer.getByRole("button", { name: "Decline", exact: true }),
+    ).toBeVisible();
+
+    await expect(publishedOffer.getByText("Browser Applicant (R990001A)")).toBeVisible();
+    const unpublishedOffer = page.getByTestId(`admission-offer-${unpublishedOfferId}`);
+    await expect(
+      unpublishedOffer.getByText("Offer being prepared", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      unpublishedOffer.getByRole("button", { name: "Preview", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      unpublishedOffer.getByRole("button", { name: "Download", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      unpublishedOffer.getByRole("button", {
+        name: "Accept offer",
+        exact: true,
+      }),
+    ).toHaveCount(0);
+    await expect(
+      unpublishedOffer.getByRole("button", { name: "Decline", exact: true }),
+    ).toHaveCount(0);
+
+    await page.route(
+      `**/api/admissions/applications/${publishedApplicationId}/workspace`,
+      (route) =>
         route.fulfill({
           json: {
-            totalElements: 2,
-            items: [
-              {
-                ...commonOffer,
-                id: publishedOfferId,
-                offerNumber: "OFR-PUBLISHED-0001",
-                status: "ACCEPTED",
-                currentDocumentVersionId: documentVersionId,
-                currentPublicationId: publicationId,
-                generatedDocumentId,
-                response: {
-                  response: "ACCEPTED",
-                  respondedAt: "2098-11-03T10:00:00Z",
-                  notes: null,
-                },
-              },
-              {
-                ...commonOffer,
-                id: unpublishedOfferId,
-                offerNumber: "OFR-PREPARING-0002",
-                status: "SENT",
-                currentDocumentVersionId: null,
-                currentPublicationId: null,
-                generatedDocumentId: null,
-                response: null,
-              },
-            ],
-          },
-        }),
-      );
-      await page.route(
-        `**/api/admissions/applicant/offers/${publishedOfferId}/published-document`,
-        (route) =>
-          route.fulfill({
-            json: {
-              offerId: publishedOfferId,
-              publicationId,
-              generatedDocumentId,
-              documentNumber: "OFR-PUBLISHED-0001-V1",
-              checksumSha256: "e2e-checksum",
+            application: {
+              id: publishedApplicationId,
+              applicationNumber: commonOffer.applicationNumber,
+              applicantNumber: commonOffer.applicantNumber,
+              applicantName: commonOffer.applicantName,
+              intakeId: fixture.intakeId,
+              intakeCode: `BI_${fixture.codeSuffix}`,
+              applicationTypeId: fixture.applicationTypeId,
+              applicationTypeName: fixture.applicationTypeName,
+              status: "OFFERED",
+              paymentRequired: false,
+              paymentClearanceStatus: "NOT_REQUIRED",
+              paymentWaiverReason: null,
+              canSubmit: false,
+              canEnterReview: true,
+              calculatedTotalPoints: null,
+              pointsCalculatedAt: null,
+              programmeChoices: [],
+              payment: null,
             },
-          }),
-      );
-      await page.route(
-        `**/api/documents/${generatedDocumentId}/applicant-download?disposition=inline`,
-        (route) =>
-          route.fulfill({
-            json: { downloadUrl: `${applicantPortalUrl}/e2e-offer-letter.pdf` },
-          }),
-      );
-
-      await page.goto(applicantPortalUrl);
-      const [offersResponse] = await Promise.all([
-        page.waitForResponse("**/api/admissions/registers/myOffers?**"),
-        login(page, fixture),
-      ]);
-      expect(offersResponse.ok()).toBe(true);
-      await expect(
-        page.getByRole("heading", { name: "Admission offers", exact: true }),
-      ).toBeVisible();
-
-      const publishedOffer = page.getByTestId(`admission-offer-${publishedOfferId}`);
-      await expect(
-        publishedOffer.getByRole("button", { name: "Preview", exact: true }),
-      ).toBeVisible();
-      await expect(
-        publishedOffer.getByRole("button", { name: "Download", exact: true }),
-      ).toBeVisible();
-      await expect(
-        publishedOffer.getByRole("button", {
-          name: "Accept offer",
-          exact: true,
-        }),
-      ).toHaveCount(0);
-      await expect(
-        publishedOffer.getByRole("button", { name: "Decline", exact: true }),
-      ).toHaveCount(0);
-
-      const publishedDocumentRequest = page.waitForRequest((request) =>
-        request
-          .url()
-          .includes(`/api/admissions/applicant/offers/${publishedOfferId}/published-document`),
-      );
-      const offerPreviewPagePromise = page.context().waitForEvent("page");
-      await publishedOffer.getByRole("button", { name: "Preview", exact: true }).click();
-      await publishedDocumentRequest;
-      const offerPreviewPage = await offerPreviewPagePromise;
-      await expect(offerPreviewPage).toHaveURL(`${applicantPortalUrl}/e2e-offer-letter.pdf`);
-      await offerPreviewPage.close();
-
-      const unpublishedOffer = page.getByTestId(`admission-offer-${unpublishedOfferId}`);
-      await expect(
-        unpublishedOffer.getByText("Offer letter being prepared", {
-          exact: true,
-        }),
-      ).toBeVisible();
-      await expect(
-        unpublishedOffer.getByRole("button", { name: "Preview", exact: true }),
-      ).toHaveCount(0);
-      await expect(
-        unpublishedOffer.getByRole("button", { name: "Download", exact: true }),
-      ).toHaveCount(0);
-      await expect(
-        unpublishedOffer.getByRole("button", {
-          name: "Accept offer",
-          exact: true,
-        }),
-      ).toHaveCount(0);
-      await expect(
-        unpublishedOffer.getByRole("button", { name: "Decline", exact: true }),
-      ).toHaveCount(0);
-
-      await page.route(
-        `**/api/admissions/applications/${publishedApplicationId}/workspace`,
-        (route) =>
-          route.fulfill({
-            json: {
-              application: {
-                id: publishedApplicationId,
-                applicationNumber: commonOffer.applicationNumber,
-                applicantNumber: commonOffer.applicantNumber,
-                applicantName: commonOffer.applicantName,
-                intakeId: fixture!.intakeId,
-                intakeCode: `BI_${fixture!.codeSuffix}`,
-                applicationTypeId: fixture!.applicationTypeId,
-                applicationTypeName: fixture!.applicationTypeName,
-                status: "OFFERED",
-                paymentRequired: false,
-                paymentClearanceStatus: "NOT_REQUIRED",
-                paymentWaiverReason: null,
-                canSubmit: false,
-                canEnterReview: true,
-                calculatedTotalPoints: null,
-                pointsCalculatedAt: null,
-                programmeChoices: [],
-                payment: null,
-              },
-              profile: {
+            profile: {
+              id: randomUUID(),
+              userId: randomUUID(),
+              applicantNumber: commonOffer.applicantNumber,
+              applicantCategoryCode: "LOCAL",
+              titleCode: "MR",
+              firstName: "Browser",
+              middleNames: null,
+              lastName: "Applicant",
+              dateOfBirth: "1999-01-15",
+              genderCode: "MALE",
+              maritalStatusCode: "SINGLE",
+              nationalIdNumber: "99-OFFER-UI",
+              passportNumber: null,
+              countryId: fixture.countryId,
+              nationalityCountryId: fixture.countryId,
+              placeOfBirth: "Harare",
+              disabilityStatusCode: "NONE",
+              specialNeeds: null,
+              sponsorTypeCode: "SELF",
+              primaryEmail: fixture.username,
+              primaryPhone: "+263772000001",
+              postalAddress: null,
+              residentialAddress: "Harare",
+              completenessPercentage: 100,
+              missingRequiredFields: [],
+              createdAt: "2098-10-01T10:00:00Z",
+              updatedAt: "2098-11-03T10:00:00Z",
+              version: 0,
+            },
+            sections: [
+              {
                 id: randomUUID(),
-                userId: randomUUID(),
-                applicantNumber: commonOffer.applicantNumber,
-                applicantCategoryCode: "LOCAL",
-                titleCode: "MR",
-                firstName: "Browser",
-                middleNames: null,
-                lastName: "Applicant",
-                dateOfBirth: "1999-01-15",
-                genderCode: "MALE",
-                maritalStatusCode: "SINGLE",
-                nationalIdNumber: "99-OFFER-UI",
-                passportNumber: null,
-                countryId: fixture!.countryId,
-                nationalityCountryId: fixture!.countryId,
-                placeOfBirth: "Harare",
-                disabilityStatusCode: "NONE",
-                specialNeeds: null,
-                sponsorTypeCode: "SELF",
-                primaryEmail: fixture!.username,
-                primaryPhone: "+263772000001",
-                postalAddress: null,
-                residentialAddress: "Harare",
-                completenessPercentage: 100,
-                missingRequiredFields: [],
-                createdAt: "2098-10-01T10:00:00Z",
-                updatedAt: "2098-11-03T10:00:00Z",
+                code: "REVIEW_DECLARATION",
+                name: "Review and declaration",
+                required: true,
+                repeatable: false,
+                minimumRecords: 0,
+                sortOrder: 90,
+                status: "COMPLETE",
+                completedAt: "2098-10-02T10:00:00Z",
+                completionSummary: "Application submitted.",
                 version: 0,
               },
-              sections: [
-                {
-                  id: randomUUID(),
-                  code: "REVIEW_DECLARATION",
-                  name: "Review and declaration",
-                  required: true,
-                  repeatable: false,
-                  minimumRecords: 0,
-                  sortOrder: 90,
-                  status: "COMPLETE",
-                  completedAt: "2098-10-02T10:00:00Z",
-                  completionSummary: "Application submitted.",
-                  version: 0,
-                },
-              ],
-              nextOfKin: [],
-              employmentHistory: [],
-              referees: [],
-              priorUzDeclaration: null,
-              professionalAchievementsDeclaredNone: true,
-              ...applicantFormOptions,
-              professionalAchievements: [],
-              programmeEntryPreferences: [],
-              qualifications: [],
-              documents: {
-                requirements: [],
-                requiredDocumentsUploaded: true,
-                allRequiredDocumentsVerified: true,
-              },
-              readyForSubmission: false,
-              missingRequirements: [],
-              declarationAcceptedAt: "2098-10-02T10:00:00Z",
-              declarationVersion: "2026.1",
-              workflowProgress: {
-                currentStageCode: "OFFER",
-                stages: [],
-              },
+            ],
+            nextOfKin: [],
+            employmentHistory: [],
+            referees: [],
+            priorUzDeclaration: null,
+            professionalAchievementsDeclaredNone: true,
+            ...applicantFormOptions,
+            professionalAchievements: [],
+            programmeEntryPreferences: [],
+            qualifications: [],
+            documents: {
+              requirements: [],
+              requiredDocumentsUploaded: true,
+              allRequiredDocumentsVerified: true,
             },
-          }),
-      );
-      await page.route("**/api/admissions/lookups/myRoute?**", (route) =>
-        route.fulfill({ json: { sections: [] } }),
-      );
-      await page.route("**/api/admissions/lookups/myProgrammes?**", (route) =>
-        route.fulfill({ json: { items: [], totalElements: 0 } }),
-      );
-      await page.route("**/api/core/lookups/countries?**", (route) =>
-        route.fulfill({ json: { items: [], totalElements: 0 } }),
-      );
+            readyForSubmission: false,
+            missingRequirements: [],
+            declarationAcceptedAt: "2098-10-02T10:00:00Z",
+            declarationVersion: "2026.1",
+            workflowProgress: {
+              currentStageCode: "OFFER",
+              stages: [],
+            },
+          },
+        }),
+    );
+    await page.route("**/api/admissions/lookups/myRoute?**", (route) =>
+      route.fulfill({ json: { sections: [] } }),
+    );
+    await page.route("**/api/admissions/lookups/myProgrammes?**", (route) =>
+      route.fulfill({ json: { items: [], totalElements: 0 } }),
+    );
+    await page.route("**/api/core/lookups/countries?**", (route) =>
+      route.fulfill({ json: { items: [], totalElements: 0 } }),
+    );
 
-      await page.route(
-        `**/api/admissions/applications/${publishedApplicationId}/choice-changes?**`,
-        (route) =>
-          route.fulfill({
-            json: { canRequest: false, maximumChoices: 2, options: [], current: [], history: [] },
-          }),
-      );
-      await page.goto(`${applicantPortalUrl}/applications/${publishedApplicationId}`);
-      const previewFromWorkspace = page.getByRole("button", {
-        name: "Preview offer letter",
-        exact: true,
-      });
-      await expect(previewFromWorkspace).toBeVisible();
-      await expect(
-        page.getByRole("button", { name: "Download offer letter", exact: true }),
-      ).toBeVisible();
-
-      const workspacePreviewPagePromise = page.context().waitForEvent("page");
-      await previewFromWorkspace.click();
-      const workspacePreviewPage = await workspacePreviewPagePromise;
-      await expect(workspacePreviewPage).toHaveURL(`${applicantPortalUrl}/e2e-offer-letter.pdf`);
-      await workspacePreviewPage.close();
-    } finally {
-      await cleanupFixture(fixture);
-    }
+    await page.route(
+      `**/api/admissions/applications/${publishedApplicationId}/choice-changes?**`,
+      (route) =>
+        route.fulfill({
+          json: { canRequest: false, maximumChoices: 2, options: [], current: [], history: [] },
+        }),
+    );
+    await page.goto(`${applicantPortalUrl}/applications/${publishedApplicationId}`);
+    await expect(page.getByRole("button", { name: "Sign out", exact: true }).first()).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /^(Preview|Download) offer letter$/ }),
+    ).toHaveCount(0);
+    expect(letterRequests).toEqual([]);
   });
 
   test("shows manual payment evidence and keeps card checkout inside the application", async ({

@@ -188,7 +188,7 @@ public class NotificationService {
     boolean suppressed =
         "OPTED_OUT".equals(consentDecision) || "CONSENT_MISSING".equals(consentDecision);
     Map<String, String> variables = command.variables() == null ? Map.of() : command.variables();
-    if (template.getTemplateVersion() == 3
+    if (template.getTemplateVersion() >= 3
         && BASELINE_PREPARER.equals(template.getPreparedByUserId())) {
       variables = new HashMap<>(variables);
       for (String field :
@@ -222,7 +222,10 @@ public class NotificationService {
       request = requests.saveAndFlush(request);
       SupportEvents.job("notification.queue", request.getId(), request.getStatus().name(), null);
       java.util.List<zw.ac.uz.emhare.common.messaging.NotificationAttachmentReference> refs =
-          command.attachments() == null ? java.util.List.of() : command.attachments();
+          command.attachments() == null
+                  || NotificationWording.isOffer(template.getEventType(), template.getCode())
+              ? java.util.List.of()
+              : command.attachments();
       for (int index = 0; index < refs.size(); index++)
         attachments.save(
             new NotificationRequestAttachment(request.getId(), index + 1, refs.get(index)));

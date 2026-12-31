@@ -9,6 +9,8 @@ import zw.ac.uz.emhare.admissions.integration.http.ConfidentialReferenceStorageH
 import zw.ac.uz.emhare.admissions.integration.http.CoreIdentityHttpService;
 import zw.ac.uz.emhare.admissions.integration.http.DocumentsReportingHttpService;
 import zw.ac.uz.emhare.admissions.integration.http.FinanceHttpService;
+import zw.ac.uz.emhare.admissions.integration.http.OfferRegistrationHttpService;
+import zw.ac.uz.emhare.admissions.integration.http.RegistryOwnershipHttpService;
 import zw.ac.uz.emhare.admissions.integration.http.StudentRecordsReportingHttpService;
 import zw.ac.uz.emhare.common.web.ApplicantCategoryLookup;
 
@@ -27,7 +29,7 @@ import zw.ac.uz.emhare.common.web.ApplicantCategoryLookup;
 @ImportHttpServices(group = "finance", types = FinanceHttpService.class)
 @ImportHttpServices(
     group = "registry-ownership",
-    types = zw.ac.uz.emhare.admissions.integration.http.RegistryOwnershipHttpService.class)
+    types = {RegistryOwnershipHttpService.class, OfferRegistrationHttpService.class})
 @ImportHttpServices(group = "student-records", types = StudentRecordsReportingHttpService.class)
 public class AdmissionsServiceApplication {
 

@@ -336,6 +336,7 @@ export type AdmissionOfferSummary = {
   conversionRequestedAt: string | null;
   conversionRequestId: string | null;
   convertedStudentId: string | null;
+  registrationNumber?: string | null;
   convertedStudentNumber: string | null;
   convertedAt: string | null;
   conditions: Array<{

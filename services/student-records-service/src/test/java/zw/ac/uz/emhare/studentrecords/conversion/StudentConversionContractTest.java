@@ -20,6 +20,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
+import zw.ac.uz.emhare.common.admissions.OfferRegistration;
 import zw.ac.uz.emhare.common.messaging.AcceptedOfferReadyForConversionEvent;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.*;
 import zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence.*;
@@ -37,7 +38,7 @@ class StudentConversionContractTest {
   private StudentStatusEventRepository events;
   private StudentEntryOptionPreferenceRepository preferences;
   private StudentRecordsIntegrationOutboxService outbox;
-  private StudentNumberGenerator numbers;
+  private StudentNumberReservations numbers;
   private StudentConversionService service;
   private StudentConversionRequest conversion;
 
@@ -49,7 +50,7 @@ class StudentConversionContractTest {
     events = mock(StudentStatusEventRepository.class);
     preferences = mock(StudentEntryOptionPreferenceRepository.class);
     outbox = mock(StudentRecordsIntegrationOutboxService.class);
-    numbers = mock(StudentNumberGenerator.class);
+    numbers = mock(StudentNumberReservations.class);
     service =
         new StudentConversionService(
             students,
@@ -60,7 +61,7 @@ class StudentConversionContractTest {
             numbers,
             Clock.fixed(NOW, ZoneOffset.UTC),
             preferences);
-    when(numbers.nextStudentNumber("LOCAL", 2026)).thenReturn("R260001");
+    when(numbers.reserve(any())).thenReturn(new OfferRegistration.Result("R260001"));
     when(students.saveAndFlush(any()))
         .thenAnswer(invocation -> persisted(invocation.getArgument(0)));
     when(enrolments.saveAndFlush(any()))

@@ -241,6 +241,32 @@ class AdmissionOfferInvariantTest {
             1));
   }
 
+  @Test
+  void reservationIsPermanentAndDoesNotCompleteConversion() {
+    var offer = offer();
+    assertThatThrownBy(() -> offer.assignRegistrationNumber(" "))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> offer.assignRegistrationNumber(null))
+        .isInstanceOf(IllegalArgumentException.class);
+    offer.assignRegistrationNumber("R280004A");
+    offer.assignRegistrationNumber("R280004A");
+    assertThat(offer.getRegistrationNumber()).isEqualTo("R280004A");
+    assertThat(offer.getConvertedStudentNumber()).isNull();
+    assertThatThrownBy(() -> offer.assignRegistrationNumber("R280005A"))
+        .isInstanceOf(IllegalStateException.class);
+    terms(offer);
+    var document = stored(offer);
+    offer.linkCurrentDocumentVersion(document);
+    publish(offer, document);
+    offer.respond(OfferResponseType.ACCEPTED);
+    offer.requestConversion(NOW);
+    assertThatThrownBy(
+            () -> offer.markConverted(UUID.randomUUID(), UUID.randomUUID(), "R280005A", NOW))
+        .isInstanceOf(IllegalStateException.class);
+    offer.markConverted(UUID.randomUUID(), UUID.randomUUID(), "R280004A", NOW);
+    assertThat(offer.getConvertedStudentNumber()).isEqualTo(offer.getRegistrationNumber());
+  }
+
   private AdmissionOffer offer() {
     Application application = application();
     ApplicationProgrammeChoice choice = choice(application);

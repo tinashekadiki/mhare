@@ -16,6 +16,13 @@ final class NotificationWording {
 
   private NotificationWording() {}
 
+  static boolean isOffer(String eventType, String templateCode) {
+    return "ADMISSION_OFFER_PUBLISHED".equals(eventType)
+        || "OFFER_DISPATCHED".equals(eventType)
+        || "ADMISSION_OFFER_PUBLISHED_EMAIL".equals(templateCode)
+        || "OFFER_DISPATCHED_EMAIL".equals(templateCode);
+  }
+
   static String display(String key, String value) {
     return switch (key) {
       case "decision", "response" ->

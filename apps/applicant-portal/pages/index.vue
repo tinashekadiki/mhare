@@ -18,7 +18,6 @@ const auth = useEmhareAuth();
 const api = useEmhareApi();
 const toast = useToast();
 const { confirmAction, showError, showSuccess } = useEmhareConfirm();
-const { openingOfferId, openOfferLetter } = useApplicantOfferLetter();
 
 const pageSize = 25;
 const applicationPage = ref(1);
@@ -478,6 +477,12 @@ function formatDate(value: string | null) {
                   <p class="font-mono text-xs text-muted">
                     {{ offer.offerNumber }}
                   </p>
+                  <p class="mt-1 text-sm font-medium text-highlighted">
+                    {{ offer.applicantName
+                    }}<span v-if="offer.registrationNumber || offer.convertedStudentNumber">
+                      ({{ offer.registrationNumber || offer.convertedStudentNumber }})</span
+                    >
+                  </p>
                   <h3 class="mt-1 text-lg font-semibold text-highlighted">
                     {{ offer.programmeCode }} · {{ offer.programmeName }}
                   </h3>
@@ -565,22 +570,6 @@ function formatDate(value: string | null) {
               <div v-if="offer.currentPublicationId || offer.status === 'SENT'" class="space-y-3">
                 <div v-if="offer.currentPublicationId" class="flex flex-wrap justify-end gap-2">
                   <UButton
-                    label="Preview"
-                    icon="i-lucide-eye"
-                    color="neutral"
-                    variant="outline"
-                    :loading="openingOfferId === offer.id"
-                    @click="openOfferLetter(offer, 'inline')"
-                  />
-                  <UButton
-                    label="Download"
-                    icon="i-lucide-download"
-                    color="neutral"
-                    variant="outline"
-                    :loading="openingOfferId === offer.id"
-                    @click="openOfferLetter(offer, 'attachment')"
-                  />
-                  <UButton
                     v-if="offer.status === 'SENT' && !offer.amendmentPending"
                     label="Decline"
                     color="error"
@@ -602,15 +591,15 @@ function formatDate(value: string | null) {
                   color="info"
                   variant="soft"
                   icon="i-lucide-file-clock"
-                  title="Offer letter being prepared"
-                  description="Admissions has not published the current offer letter yet. Preview, download and response actions will appear after publication."
+                  title="Offer being prepared"
+                  description="You can respond once Admissions publishes the offer."
                 />
                 <UAlert
                   v-else-if="offer.status === 'SENT' && offer.amendmentPending"
                   color="warning"
                   variant="soft"
-                  title="Updated letter pending"
-                  description="Admissions is preparing a replacement letter. Accept and decline will return after it is published."
+                  title="Updated offer pending"
+                  description="You can respond once Admissions publishes the updated offer."
                 />
               </div>
             </div>

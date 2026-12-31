@@ -266,7 +266,7 @@ public class AdmissionsInteractiveRegister {
     args.put("owner", owner);
     String scope =
         "from AdmissionOffer r where r.application.applicant.userId=:owner and r.deletedAt is null"
-            + " and r.status not in (DRAFT, APPROVED)";
+            + " and r.sentAt is not null";
     if (params.containsKey("applicationId")) {
       scope += " and r.application.id=:application";
       args.put("application", UUID.fromString(params.get("applicationId")));

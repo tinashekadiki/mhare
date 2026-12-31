@@ -31,6 +31,7 @@ public class DirectAdmissionOfferService {
   private final OfferLetterFeeScheduleResolver feeScheduleResolver;
   private final CoreIdentityClient coreIdentityClient;
   private final AcademicSetupCatalogueClient academicSetupCatalogueClient;
+  private final OfferRegistrationService registration;
   private final Clock clock;
 
   public DirectAdmissionOfferService(
@@ -46,7 +47,9 @@ public class DirectAdmissionOfferService {
       OfferLetterFeeScheduleResolver feeScheduleResolver,
       CoreIdentityClient coreIdentityClient,
       AcademicSetupCatalogueClient academicSetupCatalogueClient,
+      OfferRegistrationService registration,
       Clock clock) {
+    this.registration = registration;
     this.offerRepository = offerRepository;
     this.responseRepository = responseRepository;
     this.conditionRepository = conditionRepository;
@@ -146,7 +149,6 @@ public class DirectAdmissionOfferService {
     requireUnanswered(offer);
     if (authorization != null && !authorization.isBlank() && offer.getOfferType() != null) {
       applyIntakeOfferDates(offer, offer.getOfferType(), offer.getConditionsText(), authorization);
-      offerRepository.saveAndFlush(offer);
     }
     if (offer.getOfferType() == null
         || offer.getAcceptanceDeadline() == null
@@ -158,6 +160,8 @@ public class DirectAdmissionOfferService {
         feeScheduleResolver.resolve(offer, authorization, clock.instant());
     CoreIdentityClient.CoreInstitutionProfile institutionProfile =
         institutionProfile(authorization);
+    registration.reserveRegistrationNumber(offer);
+    offerRepository.saveAndFlush(offer);
     OfferDocumentVersion latestRequested =
         documentRepository
             .findFirstByOfferIdAndStatusAndDeletedAtIsNullOrderByDocumentVersionDesc(
@@ -303,6 +307,7 @@ public class DirectAdmissionOfferService {
     Application application = offer.getApplication();
     offer.publish(publication, actorUserId, now);
     synchronizePublishedWorkflowState(offer, actorUserId);
+    registration.reserveRegistrationNumber(offer);
     OfferDispatch dispatch =
         dispatchRepository.saveAndFlush(
             new OfferDispatch(
@@ -319,7 +324,7 @@ public class DirectAdmissionOfferService {
               offer,
               previous,
               offer.getStatus(),
-              "Offer letter published to the applicant portal.",
+              "Offer published to the applicant portal.",
               actorUserId,
               now));
     outboxService.enqueueOfferPublication(publication, dispatch);
@@ -442,25 +447,6 @@ public class DirectAdmissionOfferService {
     return result(publication, dispatch);
   }
 
-  @Transactional
-  public PublishedDocumentAccess applicantDocument(UUID offerId, UUID applicantUserId) {
-    AdmissionOffer offer =
-        offerRepository
-            .findByIdAndApplicationApplicantUserIdAndDeletedAtIsNull(offerId, applicantUserId)
-            .orElseThrow(() -> new IllegalArgumentException("Published offer was not found."));
-    OfferPublication publication =
-        publicationRepository
-            .findByOfferIdAndCurrentPublicationTrueAndDeletedAtIsNull(offerId)
-            .orElseThrow(
-                () -> new IllegalStateException("The offer letter is not currently published."));
-    return new PublishedDocumentAccess(
-        offer.getId(),
-        publication.getId(),
-        publication.getDocumentVersion().getGeneratedDocumentId(),
-        publication.getDocumentVersion().getDocumentNumber(),
-        publication.getDocumentVersion().getChecksumSha256());
-  }
-
   private AdmissionOffer offer(UUID offerId) {
     return offerRepository
         .findById(offerId)
@@ -536,11 +522,4 @@ public class DirectAdmissionOfferService {
       String emailStatus,
       Integer emailAttempt,
       String emailAttemptStatus) {}
-
-  public record PublishedDocumentAccess(
-      UUID offerId,
-      UUID publicationId,
-      UUID generatedDocumentId,
-      String documentNumber,
-      String checksumSha256) {}
 }

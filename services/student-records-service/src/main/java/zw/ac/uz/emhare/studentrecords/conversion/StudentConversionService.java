@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import zw.ac.uz.emhare.common.admissions.OfferRegistration;
 import zw.ac.uz.emhare.common.messaging.AcceptedOfferReadyForConversionEvent;
 import zw.ac.uz.emhare.common.persistence.RegisterQuery;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.ProgrammeEnrolmentStatus;
@@ -32,7 +33,7 @@ public class StudentConversionService {
   private final StudentConversionRequestRepository conversionRepository;
   private final StudentStatusEventRepository statusEventRepository;
   private final StudentRecordsIntegrationOutboxService outboxService;
-  private final StudentNumberGenerator studentNumberGenerator;
+  private final StudentNumberReservations numberReservations;
   private final Clock clock;
   private final StudentEntryOptionPreferenceRepository entryOptionPreferenceRepository;
 
@@ -43,7 +44,7 @@ public class StudentConversionService {
       StudentConversionRequestRepository conversionRepository,
       StudentStatusEventRepository statusEventRepository,
       StudentRecordsIntegrationOutboxService outboxService,
-      StudentNumberGenerator studentNumberGenerator,
+      StudentNumberReservations numberReservations,
       Clock clock,
       StudentEntryOptionPreferenceRepository entryOptionPreferenceRepository) {
     this.studentRepository = studentRepository;
@@ -51,7 +52,7 @@ public class StudentConversionService {
     this.conversionRepository = conversionRepository;
     this.statusEventRepository = statusEventRepository;
     this.outboxService = outboxService;
-    this.studentNumberGenerator = studentNumberGenerator;
+    this.numberReservations = numberReservations;
     this.clock = clock;
     this.entryOptionPreferenceRepository = entryOptionPreferenceRepository;
   }
@@ -62,7 +63,7 @@ public class StudentConversionService {
       StudentConversionRequestRepository conversionRepository,
       StudentStatusEventRepository statusEventRepository,
       StudentRecordsIntegrationOutboxService outboxService,
-      StudentNumberGenerator studentNumberGenerator,
+      StudentNumberReservations numberReservations,
       Clock clock) {
     this(
         studentRepository,
@@ -70,7 +71,7 @@ public class StudentConversionService {
         conversionRepository,
         statusEventRepository,
         outboxService,
-        studentNumberGenerator,
+        numberReservations,
         clock,
         null);
   }
@@ -87,8 +88,15 @@ public class StudentConversionService {
     var student =
         studentRepository.saveAndFlush(
             new StudentProfile(
-                studentNumberGenerator.nextStudentNumber(
-                    event.applicantCategoryCode(), event.commencementDate().getYear()),
+                numberReservations
+                    .reserve(
+                        new OfferRegistration.Request(
+                            event.applicantUserId(),
+                            event.offerId(),
+                            event.applicantCategoryCode(),
+                            event.commencementDate().getYear(),
+                            false))
+                    .registrationNumber(),
                 event));
     return createEnrolment(event, student, true);
   }

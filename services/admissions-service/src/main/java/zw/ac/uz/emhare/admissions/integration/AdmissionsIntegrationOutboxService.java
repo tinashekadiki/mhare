@@ -28,7 +28,6 @@ import zw.ac.uz.emhare.common.messaging.AcceptedOfferReadyForConversionEvent;
 import zw.ac.uz.emhare.common.messaging.ApplicationFeeRequiredEvent;
 import zw.ac.uz.emhare.common.messaging.EmhareMessagingTopology;
 import zw.ac.uz.emhare.common.messaging.MissingApplicationDocumentWorkflowRequestedEvent;
-import zw.ac.uz.emhare.common.messaging.NotificationAttachmentReference;
 import zw.ac.uz.emhare.common.messaging.NotificationRequestedEvent;
 import zw.ac.uz.emhare.common.messaging.OfferLetterContentSnapshot;
 import zw.ac.uz.emhare.common.messaging.OfferLetterContentSnapshot.BankAccountSnapshot;
@@ -318,7 +317,8 @@ public class AdmissionsIntegrationOutboxService {
                 institutionProfile == null ? null : institutionProfile.registrarName(),
                 firstOrDefault(institutionBranding.get("offerLetterSignatoryName"), "Registrar")),
             firstOrDefault(institutionBranding.get("offerLetterSignatoryTitle"), "Registrar"),
-            "UZ-OFFER-LETTER-2026-01");
+            "UZ-OFFER-LETTER-2026-01",
+            offer.getRegistrationNumber());
     OfferLetterRequestedEvent event =
         new OfferLetterRequestedEvent(
             eventId,
@@ -719,7 +719,6 @@ public class AdmissionsIntegrationOutboxService {
     UUID eventId = dispatch.getNotificationEventId();
     if (outboxEventRepository.existsById(eventId)) return;
     AdmissionOffer offer = publication.getOffer();
-    var document = publication.getDocumentVersion();
     var applicant = offer.getApplication().getApplicant();
     String idempotencyKey =
         "admissions:offer-publication:"
@@ -753,18 +752,7 @@ public class AdmissionsIntegrationOutboxService {
                 offer.getProgrammeName(),
                 "acceptanceDeadline",
                 offer.getAcceptanceDeadline().toString()),
-            List.of(
-                new NotificationAttachmentReference(
-                    document.getGeneratedDocumentId(),
-                    document.getDocumentNumber(),
-                    document.getStorageBucket(),
-                    document.getStorageKey(),
-                    document.getChecksumSha256(),
-                    offer.getApplication().getApplicationNumber()
-                        + "-"
-                        + offer.getOfferNumber()
-                        + ".pdf",
-                    "application/pdf")));
+            List.of());
     outboxEventRepository.save(
         new AdmissionsOutboxEvent(
             eventId,

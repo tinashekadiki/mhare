@@ -19,10 +19,12 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 import zw.ac.uz.emhare.admissions.application.OfferLetterFeeScheduleResolver.ResolvedOfferLetterCatalogue;
 import zw.ac.uz.emhare.admissions.domain.model.AdmissionOffer;
 import zw.ac.uz.emhare.admissions.domain.model.Applicant;
 import zw.ac.uz.emhare.admissions.domain.model.Application;
+import zw.ac.uz.emhare.admissions.domain.model.ApplicationPriorUzDeclaration;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationProgrammeChoice;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationStatus;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationStatusEvent;
@@ -34,6 +36,7 @@ import zw.ac.uz.emhare.admissions.domain.model.OfferStatus;
 import zw.ac.uz.emhare.admissions.domain.model.OfferType;
 import zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceStatus;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.AdmissionOfferRepository;
+import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationPriorUzDeclarationRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationStatusEventRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.OfferConditionRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.OfferDispatchRepository;
@@ -45,6 +48,8 @@ import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient;
 import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.AcademicAdmissionsIntake;
 import zw.ac.uz.emhare.admissions.integration.AdmissionsIntegrationOutboxService;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
+import zw.ac.uz.emhare.admissions.integration.http.OfferRegistrationHttpService;
+import zw.ac.uz.emhare.common.admissions.OfferRegistration;
 import zw.ac.uz.emhare.common.messaging.OfferLetterContentSnapshot.FeeScheduleSnapshot;
 
 /**
@@ -320,6 +325,7 @@ class DirectAdmissionOfferGenerationTest {
         .thenReturn(new ResolvedOfferLetterCatalogue("Faculty of Science", schedule));
     when(fixture.coreClient().institutionProfile("Bearer token")).thenReturn(profile);
 
+    when(registry.reserve(any())).thenReturn(new OfferRegistration.Result("R280025D"));
     var result = fixture.service().generate(fixture.offerId(), fixture.actorId(), "Bearer token");
 
     assertEquals(3, result.documentVersion());
@@ -341,8 +347,10 @@ class DirectAdmissionOfferGenerationTest {
     when(fixture.documentRepository().saveAndFlush(any(OfferDocumentVersion.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
 
+    when(registry.reserve(any())).thenReturn(new OfferRegistration.Result("R280025D"));
     var result = fixture.service().generate(fixture.offerId(), fixture.actorId());
 
+    verify(fixture.offer()).assignRegistrationNumber("R280025D");
     assertEquals(2, result.documentVersion());
     verify(fixture.feeResolver()).resolve(fixture.offer(), null, fixture.now());
     verify(fixture.coreClient(), never()).institutionProfile(any());
@@ -364,6 +372,7 @@ class DirectAdmissionOfferGenerationTest {
                 fixture.offerId(), OfferDocumentVersionStatus.REQUESTED))
         .thenReturn(Optional.of(existing));
 
+    when(registry.reserve(any())).thenReturn(new OfferRegistration.Result("R280025D"));
     fixture.service().generate(fixture.offerId(), fixture.actorId(), " ");
 
     verify(fixture.coreClient(), never()).institutionProfile(any());
@@ -388,8 +397,13 @@ class DirectAdmissionOfferGenerationTest {
     when(fixture.dispatchRepository().saveAndFlush(any()))
         .thenAnswer(invocation -> invocation.getArgument(0));
 
+    when(registry.reserve(
+            new OfferRegistration.Request(
+                fixture.applicant().getUserId(), fixture.offerId(), "LOCAL", 2028, false)))
+        .thenReturn(new OfferRegistration.Result("R280025D"));
     fixture.service().publishAndSend(fixture.offerId(), fixture.actorId());
 
+    verify(fixture.offer()).assignRegistrationNumber("R280025D");
     verify(fixture.application()).markOffered("Published offer OFR-MAR-2028-00000001");
     verify(fixture.programmeChoice()).markOffered("Published offer OFR-MAR-2028-00000001");
     verify(fixture.applicationStatusEventRepository()).save(any(ApplicationStatusEvent.class));
@@ -403,6 +417,7 @@ class DirectAdmissionOfferGenerationTest {
 
     fixture.service().publishAndSend(fixture.offerId(), fixture.actorId());
 
+    org.mockito.Mockito.verifyNoInteractions(registry);
     verify(fixture.application()).markOffered("Published offer OFR-MAR-2028-00000001");
     verify(fixture.programmeChoice()).markOffered("Published offer OFR-MAR-2028-00000001");
     verify(fixture.applicationStatusEventRepository()).save(any(ApplicationStatusEvent.class));
@@ -494,6 +509,43 @@ class DirectAdmissionOfferGenerationTest {
         .markOffered(any());
   }
 
+  private final OfferRegistrationHttpService registry = mock(OfferRegistrationHttpService.class);
+
+  @Test
+  void publicationRequiresConfirmationUnlessRegistryMustVerifyPreviousStudy() {
+    var fixture = fixture();
+    var previousStudy = mock(ApplicationPriorUzDeclarationRepository.class);
+    var service = new OfferRegistrationService(registry, previousStudy);
+    var offer = fixture.offer();
+    when(offer.getRegistrationNumber()).thenReturn("R280012A");
+    service.reserveRegistrationNumber(offer);
+    org.mockito.Mockito.verifyNoInteractions(registry);
+    when(offer.getRegistrationNumber()).thenReturn(null);
+    assertThrows(IllegalStateException.class, () -> service.reserveRegistrationNumber(offer));
+    when(registry.reserve(any())).thenReturn(new OfferRegistration.Result(null));
+    assertThrows(IllegalStateException.class, () -> service.reserveRegistrationNumber(offer));
+    var declaration = mock(ApplicationPriorUzDeclaration.class);
+    when(declaration.isPreviouslyStudiedAtUz()).thenReturn(true);
+    when(previousStudy.findByApplicationIdAndDeletedAtIsNull(fixture.application().getId()))
+        .thenReturn(Optional.of(declaration));
+    service.reserveRegistrationNumber(offer);
+    verify(offer, never()).assignRegistrationNumber(any());
+  }
+
+  @Test
+  void roundTripsThePublicationContract() {
+    var mapper = new JsonMapper();
+    var request =
+        new OfferRegistration.Request(UUID.randomUUID(), UUID.randomUUID(), "LOCAL", 2027, false);
+    var json = mapper.writeValueAsString(request);
+    assertEquals(request, mapper.readValue(json, OfferRegistration.Request.class));
+    assertEquals(
+        "R270001A",
+        mapper
+            .readValue("{\"registrationNumber\":\"R270001A\"}", OfferRegistration.Result.class)
+            .registrationNumber());
+  }
+
   private Fixture fixture() {
     AdmissionOfferRepository offerRepository = mock(AdmissionOfferRepository.class);
     OfferResponseRepository responseRepository = mock(OfferResponseRepository.class);
@@ -521,6 +573,8 @@ class DirectAdmissionOfferGenerationTest {
     when(application.getId()).thenReturn(UUID.randomUUID());
     when(application.getApplicationNumber()).thenReturn("EMH-2028-000001");
     when(application.getApplicant()).thenReturn(applicant);
+    when(applicant.getUserId()).thenReturn(UUID.randomUUID());
+    when(applicant.getApplicantCategoryCode()).thenReturn("LOCAL");
     when(applicant.getApplicantNumber()).thenReturn("A000001");
     when(applicant.getDisplayName()).thenReturn("Test Applicant");
     when(offer.getProgrammeChoice()).thenReturn(programmeChoice);
@@ -567,6 +621,8 @@ class DirectAdmissionOfferGenerationTest {
             feeResolver,
             coreClient,
             academicClient,
+            new OfferRegistrationService(
+                registry, mock(ApplicationPriorUzDeclarationRepository.class)),
             Clock.fixed(now, ZoneOffset.UTC));
     return new Fixture(
         service,

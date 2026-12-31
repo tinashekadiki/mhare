@@ -112,6 +112,7 @@ public class AdmissionsSelectionOfferService {
   private final OfferStatusEventRepository offerStatusEventRepository;
   private final AdmissionsIntegrationOutboxService integrationOutboxService;
   private final ObjectMapper objectMapper;
+  private final OfferRegistrationService registration;
   private final Clock clock;
 
   public AdmissionsSelectionOfferService(
@@ -147,7 +148,9 @@ public class AdmissionsSelectionOfferService {
       OfferStatusEventRepository offerStatusEventRepository,
       AdmissionsIntegrationOutboxService integrationOutboxService,
       ObjectMapper objectMapper,
+      OfferRegistrationService registration,
       Clock clock) {
+    this.registration = registration;
     this.documentDefaults = documentDefaults;
     this.admissionCycleRepository = admissionCycleRepository;
     this.admissionsIntakeProjectionService = admissionsIntakeProjectionService;
@@ -867,6 +870,7 @@ public class AdmissionsSelectionOfferService {
     OfferStatus previousStatus = offer.getStatus();
     Instant now = clock.instant();
     offer.markSent(now);
+    registration.reserveRegistrationNumber(offer);
     offerDispatchRepository.save(
         new OfferDispatch(offer, deliveryMethodCode, sentTo, providerMessageId, now));
     recordOfferStatusChange(offer, previousStatus, "Offer dispatched to applicant.", actorUserId);
@@ -1042,9 +1046,7 @@ public class AdmissionsSelectionOfferService {
     return offerRepository
         .findAllByApplicationApplicantUserIdAndDeletedAtIsNullOrderByCreatedAtDesc(applicantUserId)
         .stream()
-        .filter(
-            offer ->
-                offer.getStatus() != OfferStatus.DRAFT && offer.getStatus() != OfferStatus.APPROVED)
+        .filter(offer -> offer.getSentAt() != null)
         .map(this::offerSummary)
         .toList();
   }

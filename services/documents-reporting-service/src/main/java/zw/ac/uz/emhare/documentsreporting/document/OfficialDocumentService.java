@@ -13,7 +13,6 @@ import zw.ac.uz.emhare.documentsreporting.document.api.model.DocumentResponses.D
 import zw.ac.uz.emhare.documentsreporting.document.api.model.DocumentResponses.DocumentSummary;
 import zw.ac.uz.emhare.documentsreporting.document.infrastructure.persistence.GeneratedDocumentRepository;
 import zw.ac.uz.emhare.documentsreporting.document.infrastructure.persistence.model.GeneratedDocument;
-import zw.ac.uz.emhare.documentsreporting.infrastructure.persistence.projection.PublishedOfferLetterProjectionRepository;
 
 /**
  * @author Tinashe K
@@ -22,19 +21,16 @@ import zw.ac.uz.emhare.documentsreporting.infrastructure.persistence.projection.
 public class OfficialDocumentService {
 
   private final GeneratedDocumentRepository documentRepository;
-  private final PublishedOfferLetterProjectionRepository publishedOfferLetterRepository;
   private final S3Presigner s3Presigner;
   private final DocumentsStorageProperties storageProperties;
   private final Clock clock;
 
   public OfficialDocumentService(
       GeneratedDocumentRepository documentRepository,
-      PublishedOfferLetterProjectionRepository publishedOfferLetterRepository,
       S3Presigner s3Presigner,
       DocumentsStorageProperties storageProperties,
       Clock clock) {
     this.documentRepository = documentRepository;
-    this.publishedOfferLetterRepository = publishedOfferLetterRepository;
     this.s3Presigner = s3Presigner;
     this.storageProperties = storageProperties;
     this.clock = clock;
@@ -86,26 +82,14 @@ public class OfficialDocumentService {
   }
 
   @Transactional(readOnly = true)
-  public DocumentDownload applicantOfferDownload(
+  public DocumentDownload applicantReceiptDownload(
       UUID documentId, UUID applicantUserId, String disposition) {
     GeneratedDocument document = requireDocument(documentId);
-    if (document.getDocumentType() == GeneratedDocument.DocumentType.APPLICATION_FEE_RECEIPT) {
-      if (applicantUserId == null || !applicantUserId.equals(document.getOwnerUserId()))
-        throw new org.springframework.security.access.AccessDeniedException(
-            "This receipt belongs to another applicant.");
-      return download(document, disposition);
-    }
-    var currentPublication =
-        publishedOfferLetterRepository
-            .findByGeneratedDocumentIdAndCurrentPublicationTrue(documentId)
-            .filter(
-                publication ->
-                    applicantUserId != null
-                        && applicantUserId.equals(publication.getApplicantUserId()))
-            .orElse(null);
-    if (document.getOfferLetter() == null || currentPublication == null) {
+    if (document.getDocumentType() != GeneratedDocument.DocumentType.APPLICATION_FEE_RECEIPT
+        || applicantUserId == null
+        || !applicantUserId.equals(document.getOwnerUserId())) {
       throw new org.springframework.security.access.AccessDeniedException(
-          "The published offer letter does not belong to this applicant.");
+          "Only your own application fee receipts are available here.");
     }
     return download(document, disposition);
   }

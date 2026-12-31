@@ -62,9 +62,9 @@ flowchart LR
   G -- first eligible choice --> H[Academic review<br/>owning faculty recommends]
   H --> I{Admissions decision}
   I -- reject --> G2[Next eligible choice] --> H
-  I -- admit --> J[Offer terms, letter PDF,<br/>publish and email]
+  I -- admit --> J[Offer terms, registration number,<br/>staff PDF, publication and email]
   J --> K{Applicant responds}
-  K -- accept --> L[Student record created<br/>student number issued]
+  K -- accept --> L[Student record created<br/>reserved number reused]
   K -- decline --> M[Place released]
 ```
 
@@ -697,11 +697,11 @@ If a case shows *Requires review / No approved requirement set applies*, the pro
 
    ![Offer terms](images/C14-offer-terms.jpg)
    ![Error if terms not saved](images/C15-offer-terms-required-error.jpg)
-4. **Generate and preview offer letter.** The PDF opens for checking.
+4. **Generate and preview offer letter.** Check that the PDF shows the applicant’s name followed by the registration number in parentheses.
 
    ![Letter generated](images/C16-offer-letter-generated.jpg)
    ![Offer letter PDF](images/C17-offer-letter-pdf.jpg)
-5. **Publish and send.** The letter appears in the applicant portal and is emailed as an attachment.
+5. **Publish and send.** The offer appears in the applicant portal. The email has no attachments. The letter remains available to authorised staff.
 
    ![Publish confirmation](images/C18-publish-confirm.jpg)
    ![Offer published](images/C19-offer-published.jpg)
@@ -710,7 +710,7 @@ If a case shows *Requires review / No approved requirement set applies*, the pro
 
 ## 9. Part G – Accepting or declining an offer (Applicant)
 
-1. The offer appears under **Admission offers**, with the response deadline and commencement date. **Preview** or **Download** the letter.
+1. The offer appears under **Admission offers**, with the response deadline and commencement date. The registration number appears in parentheses after your name. If you declared prior study, Registry may need to verify your number first.
 
    ![Offer received](images/B31-applicant-offer-received.jpg)
 2. **Accept offer** → confirm. The response is permanent, and student registration starts automatically.

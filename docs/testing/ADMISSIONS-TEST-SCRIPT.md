@@ -205,8 +205,8 @@ The officer admits, prepares the letter and sends it.
 |---|---|---|---|---|---|---|
 | P8-01 | P7-02 | Admissions officer | Open the case → **Record final decision** → *Admit* with a reason. | A draft offer such as `OFR-DEC-2026-…` is created. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P8-02 | P8-01 | Admissions officer | Try **Generate and preview offer letter** before saving terms. | It is refused with *Complete offer terms are required* (known issue O-6). | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
-| P8-03 | P8-02 | Admissions officer | **Edit offer terms → Save terms**, then **Generate and preview offer letter**. | The PDF opens with the registrar's name, signature, logo and the programme. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
-| P8-04 | P8-03 | Admissions officer | **Publish and send** → confirm. | Offer status Published; the applicant receives an email with the letter attached. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
+| P8-03 | P8-02 | Admissions officer | **Edit offer terms → Save terms**, then **Generate and preview offer letter**. | Verify the applicant’s name followed by the registration number in parentheses, the registrar’s name, signature, logo and programme. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
+| P8-04 | P8-03 | Admissions officer | **Publish and send** → confirm. | Offer status Published. The email has no attachments and directs the applicant to the portal. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 
 ## P9 — Accepting the offer and becoming a student
 
@@ -214,8 +214,8 @@ Accepting creates the student record automatically.
 
 | ID | Depends on | Who | Steps | Expected result | Result | Notes |
 |---|---|---|---|---|---|---|
-| P9-01 | P8-04 | Applicant 1 (Tendai) | Applicant portal → **Admission offers**: preview and download the letter. | The offer shows the response deadline and commencement date; the PDF downloads. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
-| P9-02 | P9-01 | Applicant 1 (Tendai) | **Accept offer** → confirm. | Response recorded permanently. Within seconds the card shows **Student registration complete** with a student number (e.g. `R26…`). | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
+| P9-01 | P8-04 | Applicant 1 (Tendai) | Open **Admission offers**. | Check the unchanged offer number, name and bracketed registration number against the PDF, deadline and commencement date. Preview and download are unavailable. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
+| P9-02 | P9-01 | Applicant 1 (Tendai) | **Accept offer** → confirm. | Response recorded permanently. Within seconds the card shows **Student registration complete** with the same registration number. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P9-03 | P9-02 | Applicant 1 (Tendai) | Sign in to the student portal (http://localhost:3002). | The student portal opens for the new student. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P9-04 | P9-02 | System admin (`smtp@admin.uz.ac.zw`) | Admin portal → Student Records: find the new student. | The student exists with the programme, intake and student number from P9-02. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 

@@ -44,8 +44,6 @@ let registers: Record<string, any>;
 let auth: ReturnType<typeof authentication>;
 const confirmAction = vi.fn();
 const showSuccess = vi.fn();
-const openOfferLetter = vi.fn();
-const openingOfferId = ref<string | null>(null);
 function authentication() {
   return {
     authenticated: ref(true),
@@ -115,8 +113,6 @@ beforeEach(() => {
   auth = authentication();
   confirmAction.mockReset().mockResolvedValue(true);
   showSuccess.mockReset().mockResolvedValue(undefined);
-  openOfferLetter.mockReset();
-  openingOfferId.value = null;
   vi.mocked(Swal.fire)
     .mockReset()
     .mockResolvedValue({ isConfirmed: true, value: "  Another opportunity  " } as any);
@@ -126,7 +122,6 @@ beforeEach(() => {
     showSuccess,
     showError: context.showError,
   }));
-  vi.stubGlobal("useApplicantOfferLetter", () => ({ openingOfferId, openOfferLetter }));
   applications = [applicationFixture()];
   offers = [];
   registers = { application: registerFixture() };
@@ -444,6 +439,13 @@ describe("applicant home authenticated workspace", () => {
 });
 
 describe("applicant home offer decisions", () => {
+  it("shows the reserved number before acceptance without claiming registration is complete", async () => {
+    offers = [offerFixture({ applicantName: "Test Applicant", registrationNumber: "R270014D" })];
+    await render();
+    expect(offerCard().text()).toContain("Test Applicant (R270014D)");
+    expect(offerCard().text()).not.toContain("Student registration complete");
+    expect(offerCard().text()).toContain("Accept offer");
+  });
   it.each([
     ["SENT", "Sent", "info"],
     ["ACCEPTED", "Accepted", "success"],
@@ -467,7 +469,7 @@ describe("applicant home offer decisions", () => {
           .findAll("button")
           .some((button) => button.text() === "Accept offer"),
       ).toBe(status === "SENT");
-      expect(offerCard().text()).toContain("Preview");
+      expect(offerCard().text()).not.toMatch(/preview|download/i);
     },
   );
   it("does not expose response or document actions before publication", async () => {
@@ -476,21 +478,16 @@ describe("applicant home offer decisions", () => {
       offerFixture({ id: "draft", status: "DRAFT", currentPublicationId: null }),
     ];
     await render();
-    expect(offerCard().text()).toContain("Offer letter being prepared");
+    expect(offerCard().text()).toContain("Offer being prepared");
     expect(offerCard().findAll("button")).toHaveLength(0);
-    expect(offerCard("draft").text()).not.toContain("Offer letter being prepared");
+    expect(offerCard("draft").text()).not.toContain("Offer being prepared");
   });
-  it("retains letter access but blocks responses during an amendment", async () => {
+  it("blocks responses during an amendment", async () => {
     offers = [offerFixture({ amendmentPending: true })];
-    openingOfferId.value = "offer";
     await render();
-    expect(offerCard().text()).toContain("Updated letter pending");
+    expect(offerCard().text()).toContain("Updated offer pending");
     expect(offerCard().text()).not.toContain("Accept offer");
-    await clickButton(wrapper, "Preview");
-    await clickButton(wrapper, "Download");
-    expect(openOfferLetter).toHaveBeenNthCalledWith(1, offers[0], "inline");
-    expect(openOfferLetter).toHaveBeenNthCalledWith(2, offers[0], "attachment");
-    expect(offerCard().get("button").attributes("aria-busy")).toBe("true");
+    expect(offerCard().findAll("button")).toHaveLength(0);
   });
   it.each([null, "Provide certified final results"])(
     "shows conditional evidence and conversion progress with condition text %s",

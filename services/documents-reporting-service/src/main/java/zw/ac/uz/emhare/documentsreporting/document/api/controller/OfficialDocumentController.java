@@ -82,7 +82,7 @@ public class OfficialDocumentController {
       @PathVariable("documentId") UUID documentId,
       @RequestParam(value = "disposition", defaultValue = "inline") String disposition) {
     UUID applicantUserId = coreIdentityClient.syncCurrentUser(authentication).user().id();
-    return documentService.applicantOfferDownload(documentId, applicantUserId, disposition);
+    return documentService.applicantReceiptDownload(documentId, applicantUserId, disposition);
   }
 
   @PreAuthorize("isAuthenticated()")

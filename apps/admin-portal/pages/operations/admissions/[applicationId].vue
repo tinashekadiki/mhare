@@ -764,7 +764,7 @@ async function publishAndSend() {
   if (!workItem.value?.offer) return;
   const confirmed = await confirmAction({
     title: "Publish and send?",
-    text: "The latest PDF becomes authoritative in the applicant portal and an attachment email is queued.",
+    text: "The applicant will see the offer in the portal and receive an email without attachments.",
     confirmButtonText: "Publish and send",
     icon: "warning",
   });

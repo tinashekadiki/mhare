@@ -333,7 +333,7 @@ class AdmissionsOutboxContractTest {
   }
 
   @Test
-  void publicationAndEachEmailAttemptHaveIndependentIdempotencyWithStoredPdfAttachment() {
+  void publicationAndEachEmailAttemptHaveIndependentIdempotencyWithoutAttachments() {
     OfferPublication publication = publish();
     OfferDispatch first =
         new OfferDispatch(offer, publication, 1, UUID.randomUUID(), "applicant@example.test", NOW);
@@ -363,16 +363,7 @@ class AdmissionsOutboxContractTest {
     assertThat(emails)
         .allSatisfy(
             email -> {
-              assertThat(email.attachments())
-                  .containsExactly(
-                      new NotificationAttachmentReference(
-                          publication.getDocumentVersion().getGeneratedDocumentId(),
-                          "DOC-1",
-                          "documents",
-                          "offer.pdf",
-                          "sha256",
-                          "APP-1-OFFER-1.pdf",
-                          "application/pdf"));
+              assertThat(email.attachments()).isEmpty();
               assertThat(email.templateCode()).isEqualTo("ADMISSION_OFFER_PUBLISHED_EMAIL");
             });
   }
@@ -407,6 +398,7 @@ class AdmissionsOutboxContractTest {
 
   @Test
   void legacyBankConfigurationAndBrandingAreTrimmedAndPreservedInOfficialSnapshot() {
+    offer.assignRegistrationNumber("R280025D");
     service.enqueueOfferLetterRequested(
         offer,
         2,
@@ -421,6 +413,7 @@ class AdmissionsOutboxContractTest {
             "{\"bankName\":\" CBZ \",\"accountNumber\":\" 001 \",\"accountName\":\" University"
                 + " \",\"branchName\":\" \"}"));
     OfferLetterContentSnapshot content = single(OfferLetterRequestedEvent.class).contentSnapshot();
+    assertThat(content.registrationNumber()).isEqualTo("R280025D");
     assertThat(content.bankDetails().bankName()).isEqualTo("CBZ");
     assertThat(content.bankDetails().accountNumber()).isEqualTo("001");
     assertThat(content.bankDetails().branchName()).isNull();

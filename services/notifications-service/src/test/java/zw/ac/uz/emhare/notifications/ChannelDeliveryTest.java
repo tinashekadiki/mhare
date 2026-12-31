@@ -306,7 +306,7 @@ class ChannelDeliveryTest {
   }
 
   @Test
-  void queuedOfferRequiresAnIntactAttachmentAndArrivesAtTheIsolatedServer() throws Exception {
+  void queuedOfferIgnoresLegacyAttachmentsAndOtherMailStillChecksThem() throws Exception {
     var sender = new JavaMailSenderImpl();
     sender.setHost(mailpit.getHost());
     sender.setPort(mailpit.getMappedPort(1025));
@@ -341,6 +341,9 @@ class ChannelDeliveryTest {
             "from@example.test",
             "Admissions",
             new NotificationEmail("https://portal.example.test"));
+    assertEquals(0, provider.deliver(request).metadata().get("attachmentCount"));
+    org.mockito.Mockito.verifyNoInteractions(attachments, store);
+    when(request.getTemplateCode()).thenReturn("OTHER_EMAIL");
     assertEquals("ATTACHMENT_CHECKSUM_MISMATCH", provider.deliver(request).errorCode());
     when(attachment.getChecksumSha256())
         .thenReturn(

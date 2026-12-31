@@ -1015,6 +1015,7 @@ Preserved for audit and case history; no new offer batch is created after ADR-00
 - `programme_id`
 - `intake_id`
 - `offer_number`
+- `registration_number` — Student Records reserves the permanent number per user in `student_number_reservations` for letter preparation and publication (ADR-0033). Conversion reuses it.
 - `offer_type` enum: `FIRM`, `CONDITIONAL`
 - `status` enum: `DRAFT`, `APPROVED`, `SENT`, `ACCEPTED`, `DECLINED`, `EXPIRED`, `WITHDRAWN`, `CONVERTED`
 - `conditions_text`

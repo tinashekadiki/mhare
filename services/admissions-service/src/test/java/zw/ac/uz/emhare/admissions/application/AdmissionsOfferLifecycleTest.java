@@ -41,6 +41,7 @@ class AdmissionsOfferLifecycleTest {
   @Mock private ApplicationStatusEventRepository applicationEvents;
   @Mock private OfferStatusEventRepository offerEvents;
   @Mock private AdmissionsIntegrationOutboxService outbox;
+  @Mock private OfferRegistrationService registration;
   @Mock private Clock clock;
   @InjectMocks private AdmissionsSelectionOfferService service;
   private final UUID actor = UUID.randomUUID();
@@ -166,6 +167,7 @@ class AdmissionsOfferLifecycleTest {
     assertThat(capture.getValue().getSentTo()).isEqualTo("applicant@example.test");
     assertThat(capture.getValue().getProviderMessageId()).isEqualTo("message-1");
     assertThat(capture.getValue().getSentAt()).isEqualTo(NOW);
+    verify(registration).reserveRegistrationNumber(offer);
     verify(outbox).enqueueOfferDispatchedNotification(offer);
   }
 
@@ -615,6 +617,15 @@ class AdmissionsOfferLifecycleTest {
     assertThat(service.listOffers()).hasSize(1);
     assertThat(service.listApplicantOffers(applicantUser))
         .hasSize(state.equals("DRAFT") || state.equals("APPROVED") ? 0 : 1);
+  }
+
+  @Test
+  void withdrawingAnUnpublishedDraftDoesNotRevealItToTheApplicant() {
+    offer.withdraw(actor, "Withdraw draft before publication");
+    when(offers.findAllByApplicationApplicantUserIdAndDeletedAtIsNullOrderByCreatedAtDesc(
+            applicantUser))
+        .thenReturn(List.of(offer));
+    assertThat(service.listApplicantOffers(applicantUser)).isEmpty();
   }
 
   @Test

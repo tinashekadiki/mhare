@@ -175,10 +175,6 @@ beforeEach(() => {
     loadUser: vi.fn(),
     syncCoreUser: vi.fn(),
   }));
-  vi.stubGlobal("useApplicantOfferLetter", () => ({
-    openingOfferId: ref(null),
-    openOfferLetter: vi.fn(),
-  }));
   vi.stubGlobal("useEmhareConfirm", () => ({
     confirmAction,
     showSuccess,

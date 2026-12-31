@@ -216,7 +216,8 @@ class NotificationMigrationTest {
 SELECT original.body_template, current_template.body_template, current_template.subject_template
 FROM notification_templates original JOIN notification_templates current_template USING(code, channel, event_type)
 WHERE original.template_version=1 AND original.status='RETIRED'
-  AND current_template.template_version=3 AND current_template.status='ACTIVE'
+  AND current_template.template_version=CASE WHEN original.event_type IN ('OFFER_DISPATCHED','ADMISSION_OFFER_PUBLISHED') THEN 4 ELSE 3 END
+  AND current_template.status='ACTIVE'
 """)) {
       int count = 0;
       while (rows.next()) {

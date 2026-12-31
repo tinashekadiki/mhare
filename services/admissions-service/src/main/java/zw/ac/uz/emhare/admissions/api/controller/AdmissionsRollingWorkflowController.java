@@ -19,7 +19,6 @@ import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
-import zw.ac.uz.emhare.common.security.permission.SelfServiceEndpoint;
 
 /** Public rolling Admissions work-item and transition API. @author Tinashe K */
 @RestController
@@ -311,13 +310,5 @@ public class AdmissionsRollingWorkflowController {
       @Valid @RequestBody EmailRetryRequest request) {
     var profile = coreIdentityClient.syncCurrentUser(authentication);
     return offerService.retryEmail(offerId, request.reason(), profile.user().id());
-  }
-
-  @SelfServiceEndpoint
-  @GetMapping("/applicant/offers/{offerId}/published-document")
-  public PublishedDocumentAccess applicantPublishedDocument(
-      Authentication authentication, @PathVariable("offerId") UUID offerId) {
-    var profile = coreIdentityClient.syncCurrentUser(authentication);
-    return offerService.applicantDocument(offerId, profile.user().id());
   }
 }
