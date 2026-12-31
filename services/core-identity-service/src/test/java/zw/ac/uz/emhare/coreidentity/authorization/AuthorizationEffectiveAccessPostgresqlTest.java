@@ -286,6 +286,36 @@ class AuthorizationEffectiveAccessPostgresqlTest {
   }
 
   @Test
+  void inspectionIncludesClassicGrantsAndSkipsIdentityLookupWhenNoGroupIsAssigned() {
+    var user = UUID.randomUUID();
+    var client =
+        org.mockito.Mockito.mock(
+            zw.ac.uz.emhare.coreidentity.integration.KeycloakAuthorizationProjectionClient.class);
+    var controller =
+        new zw.ac.uz.emhare.coreidentity.api.controller.UserAccessInspectionController(
+            new UserAccessInspection(jdbcTemplate, policyService, client));
+    assertThat(controller.inspect(user).grants()).isEmpty();
+    jdbcTemplate.update(
+        """
+      insert into users(id,keycloak_user_id,username,email,display_name,status,created_at,updated_at,version)
+      values(?,gen_random_uuid(),?,?,'Reader','ACTIVE',now(),now(),0)
+      """,
+        user,
+        user.toString(),
+        user + "@example.test");
+    assertThat(controller.inspect(user).grants()).isEmpty();
+    jdbcTemplate.update(
+        """
+      insert into user_role_assignments(id,user_id,role_id,starts_at,created_at,updated_at,version)
+      select gen_random_uuid(),?,id,now()-interval '1 day',now(),now(),0
+      from roles where code='ADMISSIONS_OFFICER'
+      """,
+        user);
+    assertThat(controller.inspect(user).grants()).isNotEmpty();
+    org.mockito.Mockito.verifyNoInteractions(client);
+  }
+
+  @Test
   void onlyActiveStaffWithCaseAccessAreListedOnceInNameOrderAndLimitedToFive() {
     var caller = UUID.randomUUID();
     for (int i = 0; i < 8; i++) {
@@ -367,6 +397,11 @@ from roles where code='ADMISSIONS_OFFICER'
     UUID versionId = role.versions().getFirst().id();
     AuthorizationApprovalSummary publication =
         governanceService.submitRoleVersion(versionId, makerId);
+    assertThat(role.versions().getFirst().grants())
+        .extracting(AuthorizationCapabilityGrantSummary::serviceCode)
+        .containsOnly("ADMISSIONS");
+    assertThat(publication.requestSnapshot())
+        .containsEntry("reason", "Initial integration-test version");
     governanceService.decideApproval(publication.id(), checkerId, true, "Reviewed definition");
 
     AuthorizationAssignmentSummary userAssignment =
@@ -435,6 +470,25 @@ values(?,?,?,?,'Admissions test','ACTIVE',now(),now(),0)
     assertThat(admissionsStaff(subject, "task=VERIFICATION", 200))
         .isEqualTo("[\"Admissions test\"]");
 
+    var row =
+        register.roles(Map.of("summary", "true", "ids", role.id().toString())).items().getFirst();
+    assertThat(row.permissionCount()).isEqualTo(2);
+    assertThat(row.userCount()).isEqualTo(1);
+    var keycloak =
+        org.mockito.Mockito.mock(
+            zw.ac.uz.emhare.coreidentity.integration.KeycloakAuthorizationProjectionClient.class);
+    org.mockito.Mockito.when(keycloak.userGroupPaths(subject)).thenReturn(Set.of(groupPath));
+    var inspection =
+        new UserAccessInspection(jdbcTemplate, policyService, keycloak).inspect(userId);
+    assertThat(inspection.grants())
+        .extracting(UserAccessInspection.Permission::groupPath)
+        .contains(groupPath, (String) null);
+    assertThat(inspection.grants())
+        .extracting(UserAccessInspection.Permission::roleName)
+        .containsOnly(role.name());
+    assertThat(inspection.grants())
+        .extracting(UserAccessInspection.Permission::permissionName)
+        .doesNotContainNull();
     EffectiveAccessSummary access = policyService.effectiveAccess(userId, Set.of(groupPath));
 
     assertThat(access.capabilityCodes())

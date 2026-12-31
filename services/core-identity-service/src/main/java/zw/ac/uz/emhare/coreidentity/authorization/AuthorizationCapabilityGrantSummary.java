@@ -11,6 +11,7 @@ public record AuthorizationCapabilityGrantSummary(
     UUID capabilityId,
     String capabilityCode,
     String capabilityName,
+    String serviceCode,
     UUID scopeSlotId,
     String scopeSlotKey) {
   static AuthorizationCapabilityGrantSummary from(AuthorizationRoleVersionGrant grant) {
@@ -19,6 +20,7 @@ public record AuthorizationCapabilityGrantSummary(
         grant.getCapability().getId(),
         grant.getCapability().getCode(),
         grant.getCapability().getName(),
+        grant.getCapability().getServiceCode(),
         grant.getScopeSlot().getId(),
         grant.getScopeSlot().getSlotKey());
   }

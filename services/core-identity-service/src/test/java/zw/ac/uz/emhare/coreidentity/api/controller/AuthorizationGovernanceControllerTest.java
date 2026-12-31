@@ -104,7 +104,9 @@ class AuthorizationGovernanceControllerTest {
             "ACTIVE",
             false,
             null,
-            List.of());
+            List.of(),
+            null,
+            null);
     when(governanceService.getRoleBundle(roleBundleId)).thenReturn(role);
 
     assertThat(controller.role(roleBundleId)).isSameAs(role);
@@ -150,7 +152,9 @@ class AuthorizationGovernanceControllerTest {
             "DRAFT",
             false,
             null,
-            List.of());
+            List.of(),
+            null,
+            null);
     AuthorizationRoleVersionSummary version =
         new AuthorizationRoleVersionSummary(
             roleVersionId,

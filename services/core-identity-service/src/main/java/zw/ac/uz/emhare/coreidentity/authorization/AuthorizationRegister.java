@@ -100,9 +100,33 @@ public class AuthorizationRegister {
 
   public CoreRegisterPage<AuthorizationRoleBundleSummary> roles(Map<String, String> params) {
     var page = bundles(params, false);
-    if (page.isEmpty() || Boolean.parseBoolean(params.get("summary"))) {
+    if (page.isEmpty()) return new CoreRegisterPage<>(List.of(), page.getTotalElements());
+    if (Boolean.parseBoolean(params.get("summary"))) {
+      // One bounded query for the page. Group membership is not a direct user assignment.
+      var counts = new HashMap<UUID, long[]>();
+      jdbc.query(
+          """
+          select b.id,
+            (select count(distinct g.capability_id) from authorization_role_version_grants g
+              join authorization_capabilities c on c.id=g.capability_id and c.deleted_at is null and c.is_assignable
+              where g.deleted_at is null and g.role_version_id=coalesce(b.current_published_version_id,
+                (select v.id from authorization_role_versions v where v.role_bundle_id=b.id
+                 and v.deleted_at is null order by v.version_number desc limit 1))),
+            (select count(distinct a.principal_reference) from authorization_assignments a
+              where a.role_bundle_id=b.id and a.deleted_at is null and a.status='ACTIVE'
+              and a.principal_type='USER' and a.starts_at<=now() and (a.ends_at is null or a.ends_at>now()))
+          from authorization_role_bundles b where b.id in (:ids)
+          """,
+          Map.of("ids", page.stream().map(AuthorizationRoleBundle::getId).toList()),
+          row -> {
+            counts.put(row.getObject(1, UUID.class), new long[] {row.getLong(2), row.getLong(3)});
+          });
       return CoreRegisterPage.from(
-          page, role -> AuthorizationRoleBundleSummary.from(role, List.of()));
+          page,
+          role -> {
+            var values = counts.get(role.getId());
+            return AuthorizationRoleBundleSummary.from(role, List.of(), values[0], values[1]);
+          });
     }
     // During a rolling release the previous portal needs the published and latest versions.
     // Preselect at most two per role in SQL. Never reconstruct the version history here.

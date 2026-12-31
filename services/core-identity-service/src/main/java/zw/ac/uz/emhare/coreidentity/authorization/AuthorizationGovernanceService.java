@@ -240,6 +240,8 @@ public class AuthorizationGovernanceService {
     Map<String, Object> snapshot = new LinkedHashMap<>();
     snapshot.put("roleCode", version.getRoleBundle().getCode());
     snapshot.put("versionNumber", version.getVersionNumber());
+    snapshot.put("roleName", version.getRoleBundle().getName());
+    snapshot.put("reason", version.getChangeSummary());
     snapshot.put("scopeSlots", slots.stream().map(AuthorizationRoleScopeSlot::getSlotKey).toList());
     snapshot.put(
         "capabilities",

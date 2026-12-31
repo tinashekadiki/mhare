@@ -15,9 +15,19 @@ public record AuthorizationRoleBundleSummary(
     String status,
     boolean systemManaged,
     UUID currentPublishedVersionId,
-    List<AuthorizationRoleVersionSummary> versions) {
+    List<AuthorizationRoleVersionSummary> versions,
+    Long permissionCount,
+    Long userCount) {
   static AuthorizationRoleBundleSummary from(
       AuthorizationRoleBundle bundle, List<AuthorizationRoleVersionSummary> versions) {
+    return from(bundle, versions, null, null);
+  }
+
+  static AuthorizationRoleBundleSummary from(
+      AuthorizationRoleBundle bundle,
+      List<AuthorizationRoleVersionSummary> versions,
+      Long permissionCount,
+      Long userCount) {
     return new AuthorizationRoleBundleSummary(
         bundle.getId(),
         bundle.getCode(),
@@ -26,6 +36,8 @@ public record AuthorizationRoleBundleSummary(
         bundle.getStatus().name(),
         bundle.isSystemManaged(),
         bundle.getCurrentPublishedVersionId(),
-        List.copyOf(versions));
+        List.copyOf(versions),
+        permissionCount,
+        userCount);
   }
 }

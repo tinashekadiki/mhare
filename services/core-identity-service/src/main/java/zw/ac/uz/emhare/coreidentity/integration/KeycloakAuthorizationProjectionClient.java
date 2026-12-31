@@ -360,6 +360,31 @@ public class KeycloakAuthorizationProjectionClient implements AuthorizationKeycl
     }
   }
 
+  /** Resolve membership for an administrator inspecting another user's access. */
+  public java.util.Set<String> userGroupPaths(UUID subject) {
+    var paths = new java.util.HashSet<String>();
+    String token = accessToken();
+    for (int offset = 0; ; offset += 100) {
+      var page =
+          restClient
+              .get()
+              .uri(
+                  "/admin/realms/{realm}/users/{id}/groups?first={first}&max=100",
+                  realm,
+                  subject,
+                  offset)
+              .header(HttpHeaders.AUTHORIZATION, bearer(token))
+              .retrieve()
+              .body(KeycloakGroupRepresentation[].class);
+      if (page == null) throw new IllegalStateException("Membership lookup returned no data.");
+      int previous = paths.size();
+      for (var group : page) paths.add(requireText(group.path(), "Group path"));
+      if (page.length < 100) return java.util.Set.copyOf(paths);
+      if (paths.size() == previous)
+        throw new IllegalStateException("Membership lookup did not advance.");
+    }
+  }
+
   private String projectionClientUuid(String token) {
     return clientUuid(token, projectionClientId);
   }

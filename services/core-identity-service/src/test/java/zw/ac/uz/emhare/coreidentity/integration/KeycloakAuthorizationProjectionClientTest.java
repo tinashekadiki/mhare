@@ -43,6 +43,48 @@ class KeycloakAuthorizationProjectionClientTest {
   }
 
   @Test
+  void readsFullMembershipPathsForTheSelectedUser() {
+    expectToken();
+    var subject = UUID.randomUUID();
+    keycloak
+        .expect(
+            requestTo(
+                "http://keycloak.test/admin/realms/emhare/users/"
+                    + subject
+                    + "/groups?first=0&max=100"))
+        .andRespond(
+            withSuccess(
+                """
+            [{"path":"/staff/admissions"},{"path":"/staff/finance"}]
+            """,
+                MediaType.APPLICATION_JSON));
+    assertThat(client.userGroupPaths(subject))
+        .containsExactlyInAnyOrder("/staff/admissions", "/staff/finance");
+    keycloak.verify();
+  }
+
+  @Test
+  void rejectsMissingAndNonAdvancingMembershipPages() {
+    expectToken();
+    var subject = UUID.randomUUID();
+    var path = "http://keycloak.test/admin/realms/emhare/users/" + subject + "/groups?first=";
+    var fullPage =
+        "[" + String.join(",", java.util.Collections.nCopies(100, "{\"path\":\"/staff\"}")) + "]";
+    keycloak.expect(requestTo(path + "0&max=100")).andRespond(withNoContent());
+    expectToken();
+    keycloak
+        .expect(requestTo(path + "0&max=100"))
+        .andRespond(withSuccess(fullPage, MediaType.APPLICATION_JSON));
+    keycloak
+        .expect(requestTo(path + "100&max=100"))
+        .andRespond(withSuccess(fullPage, MediaType.APPLICATION_JSON));
+    assertThatThrownBy(() -> client.userGroupPaths(subject)).hasMessageContaining("no data");
+    assertThatThrownBy(() -> client.userGroupPaths(subject))
+        .hasMessageContaining("did not advance");
+    keycloak.verify();
+  }
+
+  @Test
   void constructsTheProductionClientWithoutAContainerManagedRestClientBuilder() {
     MockEnvironment environment =
         new MockEnvironment()
