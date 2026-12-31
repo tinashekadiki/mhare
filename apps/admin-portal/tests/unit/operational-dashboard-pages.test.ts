@@ -419,12 +419,30 @@ describe("Operational module dashboard page", () => {
 });
 
 describe("Shared operational dashboard presentation", () => {
+  it("puts Finance queues first and keeps totals available without a banner", async () => {
+    const Dashboard = (
+      await import("../../../../packages/portal-shell/components/domain/operations/EmhareOperationalDashboard.vue")
+    ).default;
+    const { operationalStubs } = await import("../../../../tests/unit/support/operational-page");
+    const view = mount(Dashboard, {
+      props: { snapshot: financeSnapshot },
+      global: {
+        stubs: { ...commonStubs, EmharePaginatedTable: operationalStubs.EmharePaginatedTable },
+      },
+    });
+    expect(view.get("table").text()).toContain("Unrated payments");
+    expect(view.text()).not.toContain("Module snapshot");
+    expect(view.text()).toContain("Reconciled");
+    expect(view.text()).toContain("Student accounts");
+    expect(view.get("a").attributes("href")).toBe("/operations/finance-collections");
+  });
+
   it("renders metrics, queues, governed state bars and workspace destinations", async () => {
     const Dashboard = (
       await import("../../../../packages/portal-shell/components/domain/operations/EmhareOperationalDashboard.vue")
     ).default;
     const wrapper = mount(Dashboard, {
-      props: { snapshot: financeSnapshot },
+      props: { snapshot: { ...financeSnapshot, key: "core" } },
       global: { stubs: commonStubs },
     });
 
@@ -450,7 +468,7 @@ describe("Shared operational dashboard presentation", () => {
       await import("../../../../packages/portal-shell/components/domain/operations/EmhareOperationalDashboard.vue")
     ).default;
     const wrapper = mount(Dashboard, {
-      props: { snapshot: { ...financeSnapshot, distribution: [] } },
+      props: { snapshot: { ...financeSnapshot, key: "core", distribution: [] } },
       global: { stubs: commonStubs },
     });
 

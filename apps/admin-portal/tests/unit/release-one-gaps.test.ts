@@ -2007,19 +2007,10 @@ describe("Release 1 Finance application-fee usability", () => {
     expect(feeTable.text()).toContain("Exchange rate required");
     expect(feeTable.text()).toContain("Local applicant");
     expect(wrapper.find('[aria-label="Rows per page"]').exists()).toBe(false);
-    expect(viewModel.applicationFeeCounts).toEqual({ total: 3, draft: 1, active: 1, unrated: 1 });
-    expect(viewModel.structureCounts).toEqual({ total: 1, draft: 0, active: 1, unrated: 0 });
+    expect(wrapper.find(".emhare-register-counts").exists()).toBe(false);
     expect(viewModel.applicationFeeCategory(activeFee)).toBe("All applicant categories");
     expect(viewModel.applicationFeeCategory(draftFee)).toBe("Local applicant");
     expect(viewModel.applicationFeeCategory(retiredFee)).toBe("Unknown");
-    expect(viewModel.applicationFeeReady(activeFee)).toBe(true);
-    expect(viewModel.applicationFeeReady(draftFee)).toBe(false);
-    expect(viewModel.applicationFeeReady({ ...activeFee, unrated: true })).toBe(false);
-    viewModel.toggleStructureDetails("student-fee", true);
-    expect(viewModel.structureDetailsOpen("student-fee")).toBe(true);
-    viewModel.toggleStructureDetails("student-fee", false);
-    expect(viewModel.structureDetailsOpen("student-fee")).toBe(false);
-
     for (const tab of ["structures", "line-items", "discounts", "application-fees"]) {
       viewModel.activeRegisterTab = tab;
       await nextTick();

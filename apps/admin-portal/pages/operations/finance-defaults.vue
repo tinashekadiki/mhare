@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareInfoTip from "@emhare/portal-shell/components/actions/EmhareInfoTip.vue";
 // Author: Tinashe K
 import { shallowRef, onBeforeUnmount } from "vue";
 import { paymentMethodNames } from "@emhare/portal-shell/utils/payment-methods";
@@ -349,14 +350,14 @@ onMounted(refresh);
           aria-label="Online payment methods"
         >
           <template #toolbar>
-            <div class="mr-auto min-w-0 px-2">
+            <div class="mr-auto flex items-center min-w-0 px-2">
               <h2 id="payment-heading" class="font-semibold text-highlighted">
                 Online payment methods
               </h2>
-              <p class="text-sm text-muted">
-                Selected methods apply to applicants and students. Connection tests do not take
-                payments.
-              </p>
+              <EmhareInfoTip
+                label="About payment methods"
+                text="These methods apply to applicants and students. Connection tests do not take payments."
+              />
             </div>
             <UButton
               label="Select ready methods"
@@ -401,7 +402,8 @@ onMounted(refresh);
           </template>
           <template #actions-cell="{ row: { original: method } }">
             <div class="flex items-center gap-1">
-              <UButton
+              <EmhareRowAction
+                icon="i-lucide-plug-zap"
                 label="Test connection"
                 size="xs"
                 variant="outline"
@@ -588,9 +590,8 @@ onMounted(refresh);
                   Enable connector
                 </label>
                 <p class="text-xs text-muted">
-                  Use the gateway assigned by your bank and TEST merchant details. Keep the return
-                  addresses registered for this portal. Changes to credentials, connection settings
-                  or currencies disable the method until you test it and select it again.
+                  Changing credentials, connection settings or currencies disables this method until
+                  it is tested and selected again.
                 </p>
                 <div class="grid gap-3 sm:grid-cols-2">
                   <template v-for="(label, key) in connectionLabels" :key="key">
@@ -639,9 +640,11 @@ onMounted(refresh);
                     </label>
                   </template>
                 </div>
-                <p v-if="editing === 'ZIMSWITCH'" class="text-xs text-muted">
-                  Separate brand codes with spaces.
-                </p>
+                <EmhareInfoTip
+                  v-if="editing === 'ZIMSWITCH'"
+                  label="Brand codes"
+                  text="Separate brand codes with spaces."
+                />
               </fieldset>
               <fieldset class="space-y-2">
                 <legend class="font-medium text-sm">Accepted currencies</legend>
@@ -659,9 +662,11 @@ onMounted(refresh);
                     />{{ currency }}
                   </label>
                 </div>
-                <p v-if="editing === 'IVERI'" class="text-sm text-muted">
-                  Select the currencies enabled by your bank for this iVeri application ID.
-                </p>
+                <EmhareInfoTip
+                  v-if="editing === 'IVERI'"
+                  label="iVeri currencies"
+                  text="Select the currencies enabled by your bank for this iVeri application ID."
+                />
                 <p v-if="editing === 'ECOCASH'" class="text-sm text-muted">
                   EcoCash uses ZiG for ZWG payments.
                 </p>
@@ -674,7 +679,7 @@ onMounted(refresh);
                 <p class="text-sm text-muted">
                   {{
                     settings.credentialsWritable
-                      ? "All fields are required unless marked optional. Leave a stored field blank to keep its current value."
+                      ? "Leave stored credentials blank to keep their current values."
                       : "Credential editing is unavailable until the Finance encryption key is mounted."
                   }}
                 </p>

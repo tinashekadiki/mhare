@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "../../actions/EmhareRowAction.vue";
 import EmhareFinanceSelect from "./EmhareFinanceSelect.vue";
 import EmhareRemoteSelect from "../../forms/EmhareRemoteSelect.vue";
 
@@ -60,19 +61,16 @@ const contextItems = [
     label: "Academic fee structure",
     value: "ACADEMIC",
     icon: "i-lucide-graduation-cap",
-    description: "Registration billing for programmes and academic units.",
   },
   {
     label: "Application fee",
     value: "APPLICATION",
     icon: "i-lucide-file-check-2",
-    description: "Application charge per programme level and applicant category.",
   },
   {
     label: "Accommodation fee",
     value: "ACCOMMODATION",
     icon: "i-lucide-building-2",
-    description: "Global accommodation charge.",
   },
 ];
 const academicScopeItems = [
@@ -84,13 +82,6 @@ const currencyItems = [
   { label: "USD · base currency", value: "USD" },
   { label: "ZWG · effective exchange rate required", value: "ZWG" },
 ];
-const linePresets = [
-  { label: "Tuition", icon: "i-lucide-graduation-cap", code: "TUITION", name: "Tuition" },
-  { label: "Student levy", icon: "i-lucide-users", code: "STUDENT-LEVY", name: "Student levy" },
-  { label: "Sport fees", icon: "i-lucide-trophy", code: "SPORT-FEES", name: "Sport fees" },
-  { label: "Blank line", icon: "i-lucide-plus", code: "", name: "" },
-];
-
 const applicantCategoryItems = computed<SelectItem[]>(() =>
   props.applicantCategories.map((category) => ({ label: category.label, value: category.code })),
 );
@@ -98,16 +89,8 @@ const isApplicationFee = computed(() => form.feeContext === "APPLICATION");
 const drawerTitle = computed(() =>
   isApplicationFee.value ? "Configure application fee" : "Create fee structure",
 );
-const drawerDescription = computed(() =>
-  isApplicationFee.value
-    ? "Set one application charge for a programme level and, where needed, an applicant category. A different Finance operator must activate it."
-    : "Build one reusable governed fee schedule. Configure authorised student reductions separately in the discount register.",
-);
 const submitLabel = computed(() =>
   isApplicationFee.value ? "Save draft application fee" : "Create draft structure",
-);
-const selectedContext = computed(() =>
-  contextItems.find((item) => item.value === form.feeContext)!,
 );
 const selectedScopeReference = computed(() => {
   if (form.scopeType === "ACADEMIC_UNIT")
@@ -259,6 +242,45 @@ function newLine(code = "", name = "", context: FinanceFeeContext = form.feeCont
   };
 }
 
+const editingLine = ref<LineDraft | null>(null);
+const editingIndex = ref(0);
+const lineError = ref("");
+function editLine(index: number) {
+  editingIndex.value = index;
+  editingLine.value = { ...(form.lines[index] ?? newLine()) };
+  lineError.value = "";
+}
+function applyLine() {
+  const line = editingLine.value!;
+  const code = line.feeCode.trim().toUpperCase();
+  if (
+    !line.feeCatalogueId &&
+    !(
+      code &&
+      line.feeName.trim() &&
+      line.receivableAccountCode.trim() &&
+      line.revenueAccountCode.trim()
+    )
+  ) {
+    lineError.value = "Enter the code, name and both posting accounts.";
+    return;
+  }
+  if (
+    form.lines.some(
+      (item, i) => i !== editingIndex.value && item.feeCode.trim().toUpperCase() === code,
+    )
+  ) {
+    lineError.value = "This fee code is already in the structure.";
+    return;
+  }
+  if (!(line.amount > 0)) {
+    lineError.value = "Enter an amount greater than zero.";
+    return;
+  }
+  if (!line.description.trim()) line.description = line.feeName;
+  form.lines.splice(editingIndex.value, 1, line);
+  editingLine.value = null;
+}
 function addLine(code = "", name = "") {
   form.lines.push(newLine(code, name));
 }
@@ -371,7 +393,6 @@ function localDateTimeValue(date: Date) {
     presentation="page"
     page-width="full"
     :title="drawerTitle"
-    :description="drawerDescription"
     :submit-label="submitLabel"
     width="wide"
     :busy="saving"
@@ -381,84 +402,40 @@ function localDateTimeValue(date: Date) {
   >
     <template #body>
       <form id="fee-structure-form" class="space-y-6" @submit.prevent="createStructure">
-        <section class="rounded-lg border border-muted bg-elevated/30 p-4 sm:p-5">
-          <div class="mb-5 flex items-start gap-3 border-b border-muted pb-4">
-            <div
-              class="flex size-10 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary"
-            >
-              <UIcon name="i-lucide-layers-3" class="size-5" />
-            </div>
-            <div>
-              <h3 class="font-semibold text-highlighted">Structure purpose</h3>
-              <p class="mt-1 text-sm text-muted">{{ selectedContext.description }}</p>
-            </div>
-          </div>
-          <div class="grid items-start gap-x-4 gap-y-5 sm:grid-cols-2">
-            <UFormField
-              v-if="!props.initialContext"
-              label="Fee class"
-              required
-              class="sm:col-span-2"
-            >
-              <USelect
-                v-model="form.feeContext"
-                :items="contextItems"
-                value-key="value"
-                label-key="label"
-                class="w-full"
-                aria-label="Fee class"
-              />
-            </UFormField>
-            <UFormField label="Structure code" hint="Stable reference" required>
-              <UInput
-                v-model="form.code"
-                maxlength="50"
-                placeholder="BACC-BASE-FEES"
-                class="w-full"
-              />
-            </UFormField>
-            <UFormField label="Structure name" required>
-              <UInput
-                v-model="form.name"
-                maxlength="160"
-                placeholder="BAcc base fee schedule"
-                class="w-full"
-              />
-            </UFormField>
-            <UFormField label="Description" class="sm:col-span-2">
-              <UTextarea
-                v-model="form.description"
-                :rows="3"
-                maxlength="1000"
-                autoresize
-                class="w-full"
-              />
-            </UFormField>
-          </div>
-        </section>
-
-        <section class="rounded-lg border border-muted bg-default p-4">
-          <div class="mb-4 flex flex-col items-start justify-between gap-3 sm:flex-row">
-            <div>
-              <h3 class="font-semibold text-highlighted">
-                {{ isApplicationFee ? "Who pays this fee" : "Applicability and precedence" }}
-              </h3>
-              <p class="mt-1 text-sm text-muted">
-                {{
-                  isApplicationFee
-                    ? "The programme level is required. Leave applicant category blank only when every applicant pays the same amount."
-                    : "Base structures are not tied to an academic period."
-                }}
-              </p>
-            </div>
-            <UBadge label="Complete schedule wins" color="primary" variant="subtle" />
-          </div>
-          <UFormField
-            label="Programme level"
-            description="Every schedule is isolated to one level, such as UG or PG."
-            required
-            class="mb-4"
-          >
+        <section
+          class="grid gap-4 rounded-lg border border-default bg-default p-4 sm:grid-cols-2 xl:grid-cols-4"
+        >
+          <UFormField label="Structure code" required>
+            <UInput
+              v-model="form.code"
+              maxlength="50"
+              placeholder="BACC-BASE-FEES"
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField class="sm:col-span-2" label="Structure name" required>
+            <UInput
+              v-model="form.name"
+              maxlength="160"
+              placeholder="BAcc base fee schedule"
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField v-if="props.initialContext !== 'APPLICATION'" label="Fee class" required>
+            <USelect
+              v-model="form.feeContext"
+              :items="
+                props.initialContext
+                  ? contextItems.filter((item) => item.value !== 'APPLICATION')
+                  : contextItems
+              "
+              value-key="value"
+              label-key="label"
+              class="w-full"
+              aria-label="Fee class"
+            />
+          </UFormField>
+          <UFormField label="Programme level" required>
             <EmhareRemoteSelect
               v-model="form.programmeLevelId"
               resource="programmeLevels"
@@ -471,280 +448,355 @@ function localDateTimeValue(date: Date) {
             />
           </UFormField>
           <template v-if="form.feeContext === 'ACADEMIC'">
-            <div class="grid gap-4 sm:grid-cols-2">
-              <UFormField label="Scope level" required>
-                <USelect
-                  v-model="form.scopeType"
-                  :items="academicScopeItems"
-                  value-key="value"
-                  class="w-full"
-                  @update:model-value="form.scopeReferenceId = ''"
-                />
-              </UFormField>
-              <UFormField
-                v-if="form.scopeType !== 'INSTITUTION'"
-                :label="form.scopeType === 'PROGRAMME' ? 'Programme' : 'Academic unit'"
-                required
-              >
-                <EmhareRemoteSelect
-                  v-model="form.scopeReferenceId"
-                  :resource="form.scopeType === 'PROGRAMME' ? 'programmes' : 'academicUnits'"
-                  :params="{
-                    status: 'ACTIVE',
-                    programmeLevelId:
-                      form.scopeType === 'PROGRAMME' ? form.programmeLevelId : undefined,
-                  }"
-                  :lookup="false"
-                  @selected="
-                    emit(
-                      'reference',
-                      form.scopeType === 'PROGRAMME' ? 'programmes' : 'academicUnits',
-                      $event,
-                    )
-                  "
-                  class="w-full"
-                  placeholder="Search by code or name"
-                  :aria-label="form.scopeType === 'PROGRAMME' ? 'Programme' : 'Academic unit'"
-                />
-              </UFormField>
-            </div>
-            <UAlert
-              class="mt-4"
-              color="info"
-              variant="soft"
-              icon="i-lucide-git-branch"
-              title="Programme → nearest unit → institution"
-              description="A programme structure replaces every unit structure. Without one, the programme's owning unit is checked from the lowest unit upward."
-            />
+            <UFormField label="Scope level" required>
+              <USelect
+                v-model="form.scopeType"
+                :items="academicScopeItems"
+                value-key="value"
+                class="w-full"
+                @update:model-value="form.scopeReferenceId = ''"
+              />
+            </UFormField>
+            <UFormField
+              v-if="form.scopeType !== 'INSTITUTION'"
+              :label="form.scopeType === 'PROGRAMME' ? 'Programme' : 'Academic unit'"
+              required
+            >
+              <EmhareRemoteSelect
+                v-model="form.scopeReferenceId"
+                :resource="form.scopeType === 'PROGRAMME' ? 'programmes' : 'academicUnits'"
+                :params="{
+                  status: 'ACTIVE',
+                  programmeLevelId:
+                    form.scopeType === 'PROGRAMME' ? form.programmeLevelId : undefined,
+                }"
+                :lookup="false"
+                @selected="
+                  emit(
+                    'reference',
+                    form.scopeType === 'PROGRAMME' ? 'programmes' : 'academicUnits',
+                    $event,
+                  )
+                "
+                class="w-full"
+                placeholder="Search by code or name"
+                :aria-label="form.scopeType === 'PROGRAMME' ? 'Programme' : 'Academic unit'"
+              />
+            </UFormField>
           </template>
           <template v-else-if="form.feeContext === 'APPLICATION'">
-            <div class="grid gap-4 sm:grid-cols-2">
-              <UFormField
-                label="Applicant category"
-                description="Uses the same choices applicants select in the application portal."
-              >
-                <USelectMenu
-                  role="combobox"
-                  v-model="form.applicantCategoryCode"
-                  :items="applicantCategoryItems"
-                  value-key="value"
-                  label-key="label"
-                  placeholder="All applicant categories"
-                  class="w-full"
-                  aria-label="Applicant category"
-                />
-              </UFormField>
-            </div>
-          </template>
-          <UAlert
-            v-else
-            color="info"
-            variant="soft"
-            icon="i-lucide-building-2"
-            title="Programme-level accommodation pricing"
-            description="The selected UG or PG level applies to this complete schedule. Room and residence variations remain accommodation-service dimensions."
-          />
-        </section>
-
-        <section class="rounded-lg border border-muted bg-default p-4">
-          <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h3 class="font-semibold text-highlighted">
-                {{ isApplicationFee ? "Application fee amount" : "Fee line items" }}
-              </h3>
-              <p class="mt-1 text-sm text-muted">
-                {{
-                  isApplicationFee
-                    ? "Applicants see this transaction amount and currency before submission."
-                    : "Default posting accounts are filled in and remain editable before Finance activation."
-                }}
-              </p>
-            </div>
-            <UDropdownMenu
-              v-if="!isApplicationFee"
-              :items="[
-                linePresets.map((item) => ({
-                  label: item.label,
-                  icon: item.icon,
-                  onSelect: () => addLine(item.code, item.name),
-                })),
-              ]"
-            >
-              <UButton
-                label="Add line item"
-                icon="i-lucide-plus"
-                color="neutral"
-                variant="outline"
+            <UFormField label="Applicant category">
+              <USelectMenu
+                role="combobox"
+                v-model="form.applicantCategoryCode"
+                :items="applicantCategoryItems"
+                value-key="value"
+                label-key="label"
+                placeholder="All applicant categories"
+                class="w-full"
+                aria-label="Applicant category"
               />
-            </UDropdownMenu>
-          </div>
-          <div
-            v-for="(line, index) in form.lines"
-            :key="index"
-            class="@container mb-3 rounded-md border border-muted p-3 last:mb-0"
-          >
-            <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-              <div class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
-                <div class="flex min-w-0 items-center gap-2">
-                  <UBadge :label="String(index + 1)" color="primary" variant="subtle" />
-                  <h4 class="break-words font-medium text-highlighted">
-                    {{ line.feeName || "New fee line" }}
-                  </h4>
-                </div>
-                <p class="break-all text-xs text-muted">
-                  {{ line.receivableAccountCode || "Receivable account" }} →
-                  {{ line.revenueAccountCode || "Revenue account" }}
-                </p>
-              </div>
+            </UFormField>
+          </template>
+          <UFormField label="Transaction currency" required>
+            <USelect
+              v-model="form.transactionCurrencyCode"
+              :items="currencyItems"
+              value-key="value"
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField label="Base currency">
+            <UInput model-value="USD" disabled class="w-full" />
+          </UFormField>
+          <UFormField label="Effective from" required>
+            <UInput v-model="form.effectiveFrom" type="datetime-local" class="w-full" />
+          </UFormField>
+          <UFormField label="Effective until">
+            <UInput v-model="form.effectiveUntil" type="datetime-local" class="w-full" />
+          </UFormField>
+          <UFormField label="Description" class="sm:col-span-2">
+            <UTextarea
+              v-model="form.description"
+              :rows="1"
+              maxlength="1000"
+              autoresize
+              class="w-full"
+            />
+          </UFormField>
+        </section>
+        <UAlert
+          v-if="form.transactionCurrencyCode !== 'USD'"
+          color="warning"
+          variant="soft"
+          title="Activation requires a valid exchange rate on the effective date."
+        />
+        <section class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="font-semibold">{{ isApplicationFee ? "Application fee" : "Line items" }}</h3>
+            <div class="flex flex-wrap gap-2">
               <UButton
                 v-if="!isApplicationFee"
-                icon="i-lucide-trash-2"
-                color="error"
-                variant="ghost"
-                aria-label="Remove fee line"
-                :disabled="form.lines.length === 1"
-                @click="removeLine(index)"
+                label="New line definition"
+                aria-label="New line definition"
+                variant="outline"
+                color="neutral"
+                icon="i-lucide-file-plus-2"
+                @click="editLine(form.lines.length)"
+              />
+              <UButton
+                v-if="!isApplicationFee"
+                label="Add line item"
+                aria-label="Add line item"
+                variant="outline"
+                icon="i-lucide-plus"
+                @click="addLine()"
               />
             </div>
-            <div
-              class="grid grid-cols-1 items-end gap-x-4 gap-y-3 @xl:grid-cols-2 @3xl:grid-cols-4"
-            >
-              <UFormField
-                v-if="canReadCatalogue !== false"
-                label="Reuse definition"
-                hint="Optional"
-                class="min-w-0"
-              >
-                <EmhareFinanceSelect
-                  v-model="line.feeCatalogueId"
-                  resource="catalogues"
-                  :params="{
-                    excludeStatus: 'RETIRED',
-                    chargeType: isApplicationFee ? 'APPLICATION' : undefined,
-                  }"
-                  value-key="value"
-                  searchable
-                  clearable
-                  class="w-full"
-                  placeholder="Create inline definition"
-                  @selected="useExistingDefinition(line, $event)"
-                />
-              </UFormField>
-              <UFormField v-if="!line.feeCatalogueId" label="Fee code" required class="min-w-0">
-                <UInput
-                  v-model="line.feeCode"
-                  maxlength="50"
-                  placeholder="TUITION"
-                  class="w-full"
-                />
-              </UFormField>
-              <UFormField v-if="!line.feeCatalogueId" label="Fee name" required class="min-w-0">
-                <UInput
-                  v-model="line.feeName"
-                  maxlength="160"
-                  placeholder="Tuition"
-                  class="w-full"
-                />
-              </UFormField>
-              <UFormField
-                :label="isApplicationFee ? 'Application fee amount' : 'Amount'"
-                required
-                class="min-w-0"
-              >
-                <UInputNumber v-model="line.amount" :min="0.01" :step="0.01" class="w-full" />
-              </UFormField>
-              <UFormField label="Invoice description" class="min-w-0">
-                <UInput
-                  v-model="line.description"
-                  maxlength="500"
-                  :placeholder="line.feeName"
-                  class="w-full"
-                />
-              </UFormField>
-              <UFormField
-                v-if="!line.feeCatalogueId"
-                label="Receivable account"
-                required
-                class="min-w-0"
-              >
-                <UInput
-                  v-model="line.receivableAccountCode"
-                  maxlength="50"
-                  placeholder="AR-STUDENT"
-                  class="w-full"
-                />
-              </UFormField>
-              <UFormField
-                v-if="!line.feeCatalogueId"
-                label="Revenue account"
-                required
-                class="min-w-0"
-              >
-                <UInput
-                  v-model="line.revenueAccountCode"
-                  maxlength="50"
-                  placeholder="REV-TUITION"
-                  class="w-full"
-                />
-              </UFormField>
-              <UFormField v-if="!line.feeCatalogueId" label="Tax code" class="min-w-0">
-                <UInput v-model="line.taxCode" maxlength="30" class="w-full" />
-              </UFormField>
-            </div>
           </div>
-          <div class="mt-4">
-            <div class="rounded-md bg-primary/5 p-4">
-              <p class="text-sm font-medium text-muted">Schedule total</p>
-              <p class="mt-1 text-xl font-semibold text-primary">
-                {{
-                  new Intl.NumberFormat("en-ZW", {
-                    style: "currency",
-                    currency: form.transactionCurrencyCode,
-                  }).format(structureTotal)
-                }}
-              </p>
-            </div>
+          <div class="overflow-x-auto rounded-lg border border-default bg-default">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-elevated/60 text-highlighted">
+                <tr class="*:px-3 *:py-2 *:font-medium">
+                  <th>Fee definition</th>
+                  <th>Invoice description</th>
+                  <th>Posting accounts</th>
+                  <th class="text-right">Amount ({{ form.transactionCurrencyCode }})</th>
+                  <th class="text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="(line, index) in form.lines"
+                  :key="index"
+                  class="border-t border-default *:px-3 *:py-2"
+                >
+                  <td class="min-w-52">
+                    <UFormField
+                      v-if="canReadCatalogue !== false"
+                      label="Reuse definition"
+                      :ui="{ label: 'sr-only' }"
+                      class="min-w-0"
+                    >
+                      <EmhareFinanceSelect
+                        v-model="line.feeCatalogueId"
+                        resource="catalogues"
+                        :params="{
+                          excludeStatus: 'RETIRED',
+                          chargeType: isApplicationFee ? 'APPLICATION' : undefined,
+                        }"
+                        value-key="value"
+                        searchable
+                        clearable
+                        class="w-full"
+                        :placeholder="line.feeName || 'Select definition'"
+                        aria-label="Reuse definition"
+                        @selected="useExistingDefinition(line, $event)"
+                      />
+                    </UFormField>
+
+                    <button
+                      v-else
+                      type="button"
+                      class="text-primary underline"
+                      @click="editLine(index)"
+                    >
+                      {{ line.feeName || "New line definition" }}
+                    </button>
+                    <p v-if="!line.feeCatalogueId && line.feeCode" class="mt-1 text-xs text-muted">
+                      {{ line.feeCode }}
+                    </p>
+                  </td>
+                  <td class="min-w-44">
+                    <UFormField
+                      :ui="{ label: 'sr-only' }"
+                      label="Invoice description"
+                      class="min-w-0"
+                    >
+                      <UInput
+                        v-model="line.description"
+                        maxlength="500"
+                        :placeholder="line.feeName"
+                        class="w-full"
+                      />
+                    </UFormField>
+                  </td>
+                  <td class="whitespace-nowrap">
+                    {{ line.receivableAccountCode }}
+                    <p class="text-xs text-muted">
+                      {{ line.revenueAccountCode
+                      }}<span v-if="line.taxCode"> · {{ line.taxCode }}</span>
+                    </p>
+                  </td>
+                  <td class="min-w-36">
+                    <UFormField
+                      :ui="{ label: 'sr-only' }"
+                      :label="isApplicationFee ? 'Application fee amount' : 'Amount'"
+                      required
+                      class="min-w-0"
+                    >
+                      <UInput
+                        type="number"
+                        v-model.number="line.amount"
+                        :ui="{ base: 'text-right tabular-nums' }"
+                        :min="0.01"
+                        :step="0.01"
+                        class="w-full"
+                      />
+                    </UFormField>
+                  </td>
+                  <td>
+                    <div class="flex justify-end">
+                      <EmhareRowAction
+                        icon="i-lucide-pencil"
+                        label="Edit line item"
+                        @click="editLine(index)"
+                      />
+                      <EmhareRowAction
+                        v-if="!isApplicationFee"
+                        icon="i-lucide-trash-2"
+                        label="Remove fee line"
+                        color="error"
+                        :disabled="form.lines.length === 1"
+                        @click="removeLine(index)"
+                      />
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </section>
-
-        <section class="rounded-lg border border-muted bg-default p-4">
-          <div class="mb-4">
-            <h3 class="font-semibold text-highlighted">Currency and effectivity</h3>
-            <p class="mt-1 text-sm text-muted">
-              USD is the accounting base. A ZWG schedule remains blocked until an effective exchange
-              rate exists.
+      </form>
+      <UModal
+        v-if="editingLine"
+        :open="true"
+        :title="editingIndex === form.lines.length ? 'New line definition' : 'Edit line item'"
+        @update:open="editingLine = null"
+      >
+        <template #body>
+          <form id="edit-charge" class="grid gap-4 sm:grid-cols-2" @submit.prevent="applyLine">
+            <p v-if="editingLine.feeCatalogueId" class="sm:col-span-2">
+              {{ editingLine.feeCode }} · {{ editingLine.feeName }}
             </p>
-          </div>
-          <div class="grid gap-4 sm:grid-cols-2">
-            <UFormField label="Transaction currency" required>
-              <USelect
-                v-model="form.transactionCurrencyCode"
-                :items="currencyItems"
-                value-key="value"
+            <UFormField
+              v-if="!editingLine.feeCatalogueId"
+              label="Fee code"
+              required
+              class="min-w-0"
+            >
+              <UInput
+                v-model="editingLine.feeCode"
+                maxlength="50"
+                placeholder="TUITION"
                 class="w-full"
               />
             </UFormField>
-            <UFormField label="Base currency">
-              <UInput model-value="USD" disabled class="w-full" />
+            <UFormField
+              v-if="!editingLine.feeCatalogueId"
+              label="Fee name"
+              required
+              class="min-w-0"
+            >
+              <UInput
+                v-model="editingLine.feeName"
+                maxlength="160"
+                placeholder="Tuition"
+                class="w-full"
+              />
             </UFormField>
-            <UFormField label="Effective from" required>
-              <UInput v-model="form.effectiveFrom" type="datetime-local" class="w-full" />
+            <UFormField
+              v-if="!editingLine.feeCatalogueId"
+              label="Receivable account"
+              required
+              class="min-w-0"
+            >
+              <UInput
+                v-model="editingLine.receivableAccountCode"
+                maxlength="50"
+                placeholder="AR-STUDENT"
+                class="w-full"
+              />
             </UFormField>
-            <UFormField label="Effective until">
-              <UInput v-model="form.effectiveUntil" type="datetime-local" class="w-full" />
+            <UFormField
+              v-if="!editingLine.feeCatalogueId"
+              label="Revenue account"
+              required
+              class="min-w-0"
+            >
+              <UInput
+                v-model="editingLine.revenueAccountCode"
+                maxlength="50"
+                placeholder="REV-TUITION"
+                class="w-full"
+              />
             </UFormField>
-          </div>
-          <UAlert
-            v-if="form.transactionCurrencyCode !== 'USD'"
-            class="mt-4"
-            color="warning"
-            variant="soft"
-            icon="i-lucide-triangle-alert"
-            title="Exchange-rate evidence required"
-            description="No fallback rate is used. The draft cannot be activated or billed until Finance has captured a rate effective at the schedule start."
+            <UFormField v-if="!editingLine.feeCatalogueId" label="Tax code" class="min-w-0">
+              <UInput v-model="editingLine.taxCode" maxlength="30" class="w-full" />
+            </UFormField>
+            <UFormField
+              :label="isApplicationFee ? 'Application fee amount' : 'Amount'"
+              required
+              class="min-w-0"
+            >
+              <UInput
+                type="number"
+                v-model.number="editingLine.amount"
+                :min="0.01"
+                :step="0.01"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField label="Invoice description" class="min-w-0">
+              <UInput
+                v-model="editingLine.description"
+                maxlength="500"
+                :placeholder="editingLine.feeName"
+                class="w-full"
+              />
+            </UFormField>
+
+            <p v-if="lineError" role="alert" class="text-error sm:col-span-2">{{ lineError }}</p>
+          </form></template
+        ><template #footer
+          ><div class="flex w-full justify-end gap-2">
+            <UButton label="Cancel" color="neutral" variant="outline" @click="editingLine = null" />
+            <UButton label="Apply to structure" type="submit" form="edit-charge" /></div
+        ></template>
+      </UModal>
+    </template>
+    <template #footer>
+      <div class="flex w-full flex-wrap items-center justify-between gap-3">
+        <div class="text-sm">
+          Total
+          <strong class="ml-3 text-base tabular-nums text-highlighted">
+            {{
+              new Intl.NumberFormat("en-ZW", {
+                style: "currency",
+                currency: form.transactionCurrencyCode,
+              }).format(structureTotal)
+            }}
+          </strong>
+        </div>
+        <div class="flex gap-2">
+          <UButton
+            label="Cancel"
+            color="neutral"
+            variant="outline"
+            :disabled="saving"
+            @click="open = false"
           />
-        </section>
-      </form>
+          <EmhareGuidedActionButton
+            type="submit"
+            form="fee-structure-form"
+            icon="i-lucide-save"
+            :label="submitLabel"
+            :loading="saving"
+            :disabled="saving"
+            :guidance-instructions="guidance"
+          />
+        </div>
+      </div>
     </template>
   </EmhareRecordDrawer>
 </template>

@@ -153,8 +153,11 @@ describe("Finance billing workspace", () => {
     expect(wrapper.text()).toContain("TUITION-DRAFT · v1");
     expect(wrapper.text()).toContain("Module Credit");
     await clickButton(wrapper, "Invoices");
-    expect(wrapper.text()).toContain("1 line ·");
-    expect(wrapper.text()).toContain("2 lines ·");
+    expect(wrapper.get("thead").text()).toContain("Lines");
+    expect(wrapper.findAll("tbody tr td:nth-child(3)").map((cell) => cell.text())).toEqual([
+      "1",
+      "2",
+    ]);
   });
   it.each(transitions)(
     "posts $action to the owning endpoint with version and reason",

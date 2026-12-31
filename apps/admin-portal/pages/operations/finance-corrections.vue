@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import { useFinanceRegister } from "@emhare/portal-shell/composables/useFinanceRegister";
-import EmhareFinanceCollection from "@emhare/portal-shell/components/domain/finance/EmhareFinanceCollection.vue";
 import EmhareFinanceSelect from "@emhare/portal-shell/components/domain/finance/EmhareFinanceSelect.vue";
 import Swal from "sweetalert2";
 import type {
@@ -48,31 +47,21 @@ const totals = computed(() => ({
   transaction: form.lines.reduce((sum, line) => sum + (line.transactionAmount || 0), 0),
   base: form.lines.reduce((sum, line) => sum + (line.baseAmount || 0), 0),
 }));
-const counts = computed(() => ({
-  draft: notes.counts.draft ?? 0,
-  posted: notes.counts.posted ?? 0,
-  postedBase: notes.counts.postedBase ?? 0,
-  reversedPayments: reversedPayments.total,
-  reversedAllocations: reversedAllocations.total,
-}));
 const datasetTabs = computed(() => [
   {
     label: "Credit notes",
     value: "credit-notes",
     icon: "i-lucide-file-minus-2",
-    badge: notes.total,
   },
   {
     label: "Allocation reversals",
     value: "allocation-reversals",
     icon: "i-lucide-unlink",
-    badge: counts.value.reversedAllocations,
   },
   {
     label: "Payment reversals",
     value: "payment-reversals",
     icon: "i-lucide-rotate-ccw",
-    badge: counts.value.reversedPayments,
   },
 ]);
 onMounted(load);
@@ -208,62 +197,24 @@ bindWorkflow(
             color="neutral"
             variant="outline"
             :loading="loading"
-            @click="load" /></template></UDashboardNavbar></template
-    ><template #body
-      ><div class="min-w-0 space-y-3">
-        <dl class="emhare-register-counts">
-          <div
-            v-for="item in [
-              {
-                label: 'Credit notes awaiting posting',
-                value: counts.draft,
-                tone: 'text-warning',
-              },
-              {
-                label: 'Posted credit notes',
-                value: counts.posted,
-                tone: 'text-success',
-              },
-              {
-                label: 'Posted USD credits',
-                value: money(counts.postedBase),
-                tone: 'text-success',
-              },
-              {
-                label: 'Reversed payments',
-                value: counts.reversedPayments,
-                tone: 'text-muted',
-              },
-              {
-                label: 'Reversed allocations',
-                value: counts.reversedAllocations,
-                tone: 'text-muted',
-              },
-            ]"
-            :key="item.label"
-          >
-            <dt>{{ item.label }}</dt>
-            <dd>{{ item.value }}</dd>
-          </div>
-        </dl>
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <UTabs
-            v-model="activeDataset"
-            :items="datasetTabs"
-            value-key="value"
-            class="min-w-0 flex-1"
+            @click="load"
           />
           <UButton
             v-if="activeDataset === 'credit-notes'"
             label="Prepare credit note"
             icon="i-lucide-file-minus-2"
             @click="openModal"
-          />
-        </div>
-        <UCard v-if="activeDataset === 'credit-notes'" :ui="{ body: 'p-0' }"
-          ><div class="border-b border-muted p-4">
-            <h2 class="mt-1 text-lg font-semibold">Invoice credit notes</h2>
-          </div>
+          /> </template></UDashboardNavbar></template
+    ><template #body
+      ><div class="min-w-0 space-y-3">
+        <UTabs
+          :content="false"
+          v-model="activeDataset"
+          :items="datasetTabs"
+          value-key="value"
+          class="min-w-0 flex-1"
+        />
+        <UCard v-if="activeDataset === 'credit-notes'" :ui="{ body: 'p-0' }">
           <EmharePaginatedTable
             :data="notes.items"
             :total-records="notes.total"
@@ -308,7 +259,6 @@ bindWorkflow(
             >
             <template #lines-cell="{ row: { original: note } }">
               <p>{{ note.lines }} linked line{{ note.lines === 1 ? "" : "s" }}</p>
-              <p class="text-xs text-muted">No original invoice value changed</p>
             </template>
             <template #status-cell="{ row: { original: note } }">
               <UBadge
@@ -334,90 +284,59 @@ bindWorkflow(
             <template #empty> No credit notes have been prepared. </template></EmharePaginatedTable
           ></UCard
         >
-        <UCard v-else-if="activeDataset === 'allocation-reversals'" :ui="{ body: 'p-0' }"
-          ><div class="border-b border-muted p-4">
-            <h2 class="mt-1 text-lg font-semibold">Reversal evidence</h2>
-          </div>
-          <EmhareFinanceCollection
-            :register="reversedAllocations"
-            :fields="['allocationNumber', 'paymentNumber', 'invoiceNumber', 'allocatedAt']"
-            v-slot="{ items: paginatedReversedAllocations }"
-          >
-            <div class="divide-y divide-muted">
-              <div
-                v-for="allocation in paginatedReversedAllocations"
-                :key="allocation.id"
-                class="p-4"
-              >
-                <div class="flex justify-between gap-3">
-                  <div>
-                    <p class="font-mono text-xs text-primary">
-                      <EmhareCompactRecordLink
-                        kind="allocation-reversals"
-                        :record-id="allocation.reversalId"
-                      >
-                        {{ allocation.reversalNumber }}
-                      </EmhareCompactRecordLink>
-                    </p>
-                    <p class="mt-1 font-medium">
-                      {{ allocation.paymentNumber }} →
-                      {{ allocation.invoiceNumber }}
-                    </p>
-                  </div>
-                  <p class="font-medium">
-                    {{ money(allocation.transactionAmount, allocation.transactionCurrencyCode) }}
-                  </p>
-                </div>
-              </div>
-              <p v-if="!counts.reversedAllocations" class="p-6 text-center text-sm text-muted">
-                No allocation reversals.
-              </p>
-            </div></EmhareFinanceCollection
-          ></UCard
-        ><UCard v-else :ui="{ body: 'p-0' }"
-          ><div class="border-b border-muted p-4">
-            <h2 class="mt-1 text-lg font-semibold">Reversed payments</h2>
-          </div>
-          <EmhareFinanceCollection
-            :register="reversedPayments"
-            :fields="['paymentNumber', 'payerName', 'paidAt', 'transactionAmount']"
-            v-slot="{ items: paginatedReversedPayments }"
-          >
-            <div class="divide-y divide-muted">
-              <div v-for="payment in paginatedReversedPayments" :key="payment.id" class="p-4">
-                <div class="flex justify-between gap-3">
-                  <div>
-                    <p class="font-mono text-xs text-primary">
-                      <EmhareCompactRecordLink
-                        kind="payment-reversals"
-                        :record-id="payment.reversalId"
-                      >
-                        {{ payment.paymentNumber }}
-                      </EmhareCompactRecordLink>
-                    </p>
-                    <p class="mt-1 font-medium">{{ payment.payerName }}</p>
-                    <p class="text-xs text-muted">Original receipt {{ payment.receiptNumber }}</p>
-                  </div>
-                  <p class="font-medium">
-                    {{ money(payment.transactionAmount, payment.transactionCurrencyCode) }}
-                  </p>
-                </div>
-              </div>
-              <p v-if="!counts.reversedPayments" class="p-6 text-center text-sm text-muted">
-                No payment reversals.
-              </p>
-            </div></EmhareFinanceCollection
-          ></UCard
+        <EmharePaginatedTable
+          v-else-if="activeDataset === 'allocation-reversals'"
+          class="rounded-lg border border-default"
+          :data="reversedAllocations.items"
+          :total-records="reversedAllocations.total"
+          :load-page="reversedAllocations.loadPage"
+          :loading="loading"
+          :columns="[
+            { accessorKey: 'reversalNumber', header: 'Reversal' },
+            { accessorKey: 'allocationNumber', header: 'Allocation' },
+            { accessorKey: 'paymentNumber', header: 'Payment' },
+            { accessorKey: 'invoiceNumber', header: 'Invoice' },
+            { accessorKey: 'transactionAmount', header: 'Amount' },
+          ]"
+          ><template #reversalNumber-cell="{ row: { original: allocation } }"
+            ><EmhareCompactRecordLink
+              kind="allocation-reversals"
+              :record-id="allocation.reversalId"
+              >{{ allocation.reversalNumber }}</EmhareCompactRecordLink
+            ></template
+          ><template #transactionAmount-cell="{ row: { original: allocation } }"
+            ><div class="text-right font-medium tabular-nums">
+              {{ money(allocation.transactionAmount, allocation.transactionCurrencyCode) }}
+            </div></template
+          ><template #empty>No allocation reversals.</template></EmharePaginatedTable
+        ><EmharePaginatedTable
+          v-else
+          class="rounded-lg border border-default"
+          :data="reversedPayments.items"
+          :total-records="reversedPayments.total"
+          :load-page="reversedPayments.loadPage"
+          :loading="loading"
+          :columns="[
+            { accessorKey: 'paymentNumber', header: 'Payment' },
+            { accessorKey: 'payerName', header: 'Payer' },
+            { accessorKey: 'receiptNumber', header: 'Original receipt' },
+            { accessorKey: 'transactionAmount', header: 'Amount' },
+          ]"
+          ><template #paymentNumber-cell="{ row: { original: payment } }"
+            ><EmhareCompactRecordLink kind="payment-reversals" :record-id="payment.reversalId">{{
+              payment.paymentNumber
+            }}</EmhareCompactRecordLink></template
+          ><template #transactionAmount-cell="{ row: { original: payment } }"
+            ><div class="text-right font-medium tabular-nums">
+              {{ money(payment.transactionAmount, payment.transactionCurrencyCode) }}
+            </div></template
+          ><template #empty>No payment reversals.</template></EmharePaginatedTable
         >
       </div></template
     ></UDashboardPanel
   >
 
-  <EmhareRecordDrawer
-    v-model:open="modalOpen"
-    presentation="page"
-    title="Prepare credit note"
-    description="Reference exact immutable invoice lines. The preparer may post the completed draft with a Sysadmin override."
+  <EmhareRecordDrawer v-model:open="modalOpen" presentation="page" title="Prepare credit note"
     ><template #body
       ><div class="space-y-5">
         <UFormField label="Posted invoice" required
@@ -445,9 +364,6 @@ bindWorkflow(
           <div class="flex items-center justify-between border-b border-muted p-3">
             <div>
               <h3 class="font-medium">Correction lines</h3>
-              <p class="text-xs text-muted">
-                Transaction and USD amounts must reconcile exactly to the submitted total.
-              </p>
             </div>
             <UButton
               label="Add line"
@@ -458,51 +374,81 @@ bindWorkflow(
               @click="addLine"
             />
           </div>
-          <div class="space-y-3 p-3">
-            <div
-              v-for="(line, index) in form.lines"
-              :key="index"
-              class="grid gap-3 rounded-md bg-muted/30 p-3 sm:grid-cols-[1.4fr_0.7fr_0.7fr_1.5fr_auto]"
-            >
-              <UFormField label="Invoice line" required
-                ><EmhareFinanceSelect
-                  role="combobox"
-                  value-key="value"
-                  aria-label="Invoice line"
-                  v-model="line.invoiceLineId"
-                  v-if="form.invoiceId"
-                  resource="invoiceLines"
-                  :params="{ invoiceId: form.invoiceId }"
-                  class="w-full" /></UFormField
-              ><UFormField
-                :label="`${selectedInvoice?.transactionCurrencyCode || 'Transaction'} amount`"
-                required
-                ><UInput
-                  v-model.number="line.transactionAmount"
-                  type="number"
-                  min="0.01"
-                  step="0.01" /></UFormField
-              ><UFormField label="USD amount" required
-                ><UInput
-                  v-model.number="line.baseAmount"
-                  type="number"
-                  min="0.01"
-                  step="0.01" /></UFormField
-              ><UFormField label="Line reason" required><UInput v-model="line.reason" /></UFormField
-              ><EmhareGuidedActionButton
-                icon="i-lucide-trash-2"
-                color="error"
-                variant="ghost"
-                class="self-end"
-                guidance-title="Journal line cannot be removed"
-                :guidance-instructions="
-                  form.lines.length === 1
-                    ? ['A correction journal must retain at least one line.']
-                    : []
-                "
-                @click="removeLine(index)"
-              />
-            </div>
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[720px] text-sm text-left">
+              <thead class="bg-elevated/50">
+                <tr class="*:p-3 *:font-medium">
+                  <th>Invoice line</th>
+                  <th>{{ selectedInvoice?.transactionCurrencyCode || "Transaction" }} amount</th>
+                  <th>USD amount</th>
+                  <th>Line reason</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="(line, index) in form.lines"
+                  :key="index"
+                  class="border-t border-default *:p-2"
+                >
+                  <td class="w-1/3">
+                    <UFormField :ui="{ label: 'sr-only' }" label="Invoice line" required
+                      ><EmhareFinanceSelect
+                        role="combobox"
+                        value-key="value"
+                        aria-label="Invoice line"
+                        v-model="line.invoiceLineId"
+                        v-if="form.invoiceId"
+                        resource="invoiceLines"
+                        :params="{ invoiceId: form.invoiceId }"
+                        class="w-full"
+                    /></UFormField>
+                  </td>
+                  <td>
+                    <UFormField
+                      :ui="{ label: 'sr-only' }"
+                      :label="`${selectedInvoice?.transactionCurrencyCode || 'Transaction'} amount`"
+                      required
+                      ><UInput
+                        v-model.number="line.transactionAmount"
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                    /></UFormField>
+                  </td>
+                  <td>
+                    <UFormField :ui="{ label: 'sr-only' }" label="USD amount" required
+                      ><UInput
+                        v-model.number="line.baseAmount"
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                    /></UFormField>
+                  </td>
+                  <td>
+                    <UFormField :ui="{ label: 'sr-only' }" label="Line reason" required
+                      ><UInput v-model="line.reason"
+                    /></UFormField>
+                  </td>
+                  <td>
+                    <EmhareGuidedActionButton
+                      aria-label="Remove correction line"
+                      icon="i-lucide-trash-2"
+                      color="error"
+                      variant="ghost"
+                      class="self-end"
+                      guidance-title="Journal line cannot be removed"
+                      :guidance-instructions="
+                        form.lines.length === 1
+                          ? ['A correction journal must retain at least one line.']
+                          : []
+                      "
+                      @click="removeLine(index)"
+                    />
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </section>
         <div class="flex justify-end gap-5 rounded-lg bg-muted/40 p-3 text-sm">

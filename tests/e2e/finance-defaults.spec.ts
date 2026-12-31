@@ -139,7 +139,11 @@ test("Finance defaults only offer configured methods and persist the selection",
   await expect(card).not.toBeChecked();
   await expect(wallet).toBeDisabled();
   await page.getByRole("button", { name: "Test connection for EcoCash" }).click();
-  await expect(page.getByText(/Selected methods apply to applicants and students/)).toBeVisible();
+  await page.getByRole("button", { name: "About payment methods" }).focus();
+  await expect(
+    page.getByText(/These methods apply to applicants and students/).first(),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(
     page.getByText(/Response · HTTP 200 · EcoCash returned an empty response/),
   ).toBeVisible();

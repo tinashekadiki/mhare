@@ -1,5 +1,6 @@
 <!-- Author: Tinashe K -->
 <script setup lang="ts">
+import EmhareInfoTip from "../../actions/EmhareInfoTip.vue";
 import type { OperationalDashboardSnapshot } from "../../../utils/operational-dashboard";
 
 const props = defineProps<{
@@ -12,7 +13,73 @@ const maximumDistributionValue = computed(() =>
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div
+    v-if="snapshot.key === 'finance'"
+    class="grid items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(16rem,2fr)]"
+  >
+    <section class="min-w-0 space-y-2">
+      <h2 class="font-semibold">Work queues</h2>
+      <EmharePaginatedTable
+        aria-label="Finance work queues"
+        :columns="[
+          { accessorKey: 'label', header: 'Queue' },
+          { accessorKey: 'value', header: 'Pending' },
+          { id: 'actions', header: 'Actions' },
+        ]"
+        :data="snapshot.actions"
+      >
+        <template #label-cell="{ row: { original: task } }"
+          ><span class="font-medium">{{ task.label }}</span>
+          <EmhareInfoTip :label="'About ' + task.label" :text="task.description" />
+        </template>
+        <template #value-cell="{ row: { original: task } }"
+          ><span class="tabular-nums">{{ task.value }}</span></template
+        >
+        <template #actions-cell="{ row: { original: task } }"
+          ><UButton
+            icon="i-lucide-arrow-up-right"
+            variant="ghost"
+            :aria-label="'Open queue for ' + task.label"
+            :to="task.to"
+        /></template>
+      </EmharePaginatedTable>
+    </section>
+    <section class="space-y-2">
+      <h2 class="font-semibold">Payment status</h2>
+      <dl class="divide-y divide-default rounded-lg border border-default bg-default">
+        <div
+          class="flex items-center justify-between px-4 py-3 text-sm"
+          v-for="item in snapshot.distribution"
+          :key="item.label"
+        >
+          <dt>{{ item.label }}</dt>
+          <dd class="font-semibold tabular-nums">{{ item.value }}</dd>
+        </div>
+        <div v-if="!snapshot.distribution.length" class="p-4 text-muted">No payments recorded</div>
+      </dl>
+      <details class="rounded-lg border border-default bg-default p-4 text-sm">
+        <summary class="cursor-pointer font-medium">Finance totals</summary>
+        <dl class="mt-3 space-y-2">
+          <div v-for="metric in snapshot.metrics" :key="metric.label" class="flex justify-between">
+            <dt>{{ metric.label }}</dt>
+            <dd class="font-semibold tabular-nums">{{ metric.value }}</dd>
+          </div>
+        </dl>
+      </details>
+    </section>
+    <nav aria-label="Finance workspaces" class="flex flex-wrap gap-2 xl:col-span-2">
+      <UButton
+        v-for="workspace in snapshot.links"
+        :key="workspace.to"
+        :label="workspace.label"
+        :to="workspace.to"
+        :icon="workspace.icon"
+        variant="outline"
+        color="neutral"
+      />
+    </nav>
+  </div>
+  <div v-else class="space-y-4">
     <section aria-labelledby="module-snapshot-heading" class="space-y-3">
       <div
         class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 emhare-page-banner px-4 py-3"

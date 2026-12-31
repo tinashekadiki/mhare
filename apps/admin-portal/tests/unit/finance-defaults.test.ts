@@ -15,7 +15,7 @@ async function renderDefaults() {
       stubs: {
         ...operationalStubs,
         ...interactiveTableStubs,
-        UTooltip: { template: "<slot/>" },
+        UTooltip: { template: "<span><slot/></span>" },
         EmhareCompactRecordLink: { inheritAttrs: false, template: "<slot/>" },
         UPopover: { inheritAttrs: false, template: "<slot/><slot name='content'/>" },
         EmharePaymentMethodLogo: true,
@@ -361,7 +361,13 @@ it("shows the shared audience and the sanitised result of each status enquiry", 
       },
     });
   const page = await renderDefaults();
-  expect(page.text()).toContain("applicants and students");
+  expect(
+    page.get('[aria-label="About payment methods"]').element.parentElement?.getAttribute("text"),
+  ).toContain("applicants and students");
+  await page.get('[aria-label="About payment methods"]').trigger("click");
+  expect(
+    page.get('[aria-label="About payment methods"]').element.parentElement?.getAttribute("open"),
+  ).toBe("true");
   for (const expected of ["HTTP 403", "Gateway timed out.", "HTTP 404"]) {
     await page.get('[aria-label="Test connection for EcoCash"]').trigger("click");
     await flushPromises();

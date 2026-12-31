@@ -360,4 +360,45 @@ from generate_series(1,3) as n
     assertThatThrownBy(() -> registers.page("invoiceLines", 0, 1, Map.of()))
         .isInstanceOf(IllegalArgumentException.class);
   }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void filtersPricesBeforePaginationAndReturnsRealApprovalEvidence() {
+    var catalogue = UUID.randomUUID();
+    database.update(
+        """
+        insert into finance_fee_catalogues(id,code,name,charge_type,receivable_account_code,revenue_account_code,status,
+        prepared_by_user_id,activated_by_user_id,activated_at,activation_reason,created_at,updated_at,version)
+        values (?,'FEETEST','Fee test','PROGRAMME','AR','REV','ACTIVE',gen_random_uuid(),gen_random_uuid(),now(),'Minute 1',now(),now(),0)
+        """,
+        catalogue);
+    database.update(
+        """
+        insert into finance_fee_rules(id,fee_catalogue_id,rule_version,transaction_currency_code,transaction_amount,
+        base_amount,rating_status,effective_from,status,prepared_by_user_id,created_at,updated_at,version)
+        values (gen_random_uuid(),?,1,'USD',15,15,'RATED',now(),'DRAFT',gen_random_uuid(),now(),now(),0),
+               (gen_random_uuid(),?,2,'ZWG',90,null,'UNRATED',now(),'PENDING_RATE',gen_random_uuid(),now(),now(),0)
+        """,
+        catalogue,
+        catalogue);
+    for (String rating : List.of("UNRATED", "RATED")) {
+      var page = registers.page("feeLines", 0, 1, Map.of("search", "FEETEST", "rating", rating));
+      assertThat(page.totalElements()).isEqualTo(1);
+      assertThat(page.items().getFirst())
+          .containsEntry("ratingStatus", rating)
+          .containsEntry("activationReason", "Minute 1");
+      assertThat(registers.page("structures", 0, 1, Map.of("rating", rating)).totalElements())
+          .isZero();
+    }
+    assertThat(
+            registers
+                .page("feeLines", 0, 1, Map.of("priceStatus", "DRAFT", "search", "FEETEST"))
+                .totalElements())
+        .isEqualTo(1);
+    assertThat(
+            registers
+                .page("feeLines", 0, 1, Map.of("priceStatus", "APPROVED", "search", "FEETEST"))
+                .totalElements())
+        .isZero();
+  }
 }

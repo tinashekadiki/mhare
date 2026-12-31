@@ -26,6 +26,8 @@ async function render() {
         UDashboardSidebarCollapse: true,
         UAlert: true,
         USkeleton: true,
+        EmharePaginatedTable: operationalStubs.EmharePaginatedTable,
+        UTooltip: operationalStubs.UPopover,
         EmhareStatusPill: true,
         UButton: defineComponent({
           props: ["label"],

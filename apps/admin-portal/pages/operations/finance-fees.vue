@@ -1,8 +1,7 @@
 <script setup lang="ts">
+import EmhareInfoTip from "@emhare/portal-shell/components/actions/EmhareInfoTip.vue";
 import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
-import { shallowReactive } from "vue";
 import { useFinanceRegister } from "@emhare/portal-shell/composables/useFinanceRegister";
-import EmhareFinanceCollection from "@emhare/portal-shell/components/domain/finance/EmhareFinanceCollection.vue";
 import EmhareFinanceSelect from "@emhare/portal-shell/components/domain/finance/EmhareFinanceSelect.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
@@ -54,15 +53,41 @@ type FeeRow = {
   catalogue: FinanceFeeCatalogueSummary;
   rule: FinanceFeeRuleSummary | null;
 };
+
+const filters = reactive({
+  "application-fees": { status: "ALL", rating: "ALL" },
+  structures: { status: "ALL", rating: "ALL" },
+  "line-items": { status: "ALL", rating: "ALL" },
+  discounts: { status: "ALL", rating: "ALL" },
+});
+type RegisterTab = keyof typeof filters;
+const activeRegisterTab = ref<RegisterTab>(
+  canReadStructures.value
+    ? "application-fees"
+    : canReadCatalogue.value
+      ? "line-items"
+      : "discounts",
+);
+const currentFilters = computed(() => filters[activeRegisterTab.value]);
+function filterParams(tab: RegisterTab) {
+  const { status, rating } = filters[tab];
+  return {
+    ...(status.startsWith("PRICE_") ? { priceStatus: status.slice(6) } : { status }),
+    rating: rating === "ALL" ? undefined : rating,
+  };
+}
 const applications = useFinanceRegister<StructureRow>("structures", "fee-structures", () => ({
   application: true,
+  ...filterParams("application-fees"),
 }));
 const structures = useFinanceRegister<StructureRow>("structures", "fee-structures", () => ({
   application: false,
+  ...filterParams("structures"),
 }));
 const discounts = useFinanceRegister<FinanceStudentDiscountSummary>(
   "discounts",
   "student-discount-rules",
+  () => filterParams("discounts"),
 );
 const catalogueAction = useFinanceRegister<FinanceFeeCatalogueSummary>(
   "catalogues",
@@ -72,7 +97,7 @@ const catalogueAction = useFinanceRegister<FinanceFeeCatalogueSummary>(
 const feeLines = useFinanceRegister<FeeRow>(
   "feeLines",
   "fee-rules",
-  () => ({ status: statusFilter.value }),
+  () => filterParams("line-items"),
   (row) => ({
     id: row.id,
     catalogue: { ...row, id: row.catalogueId },
@@ -87,30 +112,17 @@ const feeLines = useFinanceRegister<FeeRow>(
       : null,
   }),
 );
-const structureLines = shallowReactive<
-  Record<string, ReturnType<typeof useFinanceRegister<{ id: string }>>>
->({});
 const applicantCategories = ref<ApplicantCategoryOption[]>([]);
 const loading = ref(false);
 const saving = ref(false);
 const operatingId = ref<string | null>(null);
 
-const statusFilter = ref<"ALL" | "DRAFT" | "ACTIVE" | "RETIRED">("ALL");
 const selectedCatalogue = ref<FinanceFeeCatalogueSummary | null>(null);
-watch(statusFilter, () =>
-  feeLines
-    .refresh()
-    .catch((error) => showError("Fee definitions could not be loaded", api.errorMessage(error))),
-);
 const catalogueModalOpen = ref(false);
 const ruleModalOpen = ref(false);
 const structureDrawerOpen = ref(false);
 const structureDrawerContext = ref<FinanceFeeContext>("APPLICATION");
 const discountDrawerOpen = ref(false);
-const expandedStructureIds = ref<string[]>([]);
-const activeRegisterTab = ref<"application-fees" | "structures" | "line-items" | "discounts">(
-  "application-fees",
-);
 
 const catalogueForm = reactive({
   code: "",
@@ -170,6 +182,43 @@ const statusItems = [
   { label: "Active", value: "ACTIVE" },
   { label: "Retired", value: "RETIRED" },
 ];
+
+const priceStatuses = [
+  ...statusItems.map((item) =>
+    item.value === "ALL" ? item : { ...item, label: item.label + " definition" },
+  ),
+  { label: "Awaiting approval", value: "PRICE_DRAFT" },
+  { label: "Approved price", value: "PRICE_APPROVED" },
+  { label: "Awaiting rate", value: "PRICE_PENDING_RATE" },
+  { label: "Retired price", value: "PRICE_RETIRED" },
+];
+const ratingItems = [
+  { label: "All rates", value: "ALL" },
+  { label: "Rate available", value: "RATED" },
+  { label: "Awaiting exchange rate", value: "UNRATED" },
+];
+const applicationTab = computed(() => activeRegisterTab.value === "application-fees");
+const schedules = computed(() => (applicationTab.value ? applications : structures));
+const scheduleColumns = computed(() => [
+  { accessorKey: "name", header: applicationTab.value ? "Application fee" : "Structure" },
+  { accessorKey: "programmeLevelName", header: "Applies to" },
+  { accessorKey: "effectiveFrom", header: "Effective dates" },
+  { accessorKey: "amount", header: "Total" },
+  ...(applicationTab.value ? [{ id: "posting", header: "Posting accounts" }] : []),
+  { accessorKey: "status", header: "Status" },
+  { id: "actions", header: "Actions" },
+]);
+const registers = {
+  "application-fees": applications,
+  structures,
+  "line-items": feeLines,
+  discounts,
+};
+watch(filters, () =>
+  registers[activeRegisterTab.value]
+    .refresh()
+    .catch((error) => showError("Could not filter fees", api.errorMessage(error))),
+);
 const currencyItems = [
   { label: "USD · base currency", value: "USD" },
   { label: "ZWG · effective rate required", value: "ZWG" },
@@ -178,55 +227,27 @@ const discountTargetItems = [
   { label: "All fee lines", value: "ALL_FEES" },
   { label: "One fee line", value: "FEE_LINE" },
 ];
-const counts = computed(() => ({
-  total: 0,
-  draft: 0,
-  active: 0,
-  pendingRate: 0,
-  awaitingApproval: 0,
-  ...feeLines.counts,
-}));
-const applicationFeeCounts = computed(() => ({
-  total: 0,
-  draft: 0,
-  active: 0,
-  unrated: 0,
-  ...applications.counts,
-}));
-const structureCounts = computed(() => ({
-  total: 0,
-  draft: 0,
-  active: 0,
-  unrated: 0,
-  ...structures.counts,
-}));
-const discountCounts = computed(() => ({
-  total: 0,
-  draft: 0,
-  active: 0,
-  programme: 0,
-  ...discounts.counts,
-}));
 const registerTabs = computed(() => [
-  {
-    label: "Application fees",
-    value: "application-fees",
-    icon: "i-lucide-file-check-2",
-    badge: applicationFeeCounts.value.total,
-  },
-  {
-    label: "Student fee structures",
-    value: "structures",
-    icon: "i-lucide-layers-3",
-    badge: structureCounts.value.total,
-  },
+  ...(canReadStructures.value
+    ? [
+        {
+          label: "Application fees",
+          value: "application-fees",
+          icon: "i-lucide-file-check-2",
+        },
+        {
+          label: "Student fee structures",
+          value: "structures",
+          icon: "i-lucide-layers-3",
+        },
+      ]
+    : []),
   ...(canReadCatalogue.value
     ? [
         {
           label: "Line-item catalogue",
           value: "line-items",
           icon: "i-lucide-list-tree",
-          badge: counts.value.total,
         },
       ]
     : []),
@@ -236,7 +257,6 @@ const registerTabs = computed(() => [
           label: "Student discounts",
           value: "discounts",
           icon: "i-lucide-badge-percent",
-          badge: discountCounts.value.total,
         },
       ]
     : []),
@@ -246,11 +266,6 @@ const academicUnitItems = computed(() =>
   (academicOverview.value?.academicUnits ?? [])
     .filter((unit) => unit.status === "ACTIVE")
     .map((unit) => ({ label: `${unit.code} · ${unit.name}`, value: unit.id })),
-);
-const programmeLevelItems = computed(() =>
-  (academicOverview.value?.programmeLevels ?? [])
-    .filter((level) => level.status === "ACTIVE" && ["UG", "PG"].includes(level.code.toUpperCase()))
-    .map((level) => ({ label: `${level.code} · ${level.name}`, value: level.id })),
 );
 const programmeItems = computed(() =>
   (academicOverview.value?.programmes ?? [])
@@ -301,13 +316,6 @@ const programmeStudyLevelItems = computed(() =>
       value: `${year}.${semester}`,
     };
   }),
-);
-const discountScopeSummary = computed(() =>
-  discountForm.programmeId
-    ? `Programme-specific${discountForm.academicUnitId ? " within the selected academic unit" : ""}`
-    : discountForm.academicUnitId
-      ? "Academic-unit discount"
-      : "Global discount",
 );
 const discountFormValid = computed(() =>
   Boolean(
@@ -810,12 +818,6 @@ function structureScope(structure: FinanceFeeStructureSummary) {
 function structureTotal(structure: FinanceFeeStructureSummary) {
   return (structure as StructureRow).amount;
 }
-function lineItemsLabel(structure: FinanceFeeStructureSummary) {
-  return `${structureDetailsOpen(structure.id) ? "Hide" : "Show"} line items (${(structure as StructureRow).lineCount})`;
-}
-function structureDetailsOpen(structureId: string) {
-  return expandedStructureIds.value.includes(structureId);
-}
 function structureHasUnratedLines(structure: FinanceFeeStructureSummary) {
   return Boolean((structure as StructureRow).unrated);
 }
@@ -826,24 +828,58 @@ function applicationFeeCategory(structure: FinanceFeeStructureSummary) {
       ?.label ?? title(structure.applicantCategoryCode)
   );
 }
-function applicationFeeReady(structure: FinanceFeeStructureSummary) {
-  return structure.status === "ACTIVE" && !structureHasUnratedLines(structure);
-}
-function toggleStructureDetails(structureId: string, open: boolean) {
-  if (open) {
-    const lines = useFinanceRegister<{ id: string }>("structureLines", undefined, () => ({
-      structureId,
-    }));
-    structureLines[structureId] = lines;
-    void lines
+
+type ReviewRecord = {
+  id: string;
+  name: string;
+  code: string;
+  status: string;
+  description?: string;
+  createdAt?: string;
+  activatedAt?: string;
+  activationReason?: string;
+  retiredAt?: string;
+  retirementReason?: string;
+  priceCreatedAt?: string;
+  approvedAt?: string;
+  approvalReason?: string;
+  priceRetiredAt?: string;
+  priceRetirementReason?: string;
+};
+const review = ref<{
+  record: ReviewRecord;
+  structure?: StructureRow;
+  discount?: FinanceStudentDiscountSummary;
+  price?: FinanceFeeRuleSummary | null;
+} | null>(null);
+const reviewTab = ref("details");
+const reviewLines = useFinanceRegister<{ id: string }>("structureLines", undefined, () => ({
+  structureId: review.value?.structure?.id,
+}));
+const reviewHistory = computed(() => {
+  const record = review.value!.record;
+  return [
+    { label: "Created", time: record.createdAt },
+    { label: "Activated", time: record.activatedAt, reason: record.activationReason },
+    { label: "Price created", time: record.priceCreatedAt },
+    { label: "Price approved", time: record.approvedAt, reason: record.approvalReason },
+    { label: "Price retired", time: record.priceRetiredAt, reason: record.priceRetirementReason },
+    { label: "Retired", time: record.retiredAt, reason: record.retirementReason },
+  ]
+    .filter((entry) => entry.time || entry.reason)
+    .sort((a, b) => String(a.time).localeCompare(String(b.time)));
+});
+function openReview(selection: NonNullable<typeof review.value>, history = false) {
+  review.value = selection;
+  reviewTab.value = history ? "history" : "details";
+  if (selection.structure) {
+    reviewLines.items = [];
+    reviewLines.total = 0;
+    void reviewLines
       .refresh()
       .catch((error) => showError("Fee lines could not be loaded", api.errorMessage(error)));
-  } else delete structureLines[structureId];
-  expandedStructureIds.value = open
-    ? [...new Set([...expandedStructureIds.value, structureId])]
-    : expandedStructureIds.value.filter((id) => id !== structureId);
+  }
 }
-
 const { bindWorkflow } = useCompactRegisterAction();
 bindWorkflow(
   "fee-structures",
@@ -911,7 +947,7 @@ bindWorkflow(
 <template>
   <UDashboardPanel>
     <template #header>
-      <UDashboardNavbar title="Finance fee configuration">
+      <UDashboardNavbar title="Fee catalogue">
         <template #right>
           <UButton
             icon="i-lucide-refresh-cw"
@@ -930,14 +966,14 @@ bindWorkflow(
             ><span class="hidden sm:inline">Configure application fee</span></UButton
           >
           <UButton
-            v-else-if="activeRegisterTab === 'line-items'"
+            v-else-if="activeRegisterTab === 'line-items' && can('FINANCE_FEE_CATALOGUE_CREATE')"
             icon="i-lucide-list-plus"
             aria-label="New line definition"
             @click="openCatalogueModal"
             ><span class="hidden sm:inline">New line definition</span></UButton
           >
           <UButton
-            v-else-if="activeRegisterTab === 'discounts'"
+            v-else-if="activeRegisterTab === 'discounts' && can('FINANCE_STUDENT_DISCOUNT_CREATE')"
             icon="i-lucide-badge-percent"
             aria-label="New student discount"
             @click="openDiscountDrawer"
@@ -955,82 +991,6 @@ bindWorkflow(
     </template>
     <template #body>
       <div class="min-w-0 space-y-3">
-        <dl v-if="activeRegisterTab === 'application-fees'" class="emhare-register-counts">
-          <div>
-            <dt>Application fees</dt>
-            <dd>{{ applicationFeeCounts.total }}</dd>
-          </div>
-          <div>
-            <dt>Ready for applications</dt>
-            <dd>{{ applicationFeeCounts.active }}</dd>
-          </div>
-          <div>
-            <dt>Awaiting approval</dt>
-            <dd>{{ applicationFeeCounts.draft }}</dd>
-          </div>
-          <div>
-            <dt>Awaiting exchange rate</dt>
-            <dd>{{ applicationFeeCounts.unrated }}</dd>
-          </div>
-        </dl>
-
-        <dl v-else-if="activeRegisterTab === 'structures'" class="emhare-register-counts">
-          <div>
-            <dt>Fee structures</dt>
-            <dd>{{ structureCounts.total }}</dd>
-          </div>
-          <div>
-            <dt>Active</dt>
-            <dd>{{ structureCounts.active }}</dd>
-          </div>
-          <div>
-            <dt>Awaiting approval</dt>
-            <dd>{{ structureCounts.draft }}</dd>
-          </div>
-          <div>
-            <dt>Awaiting exchange rate</dt>
-            <dd>{{ structureCounts.unrated }}</dd>
-          </div>
-        </dl>
-
-        <dl v-else-if="activeRegisterTab === 'line-items'" class="emhare-register-counts">
-          <div>
-            <dt>Line definitions</dt>
-            <dd>{{ counts.total }}</dd>
-          </div>
-          <div>
-            <dt>Active</dt>
-            <dd>{{ counts.active }}</dd>
-          </div>
-          <div>
-            <dt>Awaiting approval</dt>
-            <dd>{{ counts.awaitingApproval }}</dd>
-          </div>
-          <div>
-            <dt>Awaiting exchange rate</dt>
-            <dd>{{ counts.pendingRate }}</dd>
-          </div>
-        </dl>
-
-        <dl v-else class="emhare-register-counts">
-          <div>
-            <dt>Student discounts</dt>
-            <dd>{{ discountCounts.total }}</dd>
-          </div>
-          <div>
-            <dt>Active</dt>
-            <dd>{{ discountCounts.active }}</dd>
-          </div>
-          <div>
-            <dt>Awaiting approval</dt>
-            <dd>{{ discountCounts.draft }}</dd>
-          </div>
-          <div>
-            <dt>Programme-specific</dt>
-            <dd>{{ discountCounts.programme }}</dd>
-          </div>
-        </dl>
-
         <UTabs
           v-model="activeRegisterTab"
           :items="registerTabs"
@@ -1039,603 +999,576 @@ bindWorkflow(
           :content="false"
         />
 
-        <div v-if="activeRegisterTab === 'application-fees'" class="space-y-5">
-          <EmhareRegisterPanel title="Application fee register" :record-count="applications.total">
-            <EmharePaginatedTable
-              aria-label="Application fees"
-              class="rounded-lg border border-default"
-              :data="applications.items"
-              :total-records="applications.total"
-              :load-page="applications.loadPage"
-              :loading="loading"
-              :columns="[
-                { accessorKey: 'code', header: 'Code' },
-                { accessorKey: 'name', header: 'Fee' },
-                { accessorKey: 'programmeLevelName', header: 'Applies to' },
-                { accessorKey: 'amount', header: 'Amount' },
-                { accessorKey: 'effectiveFrom', header: 'Effective dates' },
-                { id: 'posting', header: 'Posting' },
-                { accessorKey: 'status', header: 'Status' },
-                { id: 'actions', header: 'Actions' },
-              ]"
+        <EmharePaginatedTable
+          v-if="canReadStructures && (applicationTab || activeRegisterTab === 'structures')"
+          :key="activeRegisterTab"
+          :aria-label="applicationTab ? 'Application fees' : 'Student fee structures'"
+          class="rounded-lg border border-default"
+          :data="schedules.items"
+          :total-records="schedules.total"
+          :load-page="schedules.loadPage"
+          :loading="loading"
+          :columns="scheduleColumns"
+        >
+          <template #toolbar>
+            <USelect
+              class="min-w-36"
+              aria-label="Status"
+              v-model="currentFilters.status"
+              :items="statusItems"
+            />
+            <USelect
+              class="min-w-32 max-w-56"
+              aria-label="Exchange rate"
+              v-model="currentFilters.rating"
+              :items="ratingItems"
+            />
+          </template>
+          <template #name-cell="{ row: { original: structure } }">
+            <button
+              type="button"
+              class="text-left font-medium text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-current"
+              @click="openReview({ record: structure, structure })"
             >
-              <template #name-cell="{ row: { original: structure } }">
-                <EmhareCompactRecordLink kind="fee-structures" :record-id="structure.id">{{
-                  structure.name
-                }}</EmhareCompactRecordLink>
-              </template>
-              <template #programmeLevelName-cell="{ row: { original: structure } }">
-                <span :title="structure.programmeLevelCode">{{
-                  structure.programmeLevelName || structure.programmeLevelCode
-                }}</span>
-                <div class="text-xs text-muted">
-                  {{ applicationFeeCategory(structure) }}
-                </div>
-              </template>
-              <template #amount-cell="{ row: { original: structure } }">
-                <span class="whitespace-nowrap">{{
-                  money(structureTotal(structure), structure.transactionCurrencyCode)
-                }}</span>
-                <div v-if="structureHasUnratedLines(structure)" class="text-xs text-error">
-                  Exchange rate required
-                </div>
-              </template>
-              <template #effectiveFrom-cell="{ row: { original: structure } }">
-                {{ date(structure.effectiveFrom) }}
-                <div class="text-xs text-muted">
-                  {{
-                    structure.effectiveUntil
-                      ? "Until " + date(structure.effectiveUntil)
-                      : "No end date"
-                  }}
-                </div>
-              </template>
-              <template #posting-cell="{ row: { original: structure } }">
-                {{ structure.receivableAccountCode }} → {{ structure.revenueAccountCode }}
-              </template>
-              <template #status-cell="{ row: { original: structure } }">
-                <UBadge
-                  :label="structure.status"
-                  :color="structureColour(structure.status)"
-                  variant="subtle"
-                />
-                <div v-if="applicationFeeReady(structure)" class="text-xs text-success">Ready</div>
-              </template>
-              <template #actions-cell="{ row: { original: structure } }">
-                <div class="flex flex-wrap justify-end gap-1">
-                  <EmhareRowAction
-                    v-if="canApproveStructures && structure.status === 'DRAFT'"
-                    label="Verify and activate"
-                    icon="i-lucide-stamp"
-                    :loading="operatingId === structure.id"
-                    :disabled="structureHasUnratedLines(structure)"
-                    @click="moveStructure(structure, 'activate')"
-                  />
-                  <EmhareRowAction
-                    v-else-if="structure.status === 'ACTIVE'"
-                    label="Application types"
-                    icon="i-lucide-arrow-right"
-                    color="neutral"
-                    to="/operations/application-types"
-                  />
-                  <EmhareRowAction
-                    icon="i-lucide-archive"
-                    v-if="canApproveStructures && structure.status === 'ACTIVE'"
-                    label="Retire"
-                    color="neutral"
-                    :loading="operatingId === structure.id"
-                    @click="moveStructure(structure, 'retire')"
-                  />
-                </div>
-              </template>
-              <template #empty
-                ><span class="text-muted">{{
-                  applications.total ? "No matching fees" : "No application fees configured"
-                }}</span></template
-              >
-            </EmharePaginatedTable>
-          </EmhareRegisterPanel>
-        </div>
-
-        <div v-else-if="activeRegisterTab === 'structures'" class="space-y-5">
-          <EmhareRegisterPanel
-            title="Fee structure register"
-            description="For each programme level, fees apply in order of programme, nearest academic unit, then institution."
-            :record-count="structures.total"
+              {{ structure.name }}
+            </button>
+            <p class="text-xs text-muted">{{ structure.code }}</p></template
           >
-            <EmhareFinanceCollection
-              :register="structures"
-              :fields="['code', 'name', 'status', 'effectiveFrom', 'amount']"
-              v-slot="{ items: paginatedStructures }"
-            >
-              <div class="space-y-4">
-                <UCard
-                  v-for="structure in paginatedStructures"
-                  :key="structure.id"
-                  :ui="{ body: 'p-0' }"
-                >
-                  <div class="grid gap-4 p-4 sm:p-5 xl:grid-cols-[1fr_auto]">
-                    <div class="min-w-0 space-y-3">
-                      <div class="flex flex-wrap items-center gap-2">
-                        <span class="font-mono text-xs font-semibold text-primary">{{
-                          structure.code
-                        }}</span>
-                        <UBadge
-                          :label="title(structure.feeContext)"
-                          color="neutral"
-                          variant="outline"
-                        />
-                        <UBadge
-                          :label="`${structure.programmeLevelCode} · ${structure.programmeLevelName}`"
-                          color="primary"
-                          variant="subtle"
-                        />
-                        <UBadge
-                          :label="structure.status"
-                          :color="structureColour(structure.status)"
-                          variant="subtle"
-                        />
-                      </div>
-                      <div>
-                        <h2 class="text-lg font-semibold text-highlighted">
-                          <EmhareCompactRecordLink kind="fee-structures" :record-id="structure.id">
-                            {{ structure.name }}
-                          </EmhareCompactRecordLink>
-                        </h2>
-                        <p class="mt-1 text-sm font-medium text-primary">
-                          {{ structureScope(structure) }}
-                        </p>
-                      </div>
-                      <div class="grid gap-3 text-sm sm:grid-cols-3">
-                        <div>
-                          <p class="text-xs uppercase text-muted">Total</p>
-                          <p class="font-semibold text-highlighted">
-                            {{
-                              money(structureTotal(structure), structure.transactionCurrencyCode)
-                            }}
-                          </p>
-                        </div>
-                        <div>
-                          <p class="text-xs uppercase text-muted">Effective window</p>
-                          <p class="font-medium">
-                            {{ date(structure.effectiveFrom) }} to
-                            {{ date(structure.effectiveUntil) }}
-                          </p>
-                        </div>
-                        <div>
-                          <p class="text-xs uppercase text-muted">Lines</p>
-                          <p class="font-medium">
-                            {{ (structure as StructureRow).lineCount }} governed charges
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                    <div class="flex flex-wrap items-start justify-end gap-2">
-                      <UButton
-                        v-if="canApproveStructures && structure.status === 'DRAFT'"
-                        label="Verify and activate"
-                        icon="i-lucide-stamp"
-                        size="sm"
-                        :loading="operatingId === structure.id"
-                        :disabled="structureHasUnratedLines(structure)"
-                        @click="moveStructure(structure, 'activate')"
-                      />
-                      <UButton
-                        v-if="canApproveStructures && structure.status === 'ACTIVE'"
-                        label="Retire"
-                        color="neutral"
-                        variant="outline"
-                        size="sm"
-                        :loading="operatingId === structure.id"
-                        @click="moveStructure(structure, 'retire')"
-                      />
-                    </div>
-                  </div>
-                  <UCollapsible
-                    :open="structureDetailsOpen(structure.id)"
-                    :ui="{ content: 'border-t border-muted' }"
-                    @update:open="toggleStructureDetails(structure.id, $event)"
-                  >
-                    <div
-                      class="flex items-center justify-between border-t border-muted px-4 py-3 sm:px-5"
-                    >
-                      <UButton
-                        :label="lineItemsLabel(structure)"
-                        :icon="
-                          structureDetailsOpen(structure.id)
-                            ? 'i-lucide-chevron-up'
-                            : 'i-lucide-chevron-down'
-                        "
-                        color="neutral"
-                        variant="ghost"
-                        size="sm"
-                      />
-                      <p class="hidden text-xs text-muted sm:block">
-                        {{ (structure as StructureRow).lineCount }} lines ·
-                        {{ money(structureTotal(structure), structure.transactionCurrencyCode) }}
-                      </p>
-                    </div>
-                    <template #content>
-                      <div class="space-y-4 p-4 sm:p-5">
-                        <div class="overflow-x-auto rounded-md border border-muted">
-                          <EmharePaginatedTable
-                            v-if="structureLines[structure.id]"
-                            :data="structureLines[structure.id]!.items"
-                            :total-records="structureLines[structure.id]!.total"
-                            :load-page="structureLines[structure.id]!.loadPage"
-                            :columns="[
-                              { accessorKey: 'lineNumber', header: 'Line item' },
-                              { accessorKey: 'description', header: 'Invoice description' },
-                              { accessorKey: 'receivableAccountCode', header: 'Posting accounts' },
-                              { accessorKey: 'transactionAmount', header: 'Amount' },
-                            ]"
-                            :query-fields="{
-                              lineNumber: ['lineNumber', 'feeName', 'feeCode'],
-                              receivableAccountCode: [
-                                'receivableAccountCode',
-                                'revenueAccountCode',
-                                'taxCode',
-                              ],
-                            }"
-                            ><template #lineNumber-cell="{ row: { original: line } }">
-                              <p class="font-medium">
-                                <EmhareCompactRecordLink
-                                  kind="fee-rules"
-                                  :record-id="line.feeRuleId"
-                                >
-                                  {{ line.lineNumber }}. {{ line.feeName }}
-                                </EmhareCompactRecordLink>
-                              </p>
-                              <p class="font-mono text-xs text-muted">{{ line.feeCode }}</p>
-                            </template>
-                            <template #receivableAccountCode-cell="{ row: { original: line } }">
-                              <p>{{ line.receivableAccountCode }}</p>
-                              <p class="text-xs text-muted">
-                                Revenue {{ line.revenueAccountCode
-                                }}<span v-if="line.taxCode"> · {{ line.taxCode }}</span>
-                              </p>
-                            </template>
-                            <template #transactionAmount-cell="{ row: { original: line } }"
-                              ><div class="text-right">
-                                <p class="font-semibold">
-                                  {{ money(line.transactionAmount, line.transactionCurrencyCode) }}
-                                </p>
-                                <p
-                                  v-if="line.ratingStatus === 'UNRATED'"
-                                  class="text-xs font-medium text-error"
-                                >
-                                  Rate required
-                                </p>
-                              </div></template
-                            >
-                          </EmharePaginatedTable>
-                          <div
-                            class="flex items-center justify-end gap-4 border-t border-muted p-3 font-semibold"
-                          >
-                            Complete schedule total
-
-                            {{
-                              money(structureTotal(structure), structure.transactionCurrencyCode)
-                            }}
-                          </div>
-                        </div>
-                      </div>
-                    </template>
-                  </UCollapsible>
-                </UCard>
-                <EmhareFeedbackState
-                  v-if="!loading && !structures.total"
-                  state="empty"
-                  title="No student fee structures configured"
-                  description="Create the institution fallback or a programme-specific structure, then add Tuition, Student Levy, Sport Fees, and other invoice lines."
+          <template #programmeLevelName-cell="{ row: { original: structure } }">
+            <span :title="structure.programmeLevelCode">{{
+              structure.programmeLevelName || structure.programmeLevelCode
+            }}</span>
+            <div class="text-xs text-muted">
+              {{ applicationTab ? applicationFeeCategory(structure) : structureScope(structure) }}
+            </div>
+          </template>
+          <template #amount-cell="{ row: { original: structure } }">
+            <span class="block text-right whitespace-nowrap font-semibold tabular-nums">{{
+              money(structureTotal(structure), structure.transactionCurrencyCode)
+            }}</span>
+            <div v-if="structureHasUnratedLines(structure)" class="text-xs text-error">
+              Exchange rate required
+            </div>
+            <p v-else-if="!applicationTab" class="text-right text-xs text-muted">
+              {{ structure.lineCount }} {{ structure.lineCount === 1 ? "charge" : "charges" }}
+            </p></template
+          >
+          <template #effectiveFrom-cell="{ row: { original: structure } }">
+            {{ date(structure.effectiveFrom) }}
+            <div class="text-xs text-muted">
+              {{
+                structure.effectiveUntil ? "Until " + date(structure.effectiveUntil) : "No end date"
+              }}
+            </div>
+          </template>
+          <template #posting-cell="{ row: { original: structure } }">
+            {{ structure.receivableAccountCode }}
+            <p class="text-xs text-muted">{{ structure.revenueAccountCode }}</p>
+          </template>
+          <template #status-cell="{ row: { original: structure } }">
+            <UBadge
+              :label="structure.status"
+              :color="structureColour(structure.status)"
+              variant="subtle"
+            />
+          </template>
+          <template #actions-cell="{ row: { original: structure } }">
+            <div class="flex justify-end gap-1">
+              <EmhareRowAction
+                icon="i-lucide-list"
+                label="Review charges"
+                @click="openReview({ record: structure, structure })"
+              />
+              <EmhareRowAction
+                icon="i-lucide-history"
+                label="Approval history"
+                @click="openReview({ record: structure, structure }, true)"
+              />
+              <UDropdownMenu
+                v-if="applicationTab && canApproveStructures && structure.status === 'ACTIVE'"
+                :items="[
+                  {
+                    label: 'Application types',
+                    to: '/operations/application-types',
+                    icon: 'i-lucide-file-check-2',
+                  },
+                  {
+                    label: 'Retire',
+                    icon: 'i-lucide-archive',
+                    onSelect: () => moveStructure(structure, 'retire'),
+                  },
+                ]"
+              >
+                <UButton
+                  icon="i-lucide-ellipsis"
+                  aria-label="More actions"
+                  color="neutral"
+                  variant="ghost"
+                /> </UDropdownMenu
+              ><template v-else>
+                <EmhareRowAction
+                  v-if="canApproveStructures && structure.status === 'DRAFT'"
+                  label="Verify and activate"
+                  icon="i-lucide-stamp"
+                  :loading="operatingId === structure.id"
+                  :disabled="structureHasUnratedLines(structure)"
+                  @click="moveStructure(structure, 'activate')"
                 />
-              </div>
-            </EmhareFinanceCollection>
-          </EmhareRegisterPanel>
-        </div>
-
-        <div v-else-if="activeRegisterTab === 'line-items'" class="space-y-5">
-          <EmhareRegisterPanel title="Line-item catalogue" :record-count="feeLines.total">
-            <div class="space-y-4">
-              <UCard :ui="{ body: 'p-4' }"
-                ><div class="grid gap-3 sm:grid-cols-[1fr_220px]">
-                  <USelect v-model="statusFilter" :items="statusItems" /></div
-              ></UCard>
-              <UCard :ui="{ body: 'p-0' }">
-                <EmharePaginatedTable
-                  :data="feeLines.items"
-                  :total-records="feeLines.total"
-                  :load-page="feeLines.loadPage"
-                  :columns="[
-                    { accessorKey: 'definition', header: 'Definition' },
-                    { accessorKey: 'posting', header: 'Posting' },
-                    { accessorKey: 'scope', header: 'Version and scope' },
-                    { accessorKey: 'transactionAmount', header: 'Transaction' },
-                    { accessorKey: 'baseAmount', header: 'USD base' },
-                    { accessorKey: 'effectiveFrom', header: 'Effective window' },
-                    { accessorKey: 'state', header: 'State' },
-                    { id: 'actions', header: 'Actions' },
-                  ]"
-                  :query-fields="{
-                    definition: ['catalogue.code', 'catalogue.name', 'catalogue.chargeType'],
-                    posting: [
-                      'catalogue.receivableAccountCode',
-                      'catalogue.revenueAccountCode',
-                      'catalogue.taxCode',
-                    ],
-                    scope: (row) =>
-                      row.rule
-                        ? row.rule.ruleVersion + ' ' + ruleScopeLabel(row.rule)
-                        : 'No effective price',
-                    transactionAmount: ['rule.transactionAmount', 'rule.transactionCurrencyCode'],
-                    baseAmount: ['rule.baseAmount', 'rule.ratingStatus'],
-                    effectiveFrom: ['rule.effectiveFrom', 'rule.effectiveUntil'],
-                    state: ['catalogue.status', 'rule.status'],
-                  }"
-                  ><template #definition-cell="{ row: { original: row } }">
-                    <div class="flex items-center gap-2">
-                      <span class="font-mono text-xs font-semibold text-primary">{{
-                        row.catalogue.code
-                      }}</span
-                      ><UBadge
-                        :label="title(row.catalogue.chargeType)"
-                        color="neutral"
-                        variant="outline"
-                      />
-                    </div>
-                    <p class="mt-1 font-medium text-highlighted">
-                      <EmhareCompactRecordLink kind="fee-catalogues" :record-id="row.catalogue.id">
-                        {{ row.catalogue.name }}
-                      </EmhareCompactRecordLink>
-                    </p>
-                  </template>
-                  <template #posting-cell="{ row: { original: row } }">
-                    <p>{{ row.catalogue.receivableAccountCode }}</p>
-                    <p class="text-xs text-muted">
-                      Revenue {{ row.catalogue.revenueAccountCode
-                      }}<span v-if="row.catalogue.taxCode"> · {{ row.catalogue.taxCode }}</span>
-                    </p>
-                  </template>
-                  <template #scope-cell="{ row: { original: row } }">
-                    <template v-if="row.rule"
-                      ><p class="font-medium">
-                        <EmhareCompactRecordLink kind="fee-rules" :record-id="row.rule.id">
-                          Price version {{ row.rule.ruleVersion }}
-                        </EmhareCompactRecordLink>
-                      </p>
-                      <p class="mt-1 max-w-[330px] text-xs text-muted">
-                        {{ ruleScopeLabel(row.rule) }}
-                      </p></template
-                    ><span v-else class="text-muted">No effective price</span>
-                  </template>
-                  <template #transactionAmount-cell="{ row: { original: row } }"
-                    ><div class="font-medium">
-                      {{
-                        row.rule
-                          ? money(row.rule.transactionAmount, row.rule.transactionCurrencyCode)
-                          : "—"
-                      }}
-                    </div></template
-                  >
-                  <template #baseAmount-cell="{ row: { original: row } }">
-                    <template v-if="row.rule"
-                      ><p
-                        :class="
-                          row.rule.ratingStatus === 'UNRATED'
-                            ? 'font-medium text-error'
-                            : 'font-medium text-success'
-                        "
-                      >
-                        {{ money(row.rule.baseAmount, row.rule.baseCurrencyCode) }}
-                      </p>
-                      <p class="text-xs text-muted">
-                        {{ row.rule.ratingStatus === "RATED" ? "Rated" : "Rate required" }}
-                      </p></template
-                    ><span v-else>—</span>
-                  </template>
-                  <template #effectiveFrom-cell="{ row: { original: row } }">
-                    <template v-if="row.rule"
-                      ><p>{{ date(row.rule.effectiveFrom) }}</p>
-                      <p class="text-xs text-muted">
-                        to {{ date(row.rule.effectiveUntil) }}
-                      </p></template
-                    ><span v-else>—</span>
-                  </template>
-                  <template #state-cell="{ row: { original: row } }">
-                    <div class="flex flex-col items-start gap-1">
-                      <UBadge
-                        :label="row.catalogue.status"
-                        :color="catalogueColour(row.catalogue.status)"
-                        variant="subtle"
-                      /><UBadge
-                        v-if="row.rule"
-                        :label="row.rule.status.replace('_', ' ')"
-                        :color="ruleColour(row.rule.status)"
-                        variant="subtle"
-                      />
-                    </div>
-                  </template>
-                  <template #actions-cell="{ row: { original: row } }">
-                    <div class="flex justify-end gap-1">
-                      <EmhareRowAction
-                        icon="i-lucide-circle-check"
-                        v-if="row.catalogue.status === 'DRAFT'"
-                        label="Activate"
-                        :loading="operatingId === row.catalogue.id"
-                        @click="moveCatalogue(row.catalogue, 'activate')"
-                      /><EmhareRowAction
-                        icon="i-lucide-plus"
-                        v-if="row.catalogue.status === 'ACTIVE'"
-                        label="Add price"
-                        color="neutral"
-                        @click="openRuleModal(row.catalogue)"
-                      /><EmhareRowAction
-                        icon="i-lucide-percent"
-                        v-if="row.rule?.status === 'PENDING_RATE'"
-                        label="Apply rate"
-                        :loading="operatingId === row.rule.id"
-                        @click="rateRule(row.rule)"
-                      /><EmhareRowAction
-                        icon="i-lucide-check"
-                        v-if="row.rule?.status === 'DRAFT'"
-                        label="Approve"
-                        :loading="operatingId === row.rule.id"
-                        @click="moveRule(row.rule, 'approve')"
-                      /><EmhareRowAction
-                        icon="i-lucide-archive"
-                        v-if="row.rule?.status === 'APPROVED'"
-                        label="Retire price"
-                        color="neutral"
-                        :loading="operatingId === row.rule.id"
-                        @click="moveRule(row.rule, 'retire')"
-                      />
-                    </div>
-                  </template>
-                </EmharePaginatedTable>
-              </UCard>
-              <UAlert
-                v-if="!loading && !feeLines.total"
+                <EmhareRowAction
+                  v-else-if="applicationTab && structure.status === 'ACTIVE'"
+                  label="Application types"
+                  icon="i-lucide-arrow-right"
+                  color="neutral"
+                  to="/operations/application-types"
+                />
+                <EmhareRowAction
+                  icon="i-lucide-archive"
+                  v-if="canApproveStructures && structure.status === 'ACTIVE'"
+                  label="Retire"
+                  color="neutral"
+                  :loading="operatingId === structure.id"
+                  @click="moveStructure(structure, 'retire')"
+                />
+              </template></div
+          ></template>
+          <template #empty>{{
+            loading
+              ? "Loading…"
+              : applicationTab
+                ? "No application fees configured"
+                : "No student fee structures configured"
+          }}</template>
+        </EmharePaginatedTable>
+        <EmharePaginatedTable
+          v-else-if="canReadCatalogue && activeRegisterTab === 'line-items'"
+          class="rounded-lg border border-default"
+          :loading="loading"
+          :data="feeLines.items"
+          :total-records="feeLines.total"
+          :load-page="feeLines.loadPage"
+          :columns="[
+            { accessorKey: 'definition', header: 'Definition' },
+            { accessorKey: 'posting', header: 'Posting' },
+            { accessorKey: 'scope', header: 'Scope' },
+            { accessorKey: 'transactionAmount', header: 'Transaction' },
+            { accessorKey: 'baseAmount', header: 'USD base' },
+            { accessorKey: 'effectiveFrom', header: 'Effective dates' },
+            { accessorKey: 'state', header: 'Status' },
+            { id: 'actions', header: 'Actions' },
+          ]"
+          :query-fields="{
+            definition: ['catalogue.code', 'catalogue.name', 'catalogue.chargeType'],
+            posting: [
+              'catalogue.receivableAccountCode',
+              'catalogue.revenueAccountCode',
+              'catalogue.taxCode',
+            ],
+            scope: (row) =>
+              row.rule
+                ? row.rule.ruleVersion + ' ' + ruleScopeLabel(row.rule)
+                : 'No effective price',
+            transactionAmount: ['rule.transactionAmount', 'rule.transactionCurrencyCode'],
+            baseAmount: ['rule.baseAmount', 'rule.ratingStatus'],
+            effectiveFrom: ['rule.effectiveFrom', 'rule.effectiveUntil'],
+            state: ['catalogue.status', 'rule.status'],
+          }"
+          ><template #toolbar>
+            <USelect
+              class="min-w-36"
+              aria-label="Status"
+              v-model="currentFilters.status"
+              :items="priceStatuses"
+            />
+            <USelect
+              class="min-w-32 max-w-56"
+              aria-label="Exchange rate"
+              v-model="currentFilters.rating"
+              :items="ratingItems"
+            />
+          </template>
+          <template #definition-cell="{ row: { original: row } }">
+            <button
+              type="button"
+              class="text-left font-medium text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-current"
+              @click="openReview({ record: row.catalogue, price: row.rule })"
+            >
+              {{ row.catalogue.name }}
+            </button>
+            <p class="text-xs text-muted">
+              {{ row.catalogue.code }} · {{ title(row.catalogue.chargeType) }}
+            </p>
+          </template>
+          <template #posting-cell="{ row: { original: row } }">
+            <p>{{ row.catalogue.receivableAccountCode }}</p>
+            <p class="text-xs text-muted">
+              {{ row.catalogue.revenueAccountCode
+              }}<span v-if="row.catalogue.taxCode"> · {{ row.catalogue.taxCode }}</span>
+            </p>
+          </template>
+          <template #scope-cell="{ row: { original: row } }">
+            <template v-if="row.rule"
+              ><p class="font-medium">
+                <EmhareCompactRecordLink kind="fee-rules" :record-id="row.rule.id">
+                  Price version {{ row.rule.ruleVersion }}
+                </EmhareCompactRecordLink>
+              </p>
+              <p class="mt-1 max-w-[330px] text-xs text-muted">
+                {{ ruleScopeLabel(row.rule) }}
+              </p></template
+            ><span v-else class="text-muted">No effective price</span>
+          </template>
+          <template #transactionAmount-cell="{ row: { original: row } }"
+            ><div class="font-medium">
+              {{
+                row.rule ? money(row.rule.transactionAmount, row.rule.transactionCurrencyCode) : "—"
+              }}
+            </div></template
+          >
+          <template #baseAmount-cell="{ row: { original: row } }">
+            <template v-if="row.rule"
+              ><p
+                :class="
+                  row.rule.ratingStatus === 'UNRATED'
+                    ? 'font-medium text-error'
+                    : 'font-medium text-success'
+                "
+              >
+                {{ money(row.rule.baseAmount, row.rule.baseCurrencyCode) }}
+              </p>
+              <p v-if="row.rule.ratingStatus === 'UNRATED'" class="text-xs text-error">
+                Rate required
+              </p></template
+            >
+            <span v-else>—</span>
+          </template>
+          <template #effectiveFrom-cell="{ row: { original: row } }">
+            <template v-if="row.rule"
+              ><p>{{ date(row.rule.effectiveFrom) }}</p>
+              <p class="text-xs text-muted">{{ date(row.rule.effectiveUntil) }}</p></template
+            ><span v-else>—</span>
+          </template>
+          <template #state-cell="{ row: { original: row } }">
+            <UBadge
+              :label="row.rule ? row.rule.status.replace('_', ' ') : row.catalogue.status"
+              :color="
+                row.rule ? ruleColour(row.rule.status) : catalogueColour(row.catalogue.status)
+              "
+              variant="subtle"
+            />
+            <p v-if="!row.rule" class="text-xs text-muted">Definition</p>
+          </template>
+          <template #actions-cell="{ row: { original: row } }">
+            <div class="flex justify-end gap-1">
+              <EmhareRowAction
+                label="Approval history"
+                icon="i-lucide-history"
+                @click="openReview({ record: row.catalogue, price: row.rule }, true)"
+              />
+              <EmhareRowAction
+                icon="i-lucide-circle-check"
+                v-if="can('FINANCE_FEE_CATALOGUE_APPROVE') && row.catalogue.status === 'DRAFT'"
+                label="Activate"
+                :loading="operatingId === row.catalogue.id"
+                @click="moveCatalogue(row.catalogue, 'activate')"
+              /><EmhareRowAction
+                icon="i-lucide-plus"
+                v-if="can('FINANCE_FEE_PRICE_CREATE') && row.catalogue.status === 'ACTIVE'"
+                label="Add price"
                 color="neutral"
-                variant="soft"
-                title="No fee definitions match"
-                description="Create a governed fee definition or adjust the current search and status filters."
+                @click="openRuleModal(row.catalogue)"
+              /><EmhareRowAction
+                icon="i-lucide-percent"
+                v-if="can('FINANCE_FEE_PRICE_RATE') && row.rule?.status === 'PENDING_RATE'"
+                label="Apply rate"
+                :loading="operatingId === row.rule.id"
+                @click="rateRule(row.rule)"
+              /><EmhareRowAction
+                icon="i-lucide-check"
+                v-if="can('FINANCE_FEE_PRICE_APPROVE') && row.rule?.status === 'DRAFT'"
+                label="Approve"
+                :loading="operatingId === row.rule.id"
+                @click="moveRule(row.rule, 'approve')"
+              /><EmhareRowAction
+                icon="i-lucide-archive"
+                v-if="can('FINANCE_FEE_PRICE_APPROVE') && row.rule?.status === 'APPROVED'"
+                label="Retire price"
+                color="neutral"
+                :loading="operatingId === row.rule.id"
+                @click="moveRule(row.rule, 'retire')"
               />
             </div>
-          </EmhareRegisterPanel>
-        </div>
-
-        <div v-else class="space-y-5">
-          <EmhareRegisterPanel
-            title="Student discount register"
-            description="Only one discount applies. Programme discounts take priority over academic unit and global discounts."
-            :record-count="discounts.total"
-          >
-            <UCard :ui="{ body: 'p-0' }">
-              <EmharePaginatedTable
-                :data="discounts.items"
-                :total-records="discounts.total"
-                :load-page="discounts.loadPage"
-                :columns="[
-                  { accessorKey: 'code', header: 'Discount' },
-                  { accessorKey: 'scope', header: 'Priority scope' },
-                  { accessorKey: 'targetType', header: 'Fee target' },
-                  { accessorKey: 'eligibility', header: 'Eligibility' },
-                  { accessorKey: 'discountPercentage', header: 'Reduction' },
-                  { accessorKey: 'effectiveFrom', header: 'Effective window' },
-                  { accessorKey: 'status', header: 'State' },
-                  { id: 'actions', header: 'Actions' },
-                ]"
-                :query-fields="{
-                  code: ['code', 'name', 'authorityReference'],
-                  scope: (row) =>
-                    row.programmeId
-                      ? 'Programme ' + row.programmeCode + ' ' + row.programmeName
-                      : row.academicUnitId
-                        ? 'Academic unit ' + row.academicUnitCode + ' ' + row.academicUnitName
-                        : 'Global All matching students',
-                  targetType: (row) =>
-                    (row.targetType === 'ALL_FEES' ? 'All fee lines' : row.feeCode) +
-                    ' ' +
-                    (row.feeName ?? ''),
-                  eligibility: ['programmeLevelCode', 'programmeLevelName', 'programmeStudyLevel'],
-                  effectiveFrom: ['effectiveFrom', 'effectiveUntil'],
-                }"
-                ><template #code-cell="{ row: { original: discount } }">
-                  <p class="font-mono text-xs font-semibold text-primary">
-                    {{ discount.code }}
-                  </p>
-                  <p class="mt-1 font-medium text-highlighted">{{ discount.name }}</p>
-                  <p class="mt-1 max-w-xs text-xs text-muted">
-                    <EmhareCompactRecordLink kind="student-discount-rules" :record-id="discount.id">
-                      {{ discount.authorityReference }}
-                    </EmhareCompactRecordLink>
-                  </p>
-                </template>
-                <template #scope-cell="{ row: { original: discount } }">
-                  <p class="font-medium">
-                    {{
-                      discount.programmeId
-                        ? "Programme"
-                        : discount.academicUnitId
-                          ? "Academic unit"
-                          : "Global"
-                    }}
-                  </p>
-                  <p v-if="discount.programmeId" class="text-xs text-muted">
-                    {{ discount.programmeCode }} · {{ discount.programmeName }}
-                  </p>
-                  <p v-if="discount.academicUnitId" class="text-xs text-muted">
-                    {{ discount.academicUnitCode }} · {{ discount.academicUnitName }}
-                  </p>
-                  <p
-                    v-if="!discount.programmeId && !discount.academicUnitId"
-                    class="text-xs text-muted"
-                  >
-                    All matching students
-                  </p>
-                </template>
-                <template #targetType-cell="{ row: { original: discount } }">
-                  <p class="font-medium">
-                    {{ discount.targetType === "ALL_FEES" ? "All fee lines" : discount.feeCode }}
-                  </p>
-                  <p v-if="discount.feeName" class="text-xs text-muted">
-                    {{ discount.feeName }}
-                  </p>
-                </template>
-                <template #eligibility-cell="{ row: { original: discount } }">
-                  <p class="font-medium">
-                    {{ discount.programmeLevelCode }} · {{ discount.programmeLevelName }}
-                  </p>
-                  <p class="text-xs text-muted">Study level {{ discount.programmeStudyLevel }}</p>
-                </template>
-                <template #discountPercentage-cell="{ row: { original: discount } }"
-                  ><div class="text-right text-lg font-semibold text-primary">
-                    {{ discount.discountPercentage }}%
-                  </div></template
-                >
-                <template #effectiveFrom-cell="{ row: { original: discount } }">
-                  <p>{{ date(discount.effectiveFrom) }}</p>
-                  <p class="text-xs text-muted">to {{ date(discount.effectiveUntil) }}</p>
-                </template>
-                <template #status-cell="{ row: { original: discount } }">
-                  <UBadge
-                    :label="discount.status"
-                    :color="structureColour(discount.status)"
-                    variant="subtle"
-                  />
-                </template>
-                <template #actions-cell="{ row: { original: discount } }">
-                  <div class="flex justify-end gap-1">
-                    <EmhareRowAction
-                      icon="i-lucide-circle-check"
-                      v-if="discount.status === 'DRAFT'"
-                      label="Activate"
-                      :loading="operatingId === discount.id"
-                      @click="moveDiscount(discount, 'activate')"
-                    /><EmhareRowAction
-                      icon="i-lucide-archive"
-                      v-if="discount.status === 'ACTIVE'"
-                      label="Retire"
-                      color="neutral"
-                      :loading="operatingId === discount.id"
-                      @click="moveDiscount(discount, 'retire')"
-                    />
-                  </div>
-                </template>
-              </EmharePaginatedTable>
-            </UCard>
-            <EmhareFeedbackState
-              v-if="!loading && !discounts.total"
-              state="empty"
-              title="No student discounts configured"
-              description="Create an institution, academic-unit, or programme discount and record the approving authority."
+          </template>
+          <template #empty>No fee definitions match</template></EmharePaginatedTable
+        >
+        <EmharePaginatedTable
+          v-else-if="canReadDiscounts && activeRegisterTab === 'discounts'"
+          class="rounded-lg border border-default"
+          :loading="loading"
+          :data="discounts.items"
+          :total-records="discounts.total"
+          :load-page="discounts.loadPage"
+          :columns="[
+            { accessorKey: 'code', header: 'Discount' },
+            { accessorKey: 'scope', header: 'Priority scope' },
+            { accessorKey: 'targetType', header: 'Fee target' },
+            { accessorKey: 'eligibility', header: 'Eligibility' },
+            { accessorKey: 'discountPercentage', header: 'Reduction' },
+            { accessorKey: 'effectiveFrom', header: 'Effective dates' },
+            { accessorKey: 'status', header: 'Status' },
+            { id: 'actions', header: 'Actions' },
+          ]"
+          :query-fields="{
+            code: ['code', 'name', 'authorityReference'],
+            scope: (row) =>
+              row.programmeId
+                ? 'Programme ' + row.programmeCode + ' ' + row.programmeName
+                : row.academicUnitId
+                  ? 'Academic unit ' + row.academicUnitCode + ' ' + row.academicUnitName
+                  : 'Global All matching students',
+            targetType: (row) =>
+              (row.targetType === 'ALL_FEES' ? 'All fee lines' : row.feeCode) +
+              ' ' +
+              (row.feeName ?? ''),
+            eligibility: ['programmeLevelCode', 'programmeLevelName', 'programmeStudyLevel'],
+            effectiveFrom: ['effectiveFrom', 'effectiveUntil'],
+          }"
+          ><template #toolbar>
+            <USelect
+              class="min-w-36"
+              aria-label="Status"
+              v-model="currentFilters.status"
+              :items="statusItems"
             />
-          </EmhareRegisterPanel>
-        </div>
+          </template>
+          <template #code-cell="{ row: { original: discount } }">
+            <button
+              type="button"
+              class="text-left font-medium text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-current"
+              @click="openReview({ record: discount, discount })"
+            >
+              {{ discount.name }}
+            </button>
+            <p class="text-xs text-muted">{{ discount.code }}</p>
+          </template>
+          <template #scope-cell="{ row: { original: discount } }">
+            <p class="font-medium">
+              {{
+                discount.programmeId
+                  ? "Programme"
+                  : discount.academicUnitId
+                    ? "Academic unit"
+                    : "Global"
+              }}
+            </p>
+            <p v-if="discount.programmeId" class="text-xs text-muted">
+              {{ discount.programmeCode }} · {{ discount.programmeName }}
+            </p>
+            <p v-if="discount.academicUnitId" class="text-xs text-muted">
+              {{ discount.academicUnitCode }} · {{ discount.academicUnitName }}
+            </p>
+            <p v-if="!discount.programmeId && !discount.academicUnitId" class="text-xs text-muted">
+              All matching students
+            </p>
+          </template>
+          <template #targetType-cell="{ row: { original: discount } }">
+            <p class="font-medium">
+              {{ discount.targetType === "ALL_FEES" ? "All fee lines" : discount.feeCode }}
+            </p>
+            <p v-if="discount.feeName" class="text-xs text-muted">
+              {{ discount.feeName }}
+            </p>
+          </template>
+          <template #eligibility-cell="{ row: { original: discount } }">
+            <p class="font-medium">
+              {{ discount.programmeLevelCode }} · {{ discount.programmeLevelName }}
+            </p>
+            <p class="text-xs text-muted">Study level {{ discount.programmeStudyLevel }}</p>
+          </template>
+          <template #discountPercentage-cell="{ row: { original: discount } }"
+            ><div class="text-right font-semibold tabular-nums">
+              {{ discount.discountPercentage }}%
+            </div></template
+          >
+          <template #effectiveFrom-cell="{ row: { original: discount } }">
+            <p>{{ date(discount.effectiveFrom) }}</p>
+            <p class="text-xs text-muted">{{ date(discount.effectiveUntil) }}</p>
+          </template>
+          <template #status-cell="{ row: { original: discount } }">
+            <UBadge
+              :label="discount.status"
+              :color="structureColour(discount.status)"
+              variant="subtle"
+            />
+          </template>
+          <template #actions-cell="{ row: { original: discount } }">
+            <div class="flex justify-end gap-1">
+              <EmhareRowAction
+                label="View details"
+                icon="i-lucide-list"
+                @click="openReview({ record: discount, discount })"
+              />
+              <EmhareRowAction
+                label="Approval history"
+                icon="i-lucide-history"
+                @click="openReview({ record: discount, discount }, true)"
+              />
+              <EmhareRowAction
+                icon="i-lucide-circle-check"
+                v-if="can('FINANCE_STUDENT_DISCOUNT_APPROVE') && discount.status === 'DRAFT'"
+                label="Activate"
+                :loading="operatingId === discount.id"
+                @click="moveDiscount(discount, 'activate')"
+              /><EmhareRowAction
+                icon="i-lucide-archive"
+                v-if="can('FINANCE_STUDENT_DISCOUNT_APPROVE') && discount.status === 'ACTIVE'"
+                label="Retire"
+                color="neutral"
+                :loading="operatingId === discount.id"
+                @click="moveDiscount(discount, 'retire')"
+              />
+            </div>
+          </template>
+          <template #empty>No student discounts configured</template></EmharePaginatedTable
+        >
       </div>
     </template>
   </UDashboardPanel>
 
+  <EmhareRecordDrawer
+    v-if="review"
+    :open="true"
+    :title="review.record.name"
+    width="xl"
+    @update:open="review = null"
+  >
+    <template #body>
+      <div class="space-y-4">
+        <div class="flex items-center gap-3">
+          <EmhareCompactRecordLink
+            :kind="
+              review.structure
+                ? 'fee-structures'
+                : review.discount
+                  ? 'student-discount-rules'
+                  : 'fee-catalogues'
+            "
+            :record-id="review.record.id"
+            >{{ review.record.code }}</EmhareCompactRecordLink
+          ><UBadge variant="subtle" :label="review.record.status" />
+        </div>
+        <p v-if="review.record.description">{{ review.record.description }}</p>
+        <UTabs
+          v-model="reviewTab"
+          :content="false"
+          :items="[
+            { label: review.structure ? 'Line items' : 'Details', value: 'details' },
+            { label: 'Approval history', value: 'history' },
+          ]"
+        />
+        <template v-if="reviewTab === 'history'">
+          <ol class="divide-y divide-default">
+            <li v-for="entry in reviewHistory" :key="entry.label" class="py-3">
+              <div class="flex justify-between gap-2">
+                <strong>{{ entry.label }}</strong
+                ><time v-if="entry.time" class="text-sm text-muted">{{
+                  new Date(entry.time).toLocaleString("en-GB")
+                }}</time>
+              </div>
+              <p v-if="entry.reason" class="mt-1 text-sm">{{ entry.reason }}</p>
+            </li>
+          </ol>
+          <p v-if="!reviewHistory.length" class="text-muted">No approval history recorded</p>
+        </template>
+        <template v-else-if="review.structure">
+          <p>
+            {{ review.structure.programmeLevelName }} ·
+            {{
+              review.structure.feeContext === "APPLICATION"
+                ? applicationFeeCategory(review.structure)
+                : structureScope(review.structure)
+            }}
+          </p>
+          <p class="text-sm text-muted">
+            {{ date(review.structure.effectiveFrom) }} – {{ date(review.structure.effectiveUntil) }}
+          </p>
+          <div class="overflow-x-auto rounded-md border border-muted">
+            <EmharePaginatedTable
+              :data="reviewLines.items"
+              :total-records="reviewLines.total"
+              :load-page="reviewLines.loadPage"
+              :columns="[
+                { accessorKey: 'lineNumber', header: 'Line item' },
+                { accessorKey: 'description', header: 'Invoice description' },
+                { accessorKey: 'receivableAccountCode', header: 'Posting accounts' },
+                { accessorKey: 'transactionAmount', header: 'Amount' },
+              ]"
+              :query-fields="{
+                lineNumber: ['lineNumber', 'feeName', 'feeCode'],
+                receivableAccountCode: ['receivableAccountCode', 'revenueAccountCode', 'taxCode'],
+              }"
+              ><template #lineNumber-cell="{ row: { original: line } }">
+                <p class="font-medium">
+                  <EmhareCompactRecordLink kind="fee-rules" :record-id="line.id">
+                    {{ line.lineNumber }}. {{ line.feeName }}
+                  </EmhareCompactRecordLink>
+                </p>
+                <p class="font-mono text-xs text-muted">{{ line.feeCode }}</p>
+              </template>
+              <template #receivableAccountCode-cell="{ row: { original: line } }">
+                <p>{{ line.receivableAccountCode }}</p>
+                <p class="text-xs text-muted">
+                  Revenue {{ line.revenueAccountCode
+                  }}<span v-if="line.taxCode"> · {{ line.taxCode }}</span>
+                </p>
+              </template>
+              <template #transactionAmount-cell="{ row: { original: line } }"
+                ><div class="text-right">
+                  <p class="font-semibold">
+                    {{ money(line.transactionAmount, line.transactionCurrencyCode) }}
+                  </p>
+                  <p v-if="line.ratingStatus === 'UNRATED'" class="text-xs font-medium text-error">
+                    Rate required
+                  </p>
+                </div></template
+              >
+            </EmharePaginatedTable>
+          </div>
+          <div class="flex justify-between font-semibold">
+            <span>Total</span
+            >{{ money(review.structure.amount, review.structure.transactionCurrencyCode) }}
+          </div></template
+        >
+        <div v-else-if="review.discount" class="space-y-2">
+          <p>
+            {{ review.discount.discountPercentage }}% ·
+            {{ review.discount.feeName || "All fee lines" }}
+          </p>
+          <p>
+            {{ review.discount.programmeName || review.discount.academicUnitName || "Global" }} ·
+            {{ review.discount.programmeLevelName }} · Study level
+            {{ review.discount.programmeStudyLevel }}
+          </p>
+          <p>
+            {{ date(review.discount.effectiveFrom) }} – {{ date(review.discount.effectiveUntil) }}
+          </p>
+          <p>Authority · {{ review.discount.authorityReference }}</p>
+        </div>
+        <div v-else-if="review.price" class="space-y-2">
+          <p>Price version {{ review.price.ruleVersion }} · {{ title(review.price.status) }}</p>
+          <p>{{ ruleScopeLabel(review.price) }}</p>
+          <p>
+            {{ money(review.price.transactionAmount, review.price.transactionCurrencyCode) }} ·
+            {{ money(review.price.baseAmount) }} base
+          </p>
+          <p>{{ date(review.price.effectiveFrom) }} – {{ date(review.price.effectiveUntil) }}</p>
+        </div>
+        <p v-else>No effective price</p>
+      </div></template
+    >
+    <template #footer
+      ><UButton label="Close" color="neutral" variant="outline" @click="review = null"
+    /></template>
+  </EmhareRecordDrawer>
   <EmhareFeeStructureDrawer
     v-model:open="structureDrawerOpen"
     :initial-context="structureDrawerContext"
@@ -1652,7 +1585,6 @@ bindWorkflow(
     presentation="page"
     width="wide"
     title="Create student discount"
-    description="Record one governed percentage reduction. Scope specificity determines priority and only one discount is applied to a fee line."
   >
     <template #body>
       <div class="space-y-5">
@@ -1680,13 +1612,15 @@ bindWorkflow(
           /></UFormField>
         </section>
         <section class="rounded-lg border border-muted p-4">
-          <h3 class="font-semibold text-highlighted">Student applicability</h3>
-          <p class="mt-1 text-xs text-muted">
-            Leave both academic unit and programme blank for a global discount. Programme level and
-            study level are always required.
-          </p>
+          <div class="flex items-center gap-1">
+            <h3 class="font-semibold text-highlighted">Student applicability</h3>
+            <EmhareInfoTip
+              label="Discount priority"
+              text="Leave both unit and programme blank for a global discount. A programme discount takes priority over unit and global discounts."
+            />
+          </div>
           <div class="mt-4 grid gap-4 sm:grid-cols-2">
-            <UFormField label="Programme level" description="UG or PG" required
+            <UFormField label="Programme level" required
               ><EmhareRemoteSelect
                 v-model="discountForm.programmeLevelId"
                 resource="programmeLevels"
@@ -1696,10 +1630,7 @@ bindWorkflow(
                 placeholder="Select UG or PG"
                 aria-label="Programme level"
             /></UFormField>
-            <UFormField
-              label="Programme study level"
-              description="The student's current year and semester"
-              required
+            <UFormField label="Programme study level" required
               ><USelectMenu
                 role="combobox"
                 value-key="value"
@@ -1710,7 +1641,7 @@ bindWorkflow(
                 aria-label="Programme study level"
                 :disabled="!discountForm.programmeLevelId"
             /></UFormField>
-            <UFormField label="Academic unit" description="Optional"
+            <UFormField label="Academic unit"
               ><EmhareRemoteSelect
                 v-model="discountForm.academicUnitId"
                 resource="academicUnits"
@@ -1721,7 +1652,7 @@ bindWorkflow(
                 class="w-full"
                 placeholder="All academic units"
             /></UFormField>
-            <UFormField label="Programme" description="Optional"
+            <UFormField label="Programme"
               ><EmhareRemoteSelect
                 v-model="discountForm.programmeId"
                 resource="programmes"
@@ -1738,14 +1669,6 @@ bindWorkflow(
                 :disabled="!discountForm.programmeLevelId"
             /></UFormField>
           </div>
-          <UAlert
-            class="mt-4"
-            color="primary"
-            variant="soft"
-            icon="i-lucide-filter"
-            :title="discountScopeSummary"
-            :description="`Applies only to ${discountForm.programmeLevelId ? (programmeLevelItems.find((item) => item.value === discountForm.programmeLevelId)?.label ?? 'the selected level') : 'the selected programme level'} students at study level ${discountForm.programmeStudyLevel || 'not yet selected'}.`"
-          />
           <div class="mt-4 grid gap-4 sm:grid-cols-2">
             <UFormField label="Apply reduction to" required
               ><USelect
@@ -1765,9 +1688,6 @@ bindWorkflow(
         </section>
         <section class="rounded-lg border border-muted p-4">
           <h3 class="font-semibold text-highlighted">Eligibility and effectivity</h3>
-          <p class="mt-1 text-xs text-muted">
-            The rate is applied only after the complete student applicability rule matches.
-          </p>
           <div class="mt-4 grid gap-4 sm:grid-cols-3">
             <UFormField label="Discount rate" description="Percentage" required
               ><UInput
@@ -1829,10 +1749,9 @@ bindWorkflow(
   </EmhareRecordDrawer>
 
   <EmhareRecordDrawer
-    v-model:open="catalogueModalOpen"
     presentation="page"
+    v-model:open="catalogueModalOpen"
     title="Create fee definition"
-    description="Create the institutional charge and posting-account policy. Activation by the preparer requires a Sysadmin override."
   >
     <template #body
       ><div class="space-y-4">
@@ -1903,10 +1822,9 @@ bindWorkflow(
   </EmhareRecordDrawer>
 
   <EmhareRecordDrawer
-    v-model:open="ruleModalOpen"
     presentation="page"
+    v-model:open="ruleModalOpen"
     :title="`Add effective price · ${selectedCatalogue?.code ?? ''}`"
-    description="A price is selected only when every scope dimension and effective date matches the billing event."
   >
     <template #body
       ><div class="space-y-5">
@@ -1944,10 +1862,13 @@ bindWorkflow(
         <section class="rounded-lg border border-muted">
           <div class="flex items-center justify-between border-b border-muted p-3">
             <div>
-              <h3 class="font-medium">Applicability scope</h3>
-              <p class="text-xs text-muted">
-                Use one row per dimension. Global cannot be combined with another scope.
-              </p>
+              <div class="flex items-center gap-1">
+                <h3 class="font-medium">Applicability scope</h3>
+                <EmhareInfoTip
+                  label="Scope help"
+                  text="Use one row per dimension. Global applies on its own."
+                />
+              </div>
             </div>
             <EmhareGuidedActionButton
               label="Add dimension"

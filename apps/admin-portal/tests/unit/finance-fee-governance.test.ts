@@ -28,12 +28,6 @@ const StructureDrawer = defineComponent({
   template:
     '<aside v-if="open" data-structure-drawer>{{initialContext}}<button @click="$emit(\'created\')">Saved structure</button><button @click="$emit(\'update:open\', false)">Close structure</button></aside>',
 });
-const Collapsible = defineComponent({
-  props: ["open"],
-  emits: ["update:open"],
-  template:
-    '<section><div @click="$emit(\'update:open\', !open)"><slot/></div><div v-if="open"><slot name="content"/></div></section>',
-});
 const stamp = "2026-08-01T00:00:00Z";
 const rule = (changes: Partial<FinanceFeeRuleSummary> = {}): FinanceFeeRuleSummary => ({
   id: "rule",
@@ -194,6 +188,13 @@ beforeEach(async () => {
   }));
   signedInAs({
     permissions: [
+      "FINANCE_FEE_CATALOGUE_CREATE",
+      "FINANCE_FEE_CATALOGUE_APPROVE",
+      "FINANCE_FEE_PRICE_CREATE",
+      "FINANCE_FEE_PRICE_APPROVE",
+      "FINANCE_FEE_PRICE_RATE",
+      "FINANCE_STUDENT_DISCOUNT_CREATE",
+      "FINANCE_STUDENT_DISCOUNT_APPROVE",
       "FINANCE_FEE_STRUCTURE_READ",
       "FINANCE_FEE_STRUCTURE_CREATE",
       "FINANCE_FEE_STRUCTURE_APPROVE",
@@ -236,10 +237,14 @@ async function render(tab?: string) {
     global: {
       stubs: {
         ...registerStubs,
+        UDropdownMenu: defineComponent({
+          props: ["items"],
+          template:
+            '<div><slot/><button v-for="item in items" @click="item.onSelect">{{item.label}}</button></div>',
+        }),
         EmhareFeedbackState: operationalStubs.UAlert,
         EmhareRecordDrawer: operationalStubs.EmhareRecordDrawer,
         EmhareFeeStructureDrawer: StructureDrawer,
-        UCollapsible: Collapsible,
       },
     },
   });
@@ -437,7 +442,7 @@ describe("fee catalogue and effective price governance", () => {
     expect(wrapper.text()).toContain("Programme · Computing");
     expect(wrapper.text()).toContain("Module · CSC101");
     expect(wrapper.text()).toContain("VAT");
-    expect(wrapper.get("tbody").findAll("button")).toHaveLength(0);
+    expect(wrapper.get("tbody").text()).not.toMatch(/Activate|Retire price/);
   });
   it.each(["USD", "ZWG"])(
     "creates a global %s price without inventing exchange evidence",
@@ -596,12 +601,12 @@ describe("complete schedules and governed student discounts", () => {
     expect(wrapper.text()).toContain("Programme · BSC · Computing");
     expect(wrapper.text()).toContain("Global accommodation rate");
     expect(wrapper.text()).toContain("Institution default");
-    await clickButton(wrapper, "Show line items (1)");
+    await clickButton(wrapper, "Review charges");
     expect(wrapper.text()).toContain("Semester tuition");
     expect(wrapper.text()).toContain("VAT");
     expect(wrapper.text()).toContain("Rate required");
-    expect(wrapper.text()).toContain("Complete schedule total");
-    await clickButton(wrapper, "Hide line items (1)");
+    expect(wrapper.text()).toContain("Total");
+    await clickButton(wrapper, "Close");
     expect(wrapper.text()).not.toContain("Semester tuition");
   });
   it("passes the correct context to the shared structure drawer and reloads after creation", async () => {
@@ -737,7 +742,7 @@ describe("complete schedules and governed student discounts", () => {
     discounts = [discount({ status: "RETIRED", academicUnitId: "department" })];
     await clickButton(wrapper, "Refresh");
     expect(wrapper.get("tbody").text()).toContain("Academic unit");
-    expect(wrapper.get("tbody").findAll("button")).toHaveLength(0);
+    expect(wrapper.get("tbody").text()).not.toMatch(/Activate|Retire price/);
   });
   it("surfaces register failure and recovers empty registers on refresh", async () => {
     failPath = "/api/finance/registers/structures";
@@ -900,4 +905,84 @@ it("hydrates flattened price projections with and without scopes and ignores unp
     expect.objectContaining({ title: "Approve effective price?" }),
   );
   expect(writes()).toHaveLength(0);
+});
+
+it("uses a single schedule table and opens a review panel with approval history", async () => {
+  structures = [
+    {
+      ...structure({ feeContext: "ACADEMIC", status: "ACTIVE", activatedAt: stamp }),
+      activationReason: "Minute 12",
+    } as FinanceFeeStructureSummary,
+  ];
+  await render("Student fee structures");
+  expect(wrapper.find(".emhare-register-counts").exists()).toBe(false);
+  expect(wrapper.get("thead").text()).toContain("Applies to");
+  await clickButton(wrapper, "Undergraduate schedule");
+  expect(wrapper.get("[role=dialog]").text()).toContain("Semester tuition");
+  await clickButton(wrapper, "Approval history");
+  expect(wrapper.get("[role=dialog]").text()).toContain("Minute 12");
+  expect(writes()).toHaveLength(0);
+});
+
+it("filters price approval and exchange rates before pagination and isolates tabs", async () => {
+  catalogues = [
+    catalogue({
+      rules: [rule(), rule({ id: "pending", status: "PENDING_RATE", ratingStatus: "UNRATED" })],
+    }),
+  ];
+  await render("Line-item catalogue");
+  await wrapper.get('[aria-label="Status"]').setValue("PRICE_DRAFT");
+  await flushPromises();
+  expect(wrapper.findAll("tbody tr")).toHaveLength(1);
+  await wrapper.get('[aria-label="Exchange rate"]').setValue("UNRATED");
+  await flushPromises();
+  expect(wrapper.text()).toContain("No fee definitions match");
+  await wrapper.get('[aria-label="Status"]').setValue("PRICE_PENDING_RATE");
+  await flushPromises();
+  expect(wrapper.text()).toContain("Apply rate");
+  await clickButton(wrapper, "Application fees");
+  expect(wrapper.get<HTMLSelectElement>('[aria-label="Status"]').element.value).toBe("ALL");
+  expect(wrapper.get<HTMLSelectElement>('[aria-label="Exchange rate"]').element.value).toBe("ALL");
+});
+it("shows price scope, approval and retirement evidence without making changes", async () => {
+  catalogues = [
+    Object.assign(catalogue({ rules: [rule()] }), {
+      createdAt: stamp,
+      priceCreatedAt: stamp,
+      approvedAt: stamp,
+      approvalReason: "Minute 101",
+      priceRetiredAt: stamp,
+      priceRetirementReason: "Replaced price",
+    }),
+  ];
+  await render("Line-item catalogue");
+  await clickButton(wrapper, "Tuition fee");
+  expect(wrapper.get("[role=dialog]").text()).toContain("All eligible records");
+  await wrapper.get("[role=dialog] nav button:last-child").trigger("click");
+  expect(wrapper.text()).toContain("Minute 101");
+  expect(wrapper.text()).toContain("Replaced price");
+  expect(writes()).toHaveLength(0);
+});
+it("keeps approval and edit actions off a read-only discount profile", async () => {
+  signedInAs({ permissions: ["FINANCE_STUDENT_DISCOUNT_READ"] });
+  discounts = [discount()];
+  await render();
+  await clickButton(wrapper, "View details");
+  expect(wrapper.get("[role=dialog]").text()).toContain(discounts[0]!.authorityReference);
+  expect(wrapper.text()).not.toContain("New student discount");
+  expect(wrapper.text()).not.toContain("Activate");
+  expect(writes()).toHaveLength(0);
+});
+
+it("keeps application fee filters separate and surfaces a failed refresh", async () => {
+  await render();
+  await wrapper.get('[aria-label="Exchange rate"]').setValue("UNRATED");
+  await flushPromises();
+  expect(context.request).toHaveBeenCalledWith(
+    expect.stringMatching(/structures.*application=true.*rating=UNRATED/),
+  );
+  failPath = "/api/finance/registers/structures";
+  await wrapper.get('[aria-label="Status"]').setValue("ACTIVE");
+  await flushPromises();
+  expect(context.showError).toHaveBeenCalledWith("Could not filter fees", "Unavailable");
 });

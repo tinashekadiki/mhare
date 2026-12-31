@@ -8,18 +8,31 @@ definePageMeta({
   ],
 });
 const auth = useEmhareAuth();
+const reviewTabs = computed(() => [
+  ...(auth.hasPermission("STUDENT_RECORDS_ADMISSION_CORRECTION_CONFIRM")
+    ? [{ label: "Registry", value: "registry" as const }]
+    : []),
+  ...(auth.hasPermission("FINANCE_ADMISSION_CORRECTION_CONFIRM")
+    ? [{ label: "Finance", value: "finance" as const }]
+    : []),
+]);
+const activeReview = ref(reviewTabs.value[0]?.value);
 </script>
 <template>
   <UDashboardPanel>
     <template #header><UDashboardNavbar title="Admission correction reviews" /></template>
     <template #body>
-      <EmhareCorrectionHandoffs
-        v-if="auth.hasPermission('STUDENT_RECORDS_ADMISSION_CORRECTION_CONFIRM')"
-        owner="registry"
+      <UTabs
+        v-if="reviewTabs.length > 1"
+        :items="reviewTabs"
+        v-model="activeReview"
+        :content="false"
       />
       <EmhareCorrectionHandoffs
-        v-if="auth.hasPermission('FINANCE_ADMISSION_CORRECTION_CONFIRM')"
-        owner="finance"
+        v-for="tab in reviewTabs.filter((item) => item.value === activeReview)"
+        :key="tab.value"
+        :owner="tab.value"
+        :show-heading="reviewTabs.length === 1"
       />
     </template>
   </UDashboardPanel>

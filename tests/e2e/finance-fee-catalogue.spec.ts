@@ -227,7 +227,7 @@ function academicOverviewFixture() {
 
 for (const viewport of [
   { name: "desktop", width: 1440, height: 1000 },
-  { name: "mobile", width: 390, height: 844 },
+  { name: "compact desktop", width: 1024, height: 800 },
 ]) {
   test(`keeps fee structure entry full-width and compact on ${viewport.name}`, async ({ page }) => {
     await page.setViewportSize({
@@ -257,30 +257,10 @@ for (const viewport of [
       const containerBounds = await sectionElement.locator(":scope > div").boundingBox();
       expect(containerBounds!.width).toBeCloseTo(availableWidth, 0);
     }
-    const fieldLabels = [
-      "Reuse definition",
-      "Fee code",
-      "Fee name",
-      "Amount",
-      "Invoice description",
-      "Receivable account",
-      "Revenue account",
-      "Tax code",
-    ];
-    const rowPositions: number[] = [];
-    for (const label of fieldLabels) {
-      const bounds = await workspace
-        .locator("label")
-        .filter({ hasText: new RegExp(`^${label}$`) })
-        .boundingBox();
-      expect(bounds).not.toBeNull();
-      rowPositions.push(Math.round(bounds!.y));
-    }
-    expect(new Set(rowPositions).size).toBe(viewport.name === "desktop" ? 2 : 8);
+    await expect(workspace.getByRole("columnheader", { name: "Posting accounts" })).toBeVisible();
     await expect(workspace.getByRole("button", { name: "Remove fee line" })).toBeDisabled();
     await workspace.getByRole("button", { name: "Add line item" }).click();
-    await page.getByRole("menuitem", { name: "Student levy" }).click();
-    await expect(workspace.getByLabel("Fee code", { exact: true })).toHaveCount(2);
+    await expect(workspace.locator("tbody tr")).toHaveCount(2);
     const amounts = workspace.getByLabel("Amount", { exact: true });
     for (const [index, amount] of ["100", "25"].entries()) {
       const input = amounts.nth(index);
@@ -291,7 +271,7 @@ for (const viewport of [
     }
     await expect(workspace.getByText("US$125.00", { exact: true })).toBeVisible();
     await workspace.getByRole("button", { name: "Remove fee line" }).last().click();
-    await expect(workspace.getByLabel("Fee code", { exact: true })).toHaveCount(1);
+    await expect(workspace.locator("tbody tr")).toHaveCount(1);
     await expect(workspace.getByText("US$100.00", { exact: true })).toBeVisible();
     expect(
       await workspace
@@ -310,6 +290,7 @@ for (const viewport of [
   }) => {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     const catalogueId = randomUUID();
+    const structureId = randomUUID();
     const draftRuleId = randomUUID();
     const unratedRuleId = randomUUID();
     const register = {
@@ -396,7 +377,7 @@ for (const viewport of [
         json: {
           structures: [
             {
-              id: randomUUID(),
+              id: structureId,
               code: "2027-S1-BACC",
               name: "BAcc semester 1 fees",
               description: "Complete programme fee schedule.",
@@ -419,6 +400,7 @@ for (const viewport of [
               status: "ACTIVE",
               preparedByUserId: randomUUID(),
               activatedByUserId: randomUUID(),
+              activationReason: "Committee approval FC-27",
               activatedAt: "2027-01-03T08:00:00Z",
               version: 1,
               lines: [
@@ -472,18 +454,21 @@ for (const viewport of [
     await login(page);
 
     await page.getByRole("tab", { name: /Student fee structures/ }).click();
-    const structureRegister = page.getByLabel("Fee structure register");
-    await expect(page.getByText(/For each programme level, fees apply/)).toBeVisible();
+    const structureRegister = page.locator("[data-emhare-paginated-table]");
+    await expect(page.locator(".emhare-register-counts")).toHaveCount(0);
     await expect(page.getByText("BAcc semester 1 fees")).toBeVisible();
     await expect(
       structureRegister.getByText("Programme · BACC · Bachelor of Accountancy", { exact: true }),
     ).toBeVisible();
-    await expect(page.getByText("2 governed charges")).toBeVisible();
-    await expect(structureRegister.getByText("1 record")).toBeVisible();
-    await expect(structureRegister.getByLabel("Records per page")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Show line items (2)" })).toBeVisible();
-    await page.getByRole("button", { name: "Show line items (2)" }).click();
-    await expect(page.getByText("Complete schedule total")).toBeVisible();
+
+    await expect(page.getByText("2 charges")).toBeVisible();
+    await page.getByRole("button", { name: "BAcc semester 1 fees" }).click();
+    await expect(page.getByRole("columnheader", { name: "Invoice description" })).toBeVisible();
+    await expect(page.getByText("Semester tuition")).toBeVisible();
+    await expect(page.getByText("Student services levy")).toBeVisible();
+    await page.getByRole("tab", { name: "Approval history" }).click();
+    await expect(page.getByText("Committee approval FC-27")).toBeVisible();
+    await page.getByRole("button", { name: "Close", exact: true }).last().click();
     const lineItemTab = page.getByRole("tab", { name: /Line-item catalogue/ });
     await lineItemTab.click();
     await expect(lineItemTab).toHaveAttribute("aria-selected", "true");
@@ -496,11 +481,7 @@ for (const viewport of [
     await page.getByRole("button", { name: "Add price" }).first().click();
     const priceDrawer = page.getByRole("region", { name: "Add effective price · TUITION-UG" });
     await expect(priceDrawer.getByText("Add effective price · TUITION-UG")).toBeVisible();
-    await expect(
-      page.getByText(
-        "A price is selected only when every scope dimension and effective date matches the billing event.",
-      ),
-    ).toBeVisible();
+    await expect(priceDrawer.getByLabel("Transaction amount")).toBeVisible();
     await priceDrawer.getByRole("button", { name: "Back" }).click();
     await expect(priceDrawer).toBeHidden();
     expect(errors).toEqual([]);
@@ -537,17 +518,24 @@ test("creates a complete academic fee structure with governed line items", async
   await drawer.getByLabel("Structure name").fill("Institution base fees");
   await drawer.getByLabel("Programme level").click();
   await page.getByRole("option", { name: "UG · Undergraduate" }).click();
-  await page.getByText("Applicability and precedence", { exact: true }).click();
-  await expect(drawer.getByLabel("Receivable account").first()).toHaveValue("AR-STUDENT");
-  await expect(drawer.getByLabel("Revenue account").first()).toHaveValue("REV-TUITION");
-  await drawer.getByRole("button", { name: "Add line item" }).click();
-  await page.getByText("Student levy", { exact: true }).click();
-  const amounts = drawer.getByLabel("Amount");
-  await amounts.nth(0).fill("800");
-  await amounts.nth(0).press("Tab");
-  await expect(drawer.getByLabel("Revenue account").nth(1)).toHaveValue("REV-STUDENT-LEVY");
-  await amounts.nth(1).fill("50");
-  await amounts.nth(1).press("Tab");
+
+  await expect(drawer.getByRole("cell", { name: /AR-STUDENT.*REV-TUITION/ })).toBeVisible();
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  const tuitionAmount = drawer.getByLabel("Amount", { exact: true });
+  await tuitionAmount.click();
+  await tuitionAmount.fill("800");
+  await tuitionAmount.press("Tab");
+  await expect(drawer.getByText("US$800.00")).toBeVisible();
+  await drawer.getByRole("button", { name: "New line definition" }).click();
+  const newLine = page.getByRole("dialog");
+  await newLine.getByLabel("Fee code").fill("STUDENT-LEVY");
+  await newLine.getByLabel("Fee name").fill("Student levy");
+  await newLine.getByLabel("Revenue account").fill("REV-STUDENT-LEVY");
+  await newLine.getByLabel("Amount", { exact: true }).fill("50");
+  await newLine.getByRole("button", { name: "Apply to structure" }).click();
+  await expect(newLine).toBeHidden();
+  await expect(drawer.getByText("US$850.00")).toBeVisible();
+  expect(submittedStructure).toBeFalsy();
   await drawer.getByRole("button", { name: "Create draft structure" }).click();
 
   await expect.poll(() => submittedStructure).toBeTruthy();
@@ -684,7 +672,6 @@ test("configures a standalone institution attachment discount", async ({ page })
     "aria-selected",
     "true",
   );
-  await expect(page.getByText(/Only one discount applies/)).toBeVisible();
   await page.getByRole("button", { name: "New student discount" }).click();
   const drawer = page.getByRole("region", { name: "Create student discount" });
   await drawer.getByLabel("Discount code").fill("ATTACHMENT-2027");
@@ -724,10 +711,7 @@ test("loads the live fee structure workspace through the gateway", async ({ page
 
   await page.goto("/operations/finance-fees");
   await login(page, null, null);
-  await expect(page.getByRole("heading", { name: "Application fee register" })).toBeVisible();
-  await expect(
-    page.getByRole("region", { name: "Application fee register" }).getByRole("searchbox"),
-  ).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search register" })).toBeVisible();
   await page.getByRole("button", { name: "Configure application fee" }).click();
   const applicationFeeFormPage = page.getByRole("region", { name: "Configure application fee" });
   await expect(applicationFeeFormPage).toHaveAttribute("data-emhare-form-presentation", "page");
@@ -752,13 +736,11 @@ test("loads the live fee structure workspace through the gateway", async ({ page
   await expect(page.locator("#emhare-route-content")).not.toHaveAttribute("aria-hidden", "true");
 
   await page.getByRole("tab", { name: /Student fee structures/ }).click();
-  await expect(page.getByRole("heading", { name: "Fee structure register" })).toBeVisible();
-  await expect(page.getByText(/For each programme level, fees apply/)).toBeVisible();
+  await expect(page.getByLabel("Exchange rate", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "New student fee structure" }).click();
   const formPage = page.locator('[data-emhare-form-presentation="page"]');
   await expect(formPage).toBeVisible();
-  await expect(formPage.getByText("Structure purpose")).toBeVisible();
-  await expect(formPage.getByText("Fee line items")).toBeVisible();
+  await expect(formPage.getByRole("heading", { name: "Line items" })).toBeVisible();
   await expect(formPage.getByLabel("Scope level")).toBeVisible();
   await formPage.getByRole("button", { name: "Back" }).click();
   await expect(formPage).toBeHidden();
@@ -771,7 +753,6 @@ test("loads the live fee structure workspace through the gateway", async ({ page
   ).toBeVisible();
   await expect(discountFormPage.getByLabel("Programme level")).toBeVisible();
   await expect(discountFormPage.getByLabel("Programme study level")).toBeVisible();
-  await expect(discountFormPage.getByText("The student's current year and semester")).toBeVisible();
   await discountFormPage.getByRole("button", { name: "Back" }).click();
   await expect(discountFormPage).toBeHidden();
   expect(errors).toEqual([]);
@@ -1079,26 +1060,20 @@ test("presents the governed billing, collections, corrections, and student accou
   );
 
   await page.goto("/operations/finance-billing");
-  await expect(page.getByRole("heading", { name: "Billing events", exact: true })).toBeVisible();
   await expect(page.getByText("EMH-BEV-0000000042")).toBeVisible();
   await page.getByRole("tab", { name: /Invoices/ }).click();
   await expect(page.getByText("EMH-INV-0000000042")).toBeVisible();
 
   await page.goto("/operations/finance-collections");
-  await expect(page.getByRole("heading", { name: "Student payments", exact: true })).toBeVisible();
   await expect(page.getByText("EMH-SPY-0000000042", { exact: true })).toBeVisible();
   await page.getByRole("tab", { name: /Allocations/ }).click();
   await expect(page.getByText("EMH-SAL-0000000042")).toBeVisible();
 
   await page.goto("/operations/finance-corrections");
-  await expect(
-    page.getByRole("heading", { name: "Invoice credit notes", exact: true }),
-  ).toBeVisible();
   await expect(page.getByText("EMH-SCN-0000000042")).toBeVisible();
   await expect(page.getByRole("button", { name: "Verify and post" })).toBeVisible();
 
   await page.goto("/operations/finance-accounts");
-  await expect(page.getByRole("heading", { name: "Students", exact: true })).toBeVisible();
   await page.getByRole("button", { name: /R260042A/ }).click();
   await expect(
     page.getByRole("heading", {

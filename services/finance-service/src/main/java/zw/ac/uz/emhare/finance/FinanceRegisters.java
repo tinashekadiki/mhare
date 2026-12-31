@@ -193,6 +193,7 @@ from finance_fee_structures r where r.deleted_at is null and r.fee_context='APPL
               """
 select r.id,r.code,r.name,r.fee_context,r.scope_type,r.scope_reference_code,r.scope_reference_name,r.programme_level_code,
 r.programme_level_name,r.applicant_category_code,r.transaction_currency_code,r.effective_from,r.effective_until,r.status,r.version,r.created_at,
+r.description,r.activated_at,r.activation_reason,r.retired_at,r.retirement_reason,
 l.line_count,l.amount,l.unrated,l.receivable_account_code,l.revenue_account_code
 from finance_fee_structures r left join lateral (
 select count(*) line_count,sum(f.transaction_amount) amount,bool_or(f.rating_status='UNRATED') unrated,
@@ -218,6 +219,8 @@ from finance_fee_rules r join finance_fee_catalogues c on c.id=r.fee_catalogue_i
           new Report(
               """
 select coalesce(l.id,c.id) id,c.id catalogue_id,c.code,c.name,c.charge_type,c.receivable_account_code,c.revenue_account_code,c.tax_code,c.status,c.version,
+c.description,c.created_at,c.activated_at,c.activation_reason,c.retired_at,c.retirement_reason,
+l.created_at price_created_at,l.approved_at,l.approval_reason,l.retired_at price_retired_at,l.retirement_reason price_retirement_reason,
 concat_ws(' ',c.code,c.name,c.charge_type) definition,concat_ws(' ',c.receivable_account_code,c.revenue_account_code,c.tax_code) posting,
 l.id rule_id,l.rule_version,l.status rule_status,l.version rule_revision,l.rating_status,l.transaction_currency_code,l.transaction_amount,l.base_currency_code,
 l.base_amount,l.effective_from,l.effective_until,coalesce(l.status,c.status) state,
@@ -233,7 +236,8 @@ from finance_fee_catalogues c left join finance_fee_rules l on l.fee_catalogue_i
       case "discounts" ->
           new Report(
               """
-select r.id,r.code,r.name,r.authority_reference,r.academic_unit_id,r.academic_unit_name,r.academic_unit_code,
+select r.id,r.code,r.name,r.created_at,r.activated_at,r.activation_reason,r.retired_at,r.retirement_reason,
+r.authority_reference,r.academic_unit_id,r.academic_unit_name,r.academic_unit_code,
 r.programme_code,r.programme_id,r.programme_name,r.scope_type,r.programme_level_code,r.programme_level_name,r.programme_study_level,
 r.target_type,c.code fee_code,c.name fee_name,r.discount_percentage,r.effective_from,r.effective_until,r.status,r.version,
 concat_ws(' ',r.scope_type,r.academic_unit_name,r.academic_unit_code,r.programme_code,r.programme_name) scope,
@@ -308,6 +312,20 @@ from student_financial_clearance_policies where deleted_at is null
             .contains(resource)) {
       scope.append(" and status=?");
       bindings.add(parameters.get("status"));
+    }
+    if (resource.equals("feeLines") && parameters.containsKey("priceStatus")) {
+      scope.append(" and rule_status=?");
+      bindings.add(parameters.get("priceStatus"));
+    }
+    if (Set.of("RATED", "UNRATED").contains(parameters.getOrDefault("rating", ""))) {
+      String rating = parameters.get("rating");
+      if (resource.equals("structures")) {
+        scope.append(" and unrated=?");
+        bindings.add("UNRATED".equals(rating));
+      } else if (resource.equals("feeLines")) {
+        scope.append(" and rating_status=?");
+        bindings.add(rating);
+      }
     }
     if (resource.equals("catalogues")) {
       if (parameters.containsKey("excludeStatus")) {

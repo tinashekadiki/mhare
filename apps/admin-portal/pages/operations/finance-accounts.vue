@@ -117,31 +117,25 @@ bindWorkflow(
             @click="load" /></template></UDashboardNavbar></template
     ><template #body
       ><div class="min-w-0 space-y-3">
-        <dl v-if="totals" class="emhare-register-counts">
-          <div>
-            <dt>Active accounts</dt>
-            <dd>{{ totals.active }}</dd>
-          </div>
-          <div>
-            <dt>Student debtors</dt>
-            <dd>{{ totals.debtors }} · {{ money(totals.debit) }}</dd>
-          </div>
-          <div>
-            <dt>Student credits</dt>
-            <dd>{{ totals.credits }} · {{ money(totals.credit) }}</dd>
-          </div>
-          <div>
-            <dt>Base currency</dt>
-            <dd>USD</dd>
-          </div>
-        </dl>
-        <div class="grid gap-5 xl:grid-cols-[minmax(410px,2fr)_minmax(0,3fr)]">
-          <UCard :ui="{ body: 'p-0' }"
-            ><div class="space-y-3 border-b border-muted p-4">
-              <div>
-                <h2 class="mt-1 text-lg font-semibold">Students</h2>
-              </div>
+        <details v-if="totals" class="text-sm">
+          <summary class="cursor-pointer text-primary">Account totals</summary>
+          <dl class="flex flex-wrap gap-6 py-2 text-sm [&_dt]:text-muted [&_dd]:font-medium">
+            <div>
+              <dt>Active accounts</dt>
+              <dd>{{ totals.active }}</dd>
             </div>
+            <div>
+              <dt>Student debtors</dt>
+              <dd>{{ totals.debtors }} · {{ money(totals.debit) }}</dd>
+            </div>
+            <div>
+              <dt>Student credits</dt>
+              <dd>{{ totals.credits }} · {{ money(totals.credit) }}</dd>
+            </div>
+          </dl>
+        </details>
+        <div class="grid gap-5 xl:grid-cols-[minmax(410px,2fr)_minmax(0,3fr)]">
+          <UCard :ui="{ body: 'p-0' }">
             <EmharePaginatedTable
               :data="accounts"
               :loading="loading"
@@ -303,10 +297,6 @@ bindWorkflow(
               <div>
                 <UIcon name="i-lucide-notebook-tabs" class="mx-auto size-10 text-muted" />
                 <h2 class="mt-3 font-semibold">Select a student account</h2>
-                <p class="mt-1 max-w-sm text-sm text-muted">
-                  Open the chronological transaction and USD base-currency statement without
-                  changing ledger evidence.
-                </p>
               </div>
             </div>
             <USkeleton v-if="statementLoading" class="m-4 h-48"

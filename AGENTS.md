@@ -99,6 +99,10 @@ Keep each service's database private to that service. Cross-service access must 
 - Use `Module` in user-facing labels, not `Course`.
 - Build operational screens first, not marketing pages.
 - Keep forms dense, clear, and suitable for repeated administrative use.
+- No AI slop in screens or mockups. Use short, specific labels. Remove filler, repeated headings, redundant counters and explanations of obvious controls.
+- Put optional guidance behind an accessible info icon next to the relevant field or action. Show the tooltip on hover, keyboard focus or tap. Keep validation errors and essential warnings visible.
+- Use the standard shared table layout. When a row or action group has more than three actions, keep the primary actions visible and put the rest in a labelled More (…) menu. Count the More icon toward the three visible controls.
+- Make approval mockups interactive. Include creation, line items and the actions under review so users can try the workflow before approving it.
 
 ## Documentation Rules
 

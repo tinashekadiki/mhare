@@ -117,9 +117,11 @@ describe("finance correction workspace", () => {
     ).toHaveLength(1);
     await clickButton(wrapper, "Allocation reversals");
     expect(wrapper.text()).toContain("REV-001");
-    expect(wrapper.text()).toContain("PAY-001 → INV-001");
+    expect(wrapper.get("tbody").text()).toContain("PAY-001");
+    expect(wrapper.get("tbody").text()).toContain("INV-001");
     await clickButton(wrapper, "Payment reversals");
-    expect(wrapper.text()).toContain("Original receipt REC-001");
+    expect(wrapper.get("thead").text()).toContain("Original receipt");
+    expect(wrapper.get("tbody").text()).toContain("REC-001");
     expect(wrapper.text()).not.toContain("active-payment");
   });
   it("shows explicit empty states for all three registers", async () => {

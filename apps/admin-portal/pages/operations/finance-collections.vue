@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import { useFinanceRegister } from "@emhare/portal-shell/composables/useFinanceRegister";
-import EmhareFinanceCollection from "@emhare/portal-shell/components/domain/finance/EmhareFinanceCollection.vue";
 import EmhareFinanceSelect from "@emhare/portal-shell/components/domain/finance/EmhareFinanceSelect.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import Swal from "sweetalert2";
@@ -88,29 +87,18 @@ const datasetTabs = computed(() => [
     label: "Payments",
     value: "payments",
     icon: "i-lucide-banknote",
-    badge: payments.total,
   },
   {
     label: "Exchange rates",
     value: "rates",
     icon: "i-lucide-arrow-left-right",
-    badge: rates.total,
   },
   {
     label: "Allocations",
     value: "allocations",
     icon: "i-lucide-link",
-    badge: allocations.total,
   },
 ]);
-const counts = computed(() => ({
-  pending: 0,
-  unrated: 0,
-  suspense: 0,
-  reconciled: 0,
-  reversed: 0,
-  ...payments.counts,
-}));
 onMounted(load);
 async function load() {
   loading.value = true;
@@ -479,46 +467,7 @@ bindWorkflow(
             color="neutral"
             variant="outline"
             :loading="loading"
-            @click="load" /></template></UDashboardNavbar></template
-    ><template #body
-      ><div class="min-w-0 space-y-3">
-        <dl class="emhare-register-counts">
-          <div
-            v-for="item in [
-              {
-                label: 'Awaiting rate',
-                value: counts.unrated,
-                tone: 'text-error',
-              },
-              {
-                label: 'Awaiting reconciliation',
-                value: counts.pending,
-                tone: 'text-warning',
-              },
-              {
-                label: 'In suspense',
-                value: counts.suspense,
-                tone: 'text-warning',
-              },
-              {
-                label: 'Reconciled',
-                value: counts.reconciled,
-                tone: 'text-success',
-              },
-              { label: 'Reversed', value: counts.reversed },
-            ]"
-            :key="item.label"
-          >
-            <dt>{{ item.label }}</dt>
-            <dd>{{ item.value }}</dd>
-          </div>
-        </dl>
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <UTabs
-            v-model="activeDataset"
-            :items="datasetTabs"
-            value-key="value"
-            class="min-w-0 flex-1"
+            @click="load"
           />
           <UButton
             v-if="activeDataset === 'payments'"
@@ -531,15 +480,17 @@ bindWorkflow(
             label="New exchange rate"
             icon="i-lucide-arrow-left-right"
             @click="openRate"
-          />
-        </div>
-        <UCard v-if="activeDataset === 'payments'" :ui="{ body: 'p-0' }"
-          ><div class="flex flex-wrap items-end justify-between gap-3 border-b border-muted p-4">
-            <div>
-              <h2 class="mt-1 text-lg font-semibold">Student payments</h2>
-            </div>
-            <USelect v-model="queueFilter" :items="filterItems" class="w-full sm:w-60" />
-          </div>
+          /> </template></UDashboardNavbar></template
+    ><template #body
+      ><div class="min-w-0 space-y-3">
+        <UTabs
+          :content="false"
+          v-model="activeDataset"
+          :items="datasetTabs"
+          value-key="value"
+          class="min-w-0 flex-1"
+        />
+        <UCard v-if="activeDataset === 'payments'" :ui="{ body: 'p-0' }">
           <EmharePaginatedTable
             :data="payments.items"
             :total-records="payments.total"
@@ -560,6 +511,13 @@ bindWorkflow(
               accountNumber: ['accountNumber', 'studentNumber'],
               baseAmount: ['baseAmount', 'ratingStatus'],
             }"
+            ><template #toolbar>
+              <USelect
+                aria-label="Work queue"
+                v-model="queueFilter"
+                :items="filterItems"
+                class="w-full sm:w-60"
+              /> </template
             ><template #paymentNumber-cell="{ row: { original: payment } }">
               <p class="font-mono text-xs text-primary">
                 {{ payment.paymentNumber }}
@@ -685,139 +643,108 @@ bindWorkflow(
             <template #empty> No payments match this work queue. </template></EmharePaginatedTable
           ></UCard
         >
-        <UCard v-else-if="activeDataset === 'rates'" :ui="{ body: 'p-0' }"
-          ><div class="border-b border-muted p-4">
-            <h2 class="mt-1 text-lg font-semibold">Exchange-rate register</h2>
-          </div>
-          <EmhareFinanceCollection
-            :register="rates"
-            :fields="['sourceCurrencyCode', 'sourceName', 'rateToBase', 'effectiveFrom', 'status']"
-            v-slot="{ items: paginatedExchangeRates }"
-          >
-            <div class="divide-y divide-muted">
-              <div
-                v-for="rate in paginatedExchangeRates"
-                :key="rate.id"
-                class="flex items-start justify-between gap-4 p-4"
-              >
-                <div>
-                  <div class="flex items-center gap-2">
-                    <p class="font-medium">
-                      <EmhareCompactRecordLink kind="exchange-rates" :record-id="rate.id">
-                        {{ rate.sourceCurrencyCode }} → USD ·
-                        {{ rate.rateToBase }}
-                      </EmhareCompactRecordLink>
-                    </p>
-                    <UBadge
-                      :label="rate.status"
-                      :color="statusColour(rate.status)"
-                      variant="subtle"
-                    />
-                  </div>
-                  <p class="mt-1 text-xs text-muted">
-                    {{ rate.sourceName
-                    }}<span v-if="rate.sourceReference"> · {{ rate.sourceReference }}</span>
-                  </p>
-                  <p class="mt-1 text-xs text-muted">
-                    {{ date(rate.effectiveFrom) }} to
-                    {{ date(rate.effectiveTo) }}
-                  </p>
-                </div>
-                <div class="flex gap-2">
-                  <UButton
-                    v-if="rate.status === 'DRAFT'"
-                    label="Approve"
-                    size="xs"
-                    :loading="operatingId === rate.id"
-                    @click="moveRate(rate, 'approve')"
-                  /><UButton
-                    v-if="rate.status === 'ACTIVE'"
-                    label="Retire"
-                    size="xs"
-                    color="neutral"
-                    variant="outline"
-                    @click="moveRate(rate, 'retire')"
-                  />
-                </div>
-              </div>
-              <p v-if="!rates.total" class="p-6 text-center text-sm text-muted">
-                No foreign-currency rates captured.
-              </p>
-            </div></EmhareFinanceCollection
-          ></UCard
-        >
-        <UCard v-else :ui="{ body: 'p-0' }"
-          ><div class="border-b border-muted p-4">
-            <h2 class="mt-1 text-lg font-semibold">Payment allocations</h2>
-          </div>
-          <EmhareFinanceCollection
-            :register="allocations"
-            :fields="['allocationNumber', 'paymentNumber', 'invoiceNumber', 'allocatedAt']"
-            v-slot="{ items: paginatedAllocations }"
-          >
-            <div class="divide-y divide-muted">
-              <div
-                v-for="allocation in paginatedAllocations"
-                :key="allocation.id"
-                class="flex items-start justify-between gap-4 p-4"
-              >
-                <div>
-                  <div class="flex items-center gap-2">
-                    <p class="font-mono text-xs text-primary">
-                      <EmhareCompactRecordLink
-                        kind="payment-allocations"
-                        :record-id="allocation.id"
-                      >
-                        {{ allocation.allocationNumber }}
-                      </EmhareCompactRecordLink>
-                    </p>
-                    <UBadge
-                      v-if="allocation.reversed"
-                      label="Reversed"
-                      color="error"
-                      variant="subtle"
-                    />
-                  </div>
-                  <p class="mt-1 font-medium">
-                    {{ allocation.paymentNumber }} →
-                    {{ allocation.invoiceNumber }}
-                  </p>
-                  <p class="mt-1 text-xs text-muted">
-                    {{ money(allocation.transactionAmount, allocation.transactionCurrencyCode) }}
-                    · payment USD {{ money(allocation.paymentBaseAmount) }} · invoice USD
-                    {{ money(allocation.invoiceBaseAmount) }}
-                  </p>
-                  <p
-                    v-if="allocation.realisedExchangeDifference"
-                    class="mt-1 text-xs font-medium text-warning"
-                  >
-                    Realised FX
-                    {{ money(allocation.realisedExchangeDifference) }}
-                  </p>
-                </div>
-                <UButton
-                  v-if="!allocation.reversed"
-                  label="Reverse"
-                  size="xs"
-                  color="error"
-                  variant="outline"
-                  @click="reverseAllocation(allocation)"
-                />
-              </div>
-              <p v-if="!allocations.total" class="p-6 text-center text-sm text-muted">
-                No payment allocations recorded.
-              </p>
-            </div></EmhareFinanceCollection
-          ></UCard
+        <EmharePaginatedTable
+          v-else-if="activeDataset === 'rates'"
+          class="rounded-lg border border-default"
+          :data="rates.items"
+          :total-records="rates.total"
+          :load-page="rates.loadPage"
+          :loading="loading"
+          :columns="[
+            { accessorKey: 'sourceCurrencyCode', header: 'Currency' },
+            { accessorKey: 'rateToBase', header: 'Rate' },
+            { accessorKey: 'sourceName', header: 'Source' },
+            { accessorKey: 'effectiveFrom', header: 'Effective dates' },
+            { accessorKey: 'status', header: 'Status' },
+            { id: 'actions', header: 'Actions' },
+          ]"
+          ><template #sourceCurrencyCode-cell="{ row: { original: rate } }"
+            ><EmhareCompactRecordLink kind="exchange-rates" :record-id="rate.id">{{
+              rate.sourceCurrencyCode
+            }}</EmhareCompactRecordLink>
+            → USD</template
+          ><template #rateToBase-cell="{ row: { original: rate } }"
+            ><span class="font-medium tabular-nums">{{ rate.rateToBase }}</span></template
+          ><template #sourceName-cell="{ row: { original: rate } }"
+            >{{ rate.sourceName }}
+            <p class="text-xs text-muted">{{ rate.sourceReference }}</p></template
+          ><template #effectiveFrom-cell="{ row: { original: rate } }"
+            >{{ date(rate.effectiveFrom) }}
+            <p class="text-xs text-muted">{{ date(rate.effectiveTo) }}</p></template
+          ><template #status-cell="{ row: { original: rate } }"
+            ><UBadge
+              :label="rate.status"
+              :color="statusColour(rate.status)"
+              variant="subtle" /></template
+          ><template #actions-cell="{ row: { original: rate } }"
+            ><div class="flex justify-end gap-1">
+              <EmhareRowAction
+                v-if="rate.status === 'DRAFT'"
+                label="Approve"
+                icon="i-lucide-circle-check"
+                :loading="operatingId === rate.id"
+                @click="moveRate(rate, 'approve')"
+              /><EmhareRowAction
+                v-if="rate.status === 'ACTIVE'"
+                label="Retire"
+                icon="i-lucide-archive"
+                :loading="operatingId === rate.id"
+                @click="moveRate(rate, 'retire')"
+              /></div></template
+          ><template #empty>No foreign-currency rates captured.</template></EmharePaginatedTable
+        ><EmharePaginatedTable
+          v-else
+          class="rounded-lg border border-default"
+          :data="allocations.items"
+          :total-records="allocations.total"
+          :load-page="allocations.loadPage"
+          :loading="loading"
+          :columns="[
+            { accessorKey: 'allocationNumber', header: 'Allocation' },
+            { accessorKey: 'paymentNumber', header: 'Payment' },
+            { accessorKey: 'invoiceNumber', header: 'Invoice' },
+            { accessorKey: 'transactionAmount', header: 'Amount' },
+            { id: 'basis', header: 'USD basis' },
+            { id: 'difference', header: 'Realised FX' },
+            { id: 'actions', header: 'Actions' },
+          ]"
+          ><template #allocationNumber-cell="{ row: { original: allocation } }"
+            ><EmhareCompactRecordLink kind="payment-allocations" :record-id="allocation.id">{{
+              allocation.allocationNumber
+            }}</EmhareCompactRecordLink
+            ><UBadge
+              v-if="allocation.reversed"
+              label="Reversed"
+              color="error"
+              variant="subtle" /></template
+          ><template #transactionAmount-cell="{ row: { original: allocation } }"
+            ><div class="text-right font-medium tabular-nums">
+              {{ money(allocation.transactionAmount, allocation.transactionCurrencyCode) }}
+            </div></template
+          ><template #basis-cell="{ row: { original: allocation } }"
+            >Payment {{ money(allocation.paymentBaseAmount) }}
+            <p class="text-xs text-muted">
+              Invoice {{ money(allocation.invoiceBaseAmount) }}
+            </p></template
+          ><template #difference-cell="{ row: { original: allocation } }">{{
+            money(allocation.realisedExchangeDifference)
+          }}</template
+          ><template #actions-cell="{ row: { original: allocation } }"
+            ><div class="flex justify-end gap-1">
+              <EmhareRowAction
+                v-if="!allocation.reversed"
+                icon="i-lucide-undo-2"
+                label="Reverse"
+                color="error"
+                @click="reverseAllocation(allocation)"
+              /></div></template
+          ><template #empty>No payment allocations recorded.</template></EmharePaginatedTable
         >
       </div></template
     ></UDashboardPanel
   >
 
-  <EmhareRecordDrawer
-    v-model:open="rateModalOpen"
-    title="Capture exchange rate"
-    description="Create a draft source rate. Approval makes it available for rating transactions. A Sysadmin may approve their own rate."
+  <EmhareRecordDrawer v-model:open="rateModalOpen" title="Capture exchange rate"
     ><template #body
       ><div class="space-y-4">
         <div class="grid gap-4 sm:grid-cols-2">
@@ -867,7 +794,6 @@ bindWorkflow(
     v-model:open="paymentModalOpen"
     presentation="page"
     title="Capture payment evidence"
-    description="Capture the provider transaction once. Leave the student account empty when the payment cannot yet be identified."
     ><template #body
       ><div class="space-y-4">
         <UFormField label="Student finance account"
@@ -938,10 +864,7 @@ bindWorkflow(
           @click="capturePayment"
         /></div></template
   ></EmhareRecordDrawer>
-  <EmhareRecordDrawer
-    v-model:open="suspenseModalOpen"
-    title="Resolve suspense payment"
-    description="Assign the reconciled payment after independently matching the payer evidence to a student finance account."
+  <EmhareRecordDrawer v-model:open="suspenseModalOpen" title="Resolve suspense payment"
     ><template #body
       ><div class="space-y-4">
         <UFormField label="Student finance account" required
@@ -972,10 +895,7 @@ bindWorkflow(
           @click="resolveSuspense"
         /></div></template
   ></EmhareRecordDrawer>
-  <EmhareRecordDrawer
-    v-model:open="allocationModalOpen"
-    title="Allocate payment to invoice"
-    description="Finance retains transaction currency, payment-date USD basis, invoice-date USD basis, and the realised exchange difference."
+  <EmhareRecordDrawer v-model:open="allocationModalOpen" title="Allocate payment to invoice"
     ><template #body
       ><div class="space-y-4">
         <UFormField label="Matching posted invoice" required

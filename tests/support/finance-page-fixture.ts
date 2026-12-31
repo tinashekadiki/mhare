@@ -18,7 +18,9 @@ export function financeRegisterPage(path: string, fixture: any) {
       });
     }
   if (name === "structureLines")
-    rows = fixture.structures.find((r: any) => r.id === params.structureId)?.lines ?? [];
+    rows = (fixture.structures.find((r: any) => r.id === params.structureId)?.lines ?? []).map(
+      (line: any) => ({ ...line, id: line.feeRuleId }),
+    );
   if (name === "feeLines")
     rows = fixture.catalogues.flatMap((catalogue: any) =>
       (catalogue.rules.length ? catalogue.rules : [null]).map((rule: any) => ({
@@ -43,6 +45,10 @@ export function financeRegisterPage(path: string, fixture: any) {
   let matches = rows.filter(
     (row) =>
       (!params.status || params.status === "ALL" || params.status === row.status) &&
+      (!params.priceStatus || row.ruleStatus === params.priceStatus) &&
+      (!params.rating ||
+        (name === "structures" ? (row.unrated ? "UNRATED" : "RATED") : row.rule?.ratingStatus) ===
+          params.rating) &&
       (!params.excludeStatus || params.excludeStatus !== row.status) &&
       (!params.chargeType || params.chargeType === row.chargeType) &&
       (!params.sourceCurrencyCode || params.sourceCurrencyCode === row.sourceCurrencyCode) &&

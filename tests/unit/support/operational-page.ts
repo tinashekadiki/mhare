@@ -117,7 +117,7 @@ export const operationalStubs = {
   }),
   EmharePaginatedTable: defineComponent({
     props: ["data", "columns", "loadPage", "totalRecords", "queryFields"],
-    template: `<section><slot name="caption"/><table><thead><tr><th v-for="col in columns">{{col.header}}</th></tr></thead><tbody><tr v-for="record in data" :data-record-id="record.id"><td v-for="column in columns"><slot :name="(column.accessorKey || column.id)+'-cell'" :row="{original:record}">{{record[column.accessorKey]}}</slot></td></tr></tbody></table><slot v-if="!data.length" name="empty"/></section>`,
+    template: `<section><slot name="caption"/><slot name="toolbar"/><table><thead><tr><th v-for="col in columns">{{col.header}}</th></tr></thead><tbody><tr v-for="record in data" :data-record-id="record.id"><td v-for="column in columns"><slot :name="(column.accessorKey || column.id)+'-cell'" :row="{original:record}">{{record[column.accessorKey]}}</slot></td></tr></tbody></table><slot v-if="!data.length" name="empty"/></section>`,
   }),
   EmharePaginatedCollection: defineComponent({
     props: ["items"],

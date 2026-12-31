@@ -150,11 +150,6 @@ function checkAttempt(row: ApplicationPaymentRow) {
   <UDashboardPanel>
     <template #header>
       <EmhareRegisterToolbar title="Application fee payments">
-        <template #summary>
-          <span class="text-sm text-muted"
-            >{{ payments.total }} {{ payments.total === 1 ? "record" : "records" }}</span
-          >
-        </template>
         <UInput
           v-model="search"
           icon="i-lucide-search"

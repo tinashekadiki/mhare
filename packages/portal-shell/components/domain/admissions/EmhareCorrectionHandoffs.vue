@@ -10,7 +10,7 @@ type Case = {
   decisionReason: string;
   registryAction: string | null;
 };
-const props = defineProps<{ owner: "registry" | "finance" }>();
+const props = defineProps<{ owner: "registry" | "finance"; showHeading?: boolean }>();
 const api = useEmhareApi(),
   { confirmAction, showError } = useEmhareConfirm();
 const cases = ref<Case[]>([]),
@@ -103,10 +103,11 @@ async function save() {
 </script>
 <template>
   <section class="space-y-4">
-    <h2 class="text-lg font-semibold">
+    <h2 v-if="showHeading" class="font-semibold">
       {{ owner === "registry" ? "Registry" : "Finance" }} review
     </h2>
     <EmharePaginatedTable
+      class="rounded-lg border border-default"
       :columns="columns"
       :data="cases"
       :load-page="loadPage"

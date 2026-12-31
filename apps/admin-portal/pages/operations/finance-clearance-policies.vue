@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import { useFinanceRegister } from "@emhare/portal-shell/composables/useFinanceRegister";
-import EmhareFinanceCollection from "@emhare/portal-shell/components/domain/finance/EmhareFinanceCollection.vue";
 
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 
@@ -192,18 +192,6 @@ bindWorkflow(
     </template>
     <template #body>
       <div class="mx-auto flex w-full max-w-none flex-col gap-3">
-        <div
-          class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950/30"
-        >
-          <p class="text-sm font-semibold text-emerald-950 dark:text-emerald-100">
-            Finance owns clearance
-          </p>
-          <p class="mt-1 text-sm text-emerald-800 dark:text-emerald-200">
-            Registration requests a fresh evaluation. Finance calculates the live USD account
-            balance and returns immutable policy evidence; no balance is copied or overridden in
-            Student Records.
-          </p>
-        </div>
         <UAlert
           v-if="loadError"
           color="error"
@@ -213,98 +201,70 @@ bindWorkflow(
         <div v-if="loading" class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           <USkeleton v-for="index in 3" :key="index" class="h-44" />
         </div>
-        <EmhareFinanceCollection
+        <EmharePaginatedTable
           v-else-if="policies.total"
-          :register="policies"
-          :fields="['code', 'name', 'maximumOutstandingBaseAmount', 'validFrom', 'status']"
-          v-slot="{ items }"
-          ><div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <article
-              v-for="policy in items"
-              :key="policy.id"
-              class="rounded-xl border border-default bg-default p-5 shadow-sm"
-            >
-              <div class="flex items-start justify-between gap-3">
-                <div>
-                  <p class="text-xs font-semibold uppercase tracking-wide text-muted">
-                    <EmhareCompactRecordLink kind="clearance-policies" :record-id="policy.id">
-                      {{ policy.code }}
-                    </EmhareCompactRecordLink>
-                  </p>
-                  <h2 class="mt-1 text-base font-semibold text-highlighted">{{ policy.name }}</h2>
-                </div>
-                <EmhareStatusPill :label="policy.status" :tone="statusTone(policy.status)" />
-              </div>
-              <dl class="mt-4 grid grid-cols-2 gap-3 text-sm">
-                <div>
-                  <dt class="text-muted">USD threshold</dt>
-                  <dd class="font-semibold text-highlighted">
-                    {{ money(policy.maximumOutstandingBaseAmount) }}
-                  </dd>
-                </div>
-                <div>
-                  <dt class="text-muted">Scope</dt>
-                  <dd class="font-medium text-highlighted">
-                    {{ periodLabel(policy.academicPeriodId) }}
-                  </dd>
-                </div>
-                <div>
-                  <dt class="text-muted">Valid from</dt>
-                  <dd class="text-highlighted">
-                    {{ new Date(policy.validFrom).toLocaleString() }}
-                  </dd>
-                </div>
-                <div>
-                  <dt class="text-muted">Valid until</dt>
-                  <dd class="text-highlighted">
-                    {{
-                      policy.validUntil
-                        ? new Date(policy.validUntil).toLocaleString()
-                        : "Open ended"
-                    }}
-                  </dd>
-                </div>
-              </dl>
-              <div
-                v-if="canApprove"
-                class="mt-4 flex justify-end gap-2 border-t border-default pt-4"
-              >
-                <UButton
-                  v-if="policy.status === 'DRAFT'"
-                  label="Activate"
-                  size="sm"
-                  color="primary"
-                  :loading="saving"
-                  @click="decide(policy, 'activate')"
-                />
-                <UButton
-                  v-if="policy.status === 'ACTIVE'"
-                  label="Retire"
-                  size="sm"
-                  color="error"
-                  variant="outline"
-                  :loading="saving"
-                  @click="decide(policy, 'retire')"
-                />
-              </div>
-            </article></div
-        ></EmhareFinanceCollection>
+          class="rounded-lg border border-default"
+          :data="policies.items"
+          :total-records="policies.total"
+          :load-page="policies.loadPage"
+          :loading="loading"
+          :columns="[
+            { accessorKey: 'name', header: 'Policy' },
+            { id: 'scope', header: 'Scope' },
+            { accessorKey: 'maximumOutstandingBaseAmount', header: 'USD threshold' },
+            { accessorKey: 'validFrom', header: 'Valid from' },
+            { accessorKey: 'validUntil', header: 'Valid until' },
+            { accessorKey: 'status', header: 'Status' },
+            ...(canApprove ? [{ id: 'actions', header: 'Actions' }] : []),
+          ]"
+          ><template #name-cell="{ row: { original: policy } }"
+            ><EmhareCompactRecordLink kind="clearance-policies" :record-id="policy.id">{{
+              policy.name
+            }}</EmhareCompactRecordLink>
+            <p class="text-xs text-muted">{{ policy.code }}</p></template
+          ><template #scope-cell="{ row: { original: policy } }">{{
+            periodLabel(policy.academicPeriodId)
+          }}</template
+          ><template #maximumOutstandingBaseAmount-cell="{ row: { original: policy } }">{{
+            money(policy.maximumOutstandingBaseAmount)
+          }}</template
+          ><template #validFrom-cell="{ row: { original: policy } }">{{
+            new Date(policy.validFrom).toLocaleString()
+          }}</template
+          ><template #validUntil-cell="{ row: { original: policy } }">{{
+            policy.validUntil ? new Date(policy.validUntil).toLocaleString() : "Open ended"
+          }}</template
+          ><template #status-cell="{ row: { original: policy } }"
+            ><EmhareStatusPill :label="policy.status" :tone="statusTone(policy.status)" /></template
+          ><template #actions-cell="{ row: { original: policy } }"
+            ><div class="flex justify-end gap-1">
+              <EmhareRowAction
+                v-if="canApprove && policy.status === 'DRAFT'"
+                label="Activate"
+                icon="i-lucide-circle-check"
+                :loading="saving"
+                @click="decide(policy, 'activate')"
+              /><EmhareRowAction
+                v-if="canApprove && policy.status === 'ACTIVE'"
+                label="Retire"
+                icon="i-lucide-archive"
+                :loading="saving"
+                @click="decide(policy, 'retire')"
+              /></div></template
+          ><template #empty>No clearance policy configured.</template></EmharePaginatedTable
+        >
         <UAlert
           v-else
           color="warning"
           icon="i-lucide-shield-alert"
           title="No clearance policy configured"
-          description="Registration windows that require Finance clearance fail closed until an independently activated policy exists."
+          description="Registration requiring clearance is blocked until a policy is active."
         />
       </div>
     </template>
   </UDashboardPanel>
 
-  <EmhareRecordDrawer
-    v-model:open="drawerOpen"
-    title="Create clearance policy"
-    description="Define the maximum permitted outstanding USD balance. A second officer must activate it."
-  >
+  <EmhareRecordDrawer v-model:open="drawerOpen" title="Create clearance policy">
     <template #body>
       <div class="grid gap-4 sm:grid-cols-2">
         <UFormField label="Policy code" required

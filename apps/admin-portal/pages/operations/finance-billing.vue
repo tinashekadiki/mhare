@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import { useFinanceRegister } from "@emhare/portal-shell/composables/useFinanceRegister";
-import EmhareFinanceCollection from "@emhare/portal-shell/components/domain/finance/EmhareFinanceCollection.vue";
 import EmhareFinanceSelect from "@emhare/portal-shell/components/domain/finance/EmhareFinanceSelect.vue";
 import Swal from "sweetalert2";
 import type {
@@ -39,13 +38,6 @@ const policyForm = reactive({
   effectiveUntil: "",
 });
 const invoiceForm = reactive({ invoiceDate: today(), dueDate: today(30), postingReason: "" });
-const counts = computed(() => ({
-  pending: events.counts.pending ?? 0,
-  approved: events.counts.approved ?? 0,
-  invoiced: events.counts.invoiced ?? 0,
-  invoices: invoices.total,
-  activePolicies: policies.counts.active ?? 0,
-}));
 const selectionCompatible = computed(
   () =>
     !selectedEvents.value.length ||
@@ -72,19 +64,16 @@ const datasets = computed(() => [
     label: "Billing events",
     value: "events",
     icon: "i-lucide-receipt-text",
-    badge: events.total,
   },
   {
     label: "Billing policies",
     value: "policies",
     icon: "i-lucide-git-branch",
-    badge: policies.total,
   },
   {
     label: "Invoices",
     value: "invoices",
     icon: "i-lucide-file-check-2",
-    badge: invoices.total,
   },
 ]);
 
@@ -315,7 +304,7 @@ bindWorkflow(
 <template>
   <UDashboardPanel>
     <template #header
-      ><UDashboardNavbar title="Billing and invoice control"
+      ><UDashboardNavbar title="Billing and invoices"
         ><template #right
           ><UButton
             label="Refresh"
@@ -323,26 +312,18 @@ bindWorkflow(
             color="neutral"
             variant="outline"
             :loading="loading"
-            @click="load" /></template></UDashboardNavbar
+            @click="load"
+          />
+          <UButton
+            v-if="activeDataset === 'policies'"
+            label="Create billing policy"
+            icon="i-lucide-plus"
+            color="primary"
+            @click="openPolicy"
+          /> </template></UDashboardNavbar
     ></template>
     <template #body
       ><div class="min-w-0 space-y-3">
-        <dl class="emhare-register-counts">
-          <div
-            v-for="item in [
-              { label: 'Awaiting approval', value: counts.pending },
-              { label: 'Approved to post', value: counts.approved },
-              { label: 'Invoiced events', value: counts.invoiced },
-              { label: 'Posted invoices', value: counts.invoices },
-              { label: 'Active policies', value: counts.activePolicies },
-            ]"
-            :key="item.label"
-          >
-            <dt>{{ item.label }}</dt>
-            <dd>{{ item.value }}</dd>
-          </div>
-        </dl>
-
         <UTabs
           v-model="activeDataset"
           :items="datasets"
@@ -351,33 +332,7 @@ bindWorkflow(
           variant="pill"
         />
 
-        <UCard v-if="activeDataset === 'events'" :ui="{ body: 'p-0' }"
-          ><div class="flex flex-wrap items-center justify-between gap-3 border-b border-muted p-4">
-            <div>
-              <h2 class="mt-1 text-lg font-semibold">Billing events</h2>
-            </div>
-            <div class="flex items-center gap-3">
-              <p v-if="selectedEvents.length" class="text-sm text-muted">
-                {{ selectedEvents.length }} selected ·
-                {{ money(selectedTotal, selectedEvents[0]?.transactionCurrencyCode) }}
-              </p>
-              <EmhareGuidedActionButton
-                label="Post selected invoice"
-                icon="i-lucide-file-check-2"
-                guidance-title="Invoice selection is not ready"
-                :guidance-instructions="
-                  !selectedEvents.length
-                    ? ['Select at least one approved billing event.']
-                    : !selectionCompatible
-                      ? [
-                          'Select billing events for one student finance account and one transaction currency only.',
-                        ]
-                      : []
-                "
-                @click="openInvoice"
-              />
-            </div>
-          </div>
+        <UCard v-if="activeDataset === 'events'" :ui="{ body: 'p-0' }">
           <UAlert
             v-if="selectedEvents.length && !selectionCompatible"
             color="error"
@@ -404,6 +359,28 @@ bindWorkflow(
               studentNumber: ['studentNumber', 'accountNumber'],
               feeCode: ['feeCode', 'feeRuleVersion', 'quantity'],
             }"
+            ><template #toolbar>
+              <div class="flex items-center gap-3">
+                <p v-if="selectedEvents.length" class="text-sm text-muted">
+                  {{ selectedEvents.length }} selected ·
+                  {{ money(selectedTotal, selectedEvents[0]?.transactionCurrencyCode) }}
+                </p>
+                <EmhareGuidedActionButton
+                  label="Post selected invoice"
+                  icon="i-lucide-file-check-2"
+                  guidance-title="Invoice selection is not ready"
+                  :guidance-instructions="
+                    !selectedEvents.length
+                      ? ['Select at least one approved billing event.']
+                      : !selectionCompatible
+                        ? [
+                            'Select billing events for one student finance account and one transaction currency only.',
+                          ]
+                        : []
+                  "
+                  @click="openInvoice"
+                />
+              </div> </template
             ><template #select-cell="{ row: { original: event } }">
               <UCheckbox
                 v-if="event.status === 'APPROVED'"
@@ -469,111 +446,92 @@ bindWorkflow(
             </template></EmharePaginatedTable
           ></UCard
         >
-
-        <UCard v-if="activeDataset === 'policies'" :ui="{ body: 'p-0' }"
-          ><div class="flex items-center justify-between gap-3 border-b border-muted p-4">
-            <div>
-              <h2 class="mt-1 text-lg font-semibold">Billing policies</h2>
-            </div>
-            <UButton
-              label="Create billing policy"
-              icon="i-lucide-plus"
-              color="primary"
-              @click="openPolicy"
-            />
-          </div>
-          <EmhareFinanceCollection
-            v-slot="{ items: paginatedPolicies }"
-            :register="policies"
-            :fields="['code', 'name', 'policyVersion', 'effectiveFrom', 'status']"
-            ><div class="divide-y divide-muted">
-              <div
-                v-for="policy in paginatedPolicies"
-                :key="policy.id"
-                class="flex items-start justify-between gap-4 p-4"
-              >
-                <div>
-                  <div class="flex items-center gap-2">
-                    <p class="font-mono text-xs text-primary">
-                      <EmhareCompactRecordLink kind="billing-policies" :record-id="policy.id">
-                        {{ policy.code }} · v{{ policy.policyVersion }}
-                      </EmhareCompactRecordLink>
-                    </p>
-                    <UBadge
-                      :label="policy.status"
-                      :color="statusColour(policy.status)"
-                      variant="subtle"
-                    />
-                  </div>
-                  <p class="mt-1 font-medium">{{ policy.name }}</p>
-                  <p class="mt-1 text-xs text-muted">
-                    {{ title(policy.lineBasis) }} · {{ title(policy.quantityBasis)
-                    }}<span v-if="policy.fixedQuantity"> {{ policy.fixedQuantity }}</span> ·
-                    {{ policy.feeCode }}
-                  </p>
-                  <p class="mt-1 text-xs text-muted">From {{ date(policy.effectiveFrom) }}</p>
-                </div>
-                <div class="flex gap-2">
-                  <UButton
-                    v-if="policy.status === 'DRAFT'"
-                    label="Activate"
-                    size="xs"
-                    :loading="operatingId === policy.id"
-                    @click="movePolicy(policy, 'activate')"
-                  /><UButton
-                    v-if="policy.status === 'ACTIVE'"
-                    label="Retire"
-                    size="xs"
-                    color="neutral"
-                    variant="outline"
-                    @click="movePolicy(policy, 'retire')"
-                  />
-                </div>
-              </div>
-              <p v-if="!policies.total" class="p-6 text-center text-sm text-muted">
-                No billing policies configured.
-              </p>
-            </div></EmhareFinanceCollection
-          ></UCard
-        >
-        <UCard v-if="activeDataset === 'invoices'" :ui="{ body: 'p-0' }"
-          ><div class="border-b border-muted p-4">
-            <h2 class="mt-1 text-lg font-semibold">Invoice register</h2>
-          </div>
-          <EmhareFinanceCollection
-            v-slot="{ items: paginatedInvoices }"
-            :register="invoices"
-            :fields="['invoiceNumber', 'studentNumber', 'dueDate', 'grossTransactionAmount']"
-            ><div class="divide-y divide-muted">
-              <div v-for="invoice in paginatedInvoices" :key="invoice.id" class="p-4">
-                <div class="flex items-start justify-between gap-3">
-                  <div>
-                    <p class="font-mono text-xs text-primary">
-                      <EmhareCompactRecordLink kind="invoices" :record-id="invoice.id">
-                        {{ invoice.invoiceNumber }}
-                      </EmhareCompactRecordLink>
-                    </p>
-                    <p class="mt-1 font-medium">
-                      {{ invoice.studentNumber }} · {{ invoice.accountNumber }}
-                    </p>
-                    <p class="mt-1 text-xs text-muted">
-                      {{ invoice.lineCount }} line{{ invoice.lineCount === 1 ? "" : "s" }} · due
-                      {{ date(invoice.dueDate) }}
-                    </p>
-                  </div>
-                  <div class="text-right">
-                    <p class="font-semibold">
-                      {{ money(invoice.grossTransactionAmount, invoice.transactionCurrencyCode) }}
-                    </p>
-                    <p class="text-xs text-success">USD {{ money(invoice.grossBaseAmount) }}</p>
-                  </div>
-                </div>
-              </div>
-              <p v-if="!invoices.total" class="p-6 text-center text-sm text-muted">
-                No posted invoices.
-              </p>
-            </div></EmhareFinanceCollection
-          ></UCard
+        <EmharePaginatedTable
+          v-else-if="activeDataset === 'policies'"
+          class="rounded-lg border border-default"
+          :data="policies.items"
+          :total-records="policies.total"
+          :load-page="policies.loadPage"
+          :loading="loading"
+          :columns="[
+            { accessorKey: 'name', header: 'Billing policy' },
+            { accessorKey: 'feeCode', header: 'Fee' },
+            { id: 'basis', header: 'Calculation' },
+            { accessorKey: 'effectiveFrom', header: 'Effective from' },
+            { accessorKey: 'status', header: 'Status' },
+            { id: 'actions', header: 'Actions' },
+          ]"
+          ><template #name-cell="{ row: { original: policy } }"
+            ><EmhareCompactRecordLink kind="billing-policies" :record-id="policy.id">{{
+              policy.name
+            }}</EmhareCompactRecordLink>
+            <p class="text-xs text-muted">
+              {{ policy.code }} · v{{ policy.policyVersion }}
+            </p></template
+          ><template #basis-cell="{ row: { original: policy } }"
+            >{{ title(policy.lineBasis) }}
+            <p class="text-xs text-muted">
+              {{ title(policy.quantityBasis) }} {{ policy.fixedQuantity }}
+            </p></template
+          ><template #effectiveFrom-cell="{ row: { original: policy } }">{{
+            date(policy.effectiveFrom)
+          }}</template
+          ><template #status-cell="{ row: { original: policy } }"
+            ><UBadge
+              :label="policy.status"
+              :color="statusColour(policy.status)"
+              variant="subtle" /></template
+          ><template #actions-cell="{ row: { original: policy } }"
+            ><div class="flex justify-end gap-1">
+              <EmhareRowAction
+                v-if="policy.status === 'DRAFT'"
+                label="Activate"
+                icon="i-lucide-circle-check"
+                :loading="operatingId === policy.id"
+                @click="movePolicy(policy, 'activate')"
+              /><EmhareRowAction
+                v-if="policy.status === 'ACTIVE'"
+                label="Retire"
+                icon="i-lucide-archive"
+                :loading="operatingId === policy.id"
+                @click="movePolicy(policy, 'retire')"
+              /></div></template
+          ><template #empty>No billing policies configured.</template></EmharePaginatedTable
+        ><EmharePaginatedTable
+          v-else
+          class="rounded-lg border border-default"
+          :data="invoices.items"
+          :total-records="invoices.total"
+          :load-page="invoices.loadPage"
+          :loading="loading"
+          :columns="[
+            { accessorKey: 'invoiceNumber', header: 'Invoice' },
+            { accessorKey: 'studentNumber', header: 'Student' },
+            { id: 'lines', header: 'Lines' },
+            { accessorKey: 'dueDate', header: 'Due date' },
+            { accessorKey: 'grossTransactionAmount', header: 'Invoice total' },
+            { accessorKey: 'grossBaseAmount', header: 'USD base' },
+          ]"
+          ><template #invoiceNumber-cell="{ row: { original: invoice } }"
+            ><EmhareCompactRecordLink kind="invoices" :record-id="invoice.id">{{
+              invoice.invoiceNumber
+            }}</EmhareCompactRecordLink></template
+          ><template #studentNumber-cell="{ row: { original: invoice } }"
+            >{{ invoice.studentNumber }}
+            <p class="text-xs text-muted">{{ invoice.accountNumber }}</p></template
+          ><template #lines-cell="{ row: { original: invoice } }">{{ invoice.lineCount }}</template
+          ><template #dueDate-cell="{ row: { original: invoice } }">{{
+            date(invoice.dueDate)
+          }}</template
+          ><template #grossTransactionAmount-cell="{ row: { original: invoice } }"
+            ><div class="text-right font-medium tabular-nums">
+              {{ money(invoice.grossTransactionAmount, invoice.transactionCurrencyCode) }}
+            </div></template
+          ><template #grossBaseAmount-cell="{ row: { original: invoice } }"
+            ><div class="text-right tabular-nums">
+              {{ money(invoice.grossBaseAmount) }}
+            </div></template
+          ><template #empty>No posted invoices.</template></EmharePaginatedTable
         >
       </div></template
     >
@@ -583,7 +541,6 @@ bindWorkflow(
     v-model:open="policyModalOpen"
     presentation="page"
     title="Create billing policy"
-    description="Bind an authoritative event to an approved fee definition. A Sysadmin may activate their own version."
     ><template #body
       ><div class="space-y-4">
         <div class="grid gap-4 sm:grid-cols-2">
@@ -651,10 +608,7 @@ bindWorkflow(
           @click="createPolicy"
         /></div></template
   ></EmhareRecordDrawer>
-  <EmhareRecordDrawer
-    v-model:open="invoiceModalOpen"
-    title="Post invoice"
-    description="The selected approved billing events will be copied into one immutable receivable document."
+  <EmhareRecordDrawer v-model:open="invoiceModalOpen" title="Post invoice"
     ><template #body
       ><div class="space-y-4">
         <UAlert
