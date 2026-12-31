@@ -1473,6 +1473,8 @@ class AdmissionsWorkflowTasksPostgresqlTest {
   void selectionSheetFollowsTheScopedHierarchyAndTheActiveChoice() throws Exception {
     var review = academicReview(unit);
     var other = academicReview(UUID.randomUUID());
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        review.getApplication().getApplicant(), "applicantNumber", "A793526");
     var sitting =
         new ApplicantQualificationSitting(
             review.getApplication(), QualificationLevel.A_LEVEL, null, null, null, 2026);
@@ -1564,7 +1566,12 @@ class AdmissionsWorkflowTasksPostgresqlTest {
               "Page 1 of 1",
               "AS AT")
           .doesNotContain(
-              "OPERATIONAL REPORT", "Report detail", "Internal operational report", "report row")
+              "A793526",
+              "Applicant number",
+              "OPERATIONAL REPORT",
+              "Report detail",
+              "Internal operational report",
+              "report row")
           .doesNotContain(other.getApplication().getApplicationNumber());
     }
     http.perform(

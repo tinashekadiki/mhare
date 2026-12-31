@@ -247,6 +247,7 @@ it("limits faculty selection to the current branch and exports the same filters 
       {
         applicationId: "case",
         applicationNumber: "APP",
+        applicantNumber: "A793526",
         choiceRank: 2,
         paymentState: "PAID",
         stage: "ACADEMIC_REVIEW",
@@ -274,6 +275,8 @@ it("limits faculty selection to the current branch and exports the same filters 
     expect(format({ code: "AUG2027", name: "" })).toBe("AUG2027");
     expect(api.request.mock.calls.at(-1)![0]).toContain("selection=true");
     expect(wrapper.text()).toContain("Choice 2");
+    expect(wrapper.text()).toContain("APP");
+    expect(wrapper.text()).not.toContain("A793526");
     const fields = () => wrapper.findAllComponents({ name: "EmhareRemoteSelect" });
     fields()
       .find((field) => field.attributes("aria-label") === "Academic unit 1")!

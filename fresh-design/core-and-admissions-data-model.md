@@ -533,7 +533,7 @@ Per ADR-0014 and ADR-0020, category quotas and reserved capacity remain planning
 
 - `id`
 - `user_id`
-- `applicant_number` unique; configurable format, default `A` plus six digits
+- `applicant_number` is a unique internal identifier. Its configurable format defaults to `A` plus six digits. Only `application_number` may identify an application in user-facing output (FR-SEL-033).
 - `applicant_category_code` enum-like: `LOCAL`, `SADC`, `INTERNATIONAL`, `CLE`
 - `title_code`
 - `first_name`

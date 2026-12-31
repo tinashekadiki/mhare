@@ -605,7 +605,7 @@ The applicant's first and last name shall initially be prefilled from the authen
 
 **FR-SEL-032:** Spreadsheet export shall be an audited reporting option and shall not serve as a workflow handoff or application status.
 
-**FR-SEL-033:** Every Admissions workflow stage shall show a compact applicant identity summary containing the full display name, applicant number, and application number, with a direct action to open the consolidated applicant profile. Academic-unit access to that profile shall remain read-only and scoped to an active assignment at the exact snapshotted highest academic unit.
+**FR-SEL-033:** Every Admissions workflow stage shall show the applicant’s full display name and application number, with a direct action to open the consolidated applicant profile. The application number is the only Admissions reference shown to staff and applicants on screens, in search results, reports, exports, letters and notifications. The applicant number is internal and must never be displayed, even when there is no application number. Academic-unit access to that profile shall remain read-only and scoped to an active assignment at the exact snapshotted highest academic unit.
 
 **FR-SEL-034:** The consolidated applicant profile shall show a vertical six-stage workflow tracker for Verification, Eligibility, Academic review, Admission decision, Offer, and Response. Each stage shall derive its completed, current, pending, or not-applicable state from the persisted workflow records and show the relevant programme, academic unit, outcome, and event timestamp where available.
 

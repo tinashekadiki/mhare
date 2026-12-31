@@ -22,6 +22,7 @@ The legacy checkout at `sparse-emhare/` is read-only reference material unless e
 - Preserve original legacy-baseline requirements unless an accepted ADR explicitly supersedes them.
 - Use `Module` terminology, not `Course`, except in migration mappings and legacy extraction notes.
 - Applicants must sign up or log in before applying.
+- One applicant may have at most one application per intake. Use only the application number as the Admissions reference on all staff and applicant screens, search results, reports, downloads, letters and notifications. Keep the applicant number internal. If no application exists, omit the reference.
 - Application fees are required where configured; fee-required applications cannot enter review, evaluation, or selection without confirmed payment or authorised waiver.
 - Admissions rules use relational tables plus small versioned `jsonb` rule expressions for advanced local cases.
 - Official outputs must be generated and stored as documents, not browser print pages.
