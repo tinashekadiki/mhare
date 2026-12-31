@@ -10,8 +10,11 @@ import {
 } from "../../../../tests/unit/support/operational-page";
 
 let wrapper: VueWrapper;
+let notify: ReturnType<typeof vi.fn>;
 beforeEach(() => {
-  const { request } = operationalContext();
+  const context = operationalContext();
+  const { request } = context;
+  notify = context.notify;
   request.mockResolvedValue({
     items: [
       {
@@ -175,4 +178,17 @@ it("edits structure fields and discards unconfirmed line changes", async () => {
     .find((button) => button.text() === "Cancel")!
     .trigger("click");
   expect(wrapper.emitted("update:open")).toContainEqual([false]);
+});
+
+it("prompts for verification without excluding authorised System Admin decisions", async () => {
+  await render();
+  const vm = wrapper.vm as any;
+  Object.assign(vm.form, { code: "TEST", name: "Test schedule", programmeLevelId: "level" });
+  vm.form.lines[0].amount = 10;
+  await vm.createStructure();
+  expect(notify).toHaveBeenCalledWith(
+    expect.objectContaining({
+      description: "Review the charges and record approval before billing.",
+    }),
+  );
 });

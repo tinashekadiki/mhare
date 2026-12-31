@@ -1078,7 +1078,14 @@ test("presents the governed billing, collections, corrections, and student accou
   await expect(page.getByRole("button", { name: "Verify and post" })).toBeVisible();
 
   await page.goto("/operations/finance-accounts");
-  await page.getByRole("button", { name: /R260042A/ }).click();
+  await expect(page.getByRole("heading", { name: "Student accounts", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Filter Email" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sort by Status" })).toBeVisible();
+  await expect(page.getByRole("separator", { name: "Resize USD balance" })).toBeVisible();
+  const studentStatement = page.getByRole("region", { name: "Student statement" });
+  await page.getByRole("button", { name: "View statement" }).click();
+  await expect(studentStatement).toBeVisible();
+
   await expect(
     page.getByRole("heading", {
       name: account.studentNumber + " · " + account.accountNumber,
@@ -1086,6 +1093,17 @@ test("presents the governed billing, collections, corrections, and student accou
     }),
   ).toBeVisible();
   await expect(page.getByText("EMH-SCN-0000000041")).toBeVisible();
-  await expect(page.getByText("US$50.00", { exact: true }).first()).toBeVisible();
+  await expect(studentStatement.getByText("US$50.00", { exact: true }).first()).toBeVisible();
+  await expect(
+    studentStatement.getByRole("button", { name: "Sort by Date", exact: true }),
+  ).toBeVisible();
+  await studentStatement.getByRole("button", { name: "Refresh statement" }).click();
+  await expect(studentStatement.getByText("EMH-SCN-0000000041")).toBeVisible();
+  await studentStatement.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(studentStatement).toBeHidden();
+  await page.getByRole("button", { name: /R260042A/ }).click();
+  await expect(studentStatement).toBeVisible();
+  await studentStatement.getByRole("button", { name: "Back" }).click();
+  await expect(studentStatement).toBeHidden();
   expect(errors).toEqual([]);
 });

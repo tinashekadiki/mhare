@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// Author: Tinashe K
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 import type {
   FinanceStudentAccountStatement,
@@ -70,11 +72,19 @@ async function selectAccount(id: string) {
     );
     if (request === statementRequest) statement.value = result;
   } catch (error) {
-    if (request === statementRequest)
+    if (request === statementRequest) {
+      closeStatement();
       await showError("Student account statement could not be loaded", api.errorMessage(error));
+    }
   } finally {
     if (request === statementRequest) statementLoading.value = false;
   }
+}
+function closeStatement() {
+  statementRequest++;
+  statementLoading.value = false;
+  selectedAccountId.value = null;
+  statement.value = null;
 }
 function money(value: number, currency = "USD") {
   return new Intl.NumberFormat("en-ZW", { style: "currency", currency }).format(value);
@@ -84,12 +94,11 @@ function date(value: string) {
     new Date(value),
   );
 }
-function lineLabel(value: string) {
+function displayLabel(value: string) {
   return value
     .toLowerCase()
-    .split("_")
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
+    .replaceAll("_", " ")
+    .replace(/^./, (first) => first.toUpperCase());
 }
 
 const { bindWorkflow } = useCompactRegisterAction();
@@ -104,19 +113,23 @@ bindWorkflow(
 </script>
 
 <template>
-  <UDashboardPanel
-    ><template #header
-      ><UDashboardNavbar title="Student account inquiry"
-        ><template #right
-          ><UButton
+  <UDashboardPanel>
+    <template #header>
+      <EmhareRegisterToolbar title="Student accounts">
+        <template #actions>
+          <UButton
             label="Refresh"
             icon="i-lucide-refresh-cw"
             color="neutral"
             variant="outline"
             :loading="loading"
-            @click="load" /></template></UDashboardNavbar></template
-    ><template #body
-      ><div class="min-w-0 space-y-3">
+            @click="load"
+          />
+        </template>
+      </EmhareRegisterToolbar>
+    </template>
+    <template #body>
+      <div class="min-w-0 space-y-3">
         <details v-if="totals" class="text-sm">
           <summary class="cursor-pointer text-primary">Account totals</summary>
           <dl class="flex flex-wrap gap-6 py-2 text-sm [&_dt]:text-muted [&_dd]:font-medium">
@@ -134,173 +147,223 @@ bindWorkflow(
             </div>
           </dl>
         </details>
-        <div class="grid gap-5 xl:grid-cols-[minmax(410px,2fr)_minmax(0,3fr)]">
-          <UCard :ui="{ body: 'p-0' }">
-            <EmharePaginatedTable
-              :data="accounts"
-              :loading="loading"
-              :total-records="accountCount"
-              :load-page="loadPage"
-              :columns="[
-                { accessorKey: 'studentNumber', header: 'Student' },
-                { accessorKey: 'baseBalance', header: 'USD balance' },
-              ]"
-            >
-              <template #studentNumber-cell="{ row: { original: account } }">
-                <button
-                  type="button"
-                  class="block text-left hover:underline"
-                  :class="selectedAccountId === account.id ? 'font-bold text-primary' : ''"
-                  @click="selectAccount(account.id)"
-                >
-                  <span class="block">{{ account.studentNumber }}</span>
-                  <span
-                    v-if="account.accountNumber !== account.studentNumber"
-                    class="block font-mono text-xs text-primary"
-                    >{{ account.accountNumber }}</span
-                  >
-                  <span class="block text-xs text-muted">{{ account.primaryEmail }}</span>
-                </button>
-              </template>
-              <template #baseBalance-cell="{ row: { original: account } }">
-                <p
-                  class="font-semibold"
-                  :class="
+        <UCard :ui="{ body: 'p-0' }">
+          <EmharePaginatedTable
+            :data="accounts"
+            :loading="loading"
+            :total-records="accountCount"
+            :load-page="loadPage"
+            :ui="{ th: 'px-3 py-2', td: 'px-3 py-2' }"
+            sticky
+            :columns="[
+              { accessorKey: 'studentNumber', header: 'Student number', enableHiding: false },
+              { accessorKey: 'primaryEmail', header: 'Email' },
+              { accessorKey: 'status', header: 'Status' },
+              { accessorKey: 'baseBalance', header: 'USD balance' },
+              { id: 'actions', header: 'Actions', enableSorting: false, enableColumnFilter: false },
+            ]"
+          >
+            <template #studentNumber-cell="{ row: { original: account } }">
+              <button
+                type="button"
+                class="font-medium text-primary underline underline-offset-4"
+                @click="selectAccount(account.id)"
+              >
+                {{ account.studentNumber }}
+              </button>
+              <p
+                v-if="account.accountNumber !== account.studentNumber"
+                class="font-mono text-xs text-muted"
+              >
+                {{ account.accountNumber }}
+              </p>
+            </template>
+            <template #status-cell="{ row: { original: account } }">
+              <EmhareStatusPill
+                :label="displayLabel(account.status)"
+                :tone="account.status === 'ACTIVE' ? 'success' : 'neutral'"
+              />
+            </template>
+            <template #baseBalance-cell="{ row: { original: account } }">
+              <div class="flex items-center gap-2 tabular-nums">
+                <span class="font-semibold">{{ money(account.baseBalance) }}</span>
+                <EmhareStatusPill
+                  :tone="
                     account.baseBalance > 0
-                      ? 'text-warning'
+                      ? 'warning'
                       : account.baseBalance < 0
+                        ? 'success'
+                        : 'neutral'
+                  "
+                  :label="
+                    account.baseBalance > 0 ? 'Due' : account.baseBalance < 0 ? 'Credit' : 'Settled'
+                  "
+                />
+              </div>
+            </template>
+            <template #actions-cell="{ row: { original: account } }">
+              <EmhareRowAction
+                label="View statement"
+                icon="i-lucide-notebook-tabs"
+                @click="selectAccount(account.id)"
+              />
+            </template>
+            <template #empty>No student finance accounts match.</template>
+          </EmharePaginatedTable>
+        </UCard>
+      </div>
+      <EmhareRecordDrawer
+        :open="selectedAccountId !== null"
+        title="Student statement"
+        presentation="page"
+        page-width="full"
+        @update:open="closeStatement"
+      >
+        <template #body>
+          <USkeleton v-if="statementLoading" class="h-48" />
+          <UCard v-else-if="statement" :ui="{ body: 'p-0' }">
+            <div class="flex flex-wrap items-start justify-between gap-4 border-b border-muted p-4">
+              <div>
+                <h2 class="mt-1 text-lg font-semibold">
+                  <EmhareCompactRecordLink
+                    kind="student-finance-accounts"
+                    :record-id="statement.account.id"
+                  >
+                    {{ statement.account.studentNumber
+                    }}<span
+                      v-if="statement.account.accountNumber !== statement.account.studentNumber"
+                    >
+                      · {{ statement.account.accountNumber }}</span
+                    >
+                  </EmhareCompactRecordLink>
+                </h2>
+                <p class="mt-1 text-sm text-muted">{{ statement.account.primaryEmail }}</p>
+              </div>
+              <div class="text-right">
+                <p class="text-xs uppercase text-muted">USD balance</p>
+                <p
+                  class="mt-1 text-2xl font-semibold"
+                  :class="
+                    statement.account.baseBalance > 0
+                      ? 'text-warning'
+                      : statement.account.baseBalance < 0
                         ? 'text-success'
                         : ''
                   "
                 >
-                  {{ money(account.baseBalance) }}
+                  {{ money(statement.account.baseBalance) }}
                 </p>
                 <p class="text-xs text-muted">
                   {{
-                    account.baseBalance > 0 ? "Due" : account.baseBalance < 0 ? "Credit" : "Settled"
+                    statement.account.baseBalance > 0
+                      ? "Amount due"
+                      : statement.account.baseBalance < 0
+                        ? "Student credit"
+                        : "Settled"
                   }}
                 </p>
-              </template>
-              <template #empty>No student finance accounts match.</template>
-            </EmharePaginatedTable></UCard
-          >
-          <UCard :ui="{ body: 'p-0' }"
-            ><template v-if="statement"
-              ><div
-                class="flex flex-wrap items-start justify-between gap-4 border-b border-muted p-4"
-              >
-                <div>
-                  <h2 class="mt-1 text-lg font-semibold">
-                    <EmhareCompactRecordLink
-                      kind="student-finance-accounts"
-                      :record-id="statement.account.id"
-                    >
-                      {{ statement.account.studentNumber }} · {{ statement.account.accountNumber }}
-                    </EmhareCompactRecordLink>
-                  </h2>
-                  <p class="mt-1 text-sm text-muted">{{ statement.account.primaryEmail }}</p>
-                </div>
-                <div class="text-right">
-                  <p class="text-xs uppercase text-muted">USD balance</p>
-                  <p
-                    class="mt-1 text-2xl font-semibold"
-                    :class="
-                      statement.account.baseBalance > 0
-                        ? 'text-warning'
-                        : statement.account.baseBalance < 0
-                          ? 'text-success'
-                          : ''
-                    "
-                  >
-                    {{ money(statement.account.baseBalance) }}
-                  </p>
-                  <p class="text-xs text-muted">
-                    {{
-                      statement.account.baseBalance > 0
-                        ? "Amount due"
-                        : statement.account.baseBalance < 0
-                          ? "Student credit"
-                          : "Settled"
-                    }}
-                  </p>
-                </div>
-              </div>
-              <EmharePaginatedTable
-                :data="statement.lines"
-                :total-records="statement.totalElements"
-                :load-page="statementPage"
-                :columns="[
-                  { accessorKey: 'reference', header: 'Date and reference' },
-                  { accessorKey: 'description', header: 'Entry' },
-                  { accessorKey: 'transactionDebit', header: 'Transaction debit' },
-                  { accessorKey: 'transactionCredit', header: 'Transaction credit' },
-                  { accessorKey: 'baseDebit', header: 'USD debit' },
-                  { accessorKey: 'baseCredit', header: 'USD credit' },
-                  { accessorKey: 'runningBaseBalance', header: 'USD balance' },
-                ]"
-                :query-fields="{ reference: ['occurredAt', 'reference'] }"
-                ><template #reference-cell="{ row: { original: line } }">
-                  <p>{{ date(line.occurredAt) }}</p>
-                  <p class="mt-1 font-mono text-xs text-primary">{{ line.reference }}</p>
-                </template>
-                <template #description-cell="{ row: { original: line } }">
-                  <UBadge
-                    :label="lineLabel(line.lineType)"
-                    :color="
-                      line.lineType === 'PAYMENT_REVERSAL'
-                        ? 'error'
-                        : line.lineType === 'PAYMENT' || line.lineType === 'CREDIT_NOTE'
-                          ? 'success'
-                          : 'neutral'
-                    "
-                    variant="subtle"
-                  />
-                  <p class="mt-1 text-xs text-muted">{{ line.description }}</p>
-                </template>
-                <template #transactionDebit-cell="{ row: { original: line } }"
-                  ><div class="text-right">
-                    {{
-                      line.transactionDebit
-                        ? money(line.transactionDebit, line.transactionCurrencyCode)
-                        : "—"
-                    }}
-                  </div></template
-                >
-                <template #transactionCredit-cell="{ row: { original: line } }"
-                  ><div class="text-right">
-                    {{
-                      line.transactionCredit
-                        ? money(line.transactionCredit, line.transactionCurrencyCode)
-                        : "—"
-                    }}
-                  </div></template
-                >
-                <template #baseDebit-cell="{ row: { original: line } }"
-                  ><div class="text-right">
-                    {{ line.baseDebit ? money(line.baseDebit) : "—" }}
-                  </div></template
-                >
-                <template #baseCredit-cell="{ row: { original: line } }"
-                  ><div class="text-right text-success">
-                    {{ line.baseCredit ? money(line.baseCredit) : "—" }}
-                  </div></template
-                >
-                <template #runningBaseBalance-cell="{ row: { original: line } }"
-                  ><div class="text-right font-semibold">
-                    {{ money(line.runningBaseBalance) }}
-                  </div></template
-                >
-                <template #empty> No posted account entries. </template></EmharePaginatedTable
-              ></template
-            >
-            <div v-else class="flex min-h-[420px] items-center justify-center p-8 text-center">
-              <div>
-                <UIcon name="i-lucide-notebook-tabs" class="mx-auto size-10 text-muted" />
-                <h2 class="mt-3 font-semibold">Select a student account</h2>
               </div>
             </div>
-            <USkeleton v-if="statementLoading" class="m-4 h-48"
-          /></UCard>
-        </div></div></template
-  ></UDashboardPanel>
+            <EmharePaginatedTable
+              :data="statement.lines"
+              :ui="{ th: 'px-3 py-2', td: 'px-3 py-2 tabular-nums' }"
+              sticky
+              :total-records="statement.totalElements"
+              :load-page="statementPage"
+              :columns="[
+                { accessorKey: 'occurredAt', header: 'Date' },
+                { accessorKey: 'reference', header: 'Reference' },
+                { accessorKey: 'description', header: 'Entry' },
+                { accessorKey: 'transactionDebit', header: 'Transaction debit', hidden: true },
+                { accessorKey: 'transactionCredit', header: 'Transaction credit', hidden: true },
+                { accessorKey: 'baseDebit', header: 'USD debit' },
+                { accessorKey: 'baseCredit', header: 'USD credit' },
+                { accessorKey: 'runningBaseBalance', header: 'USD balance' },
+              ]"
+            >
+              <template #occurredAt-cell="{ row: { original: line } }">{{
+                date(line.occurredAt)
+              }}</template>
+              <template #reference-cell="{ row: { original: line } }">
+                <p class="mt-1 font-mono text-xs text-primary">{{ line.reference }}</p>
+              </template>
+              <template #description-cell="{ row: { original: line } }">
+                <UBadge
+                  :label="displayLabel(line.lineType)"
+                  :color="
+                    line.lineType === 'PAYMENT_REVERSAL'
+                      ? 'error'
+                      : line.lineType === 'PAYMENT' || line.lineType === 'CREDIT_NOTE'
+                        ? 'success'
+                        : 'neutral'
+                  "
+                  variant="subtle"
+                />
+                <p class="mt-1 text-xs text-muted">{{ line.description }}</p>
+              </template>
+              <template #transactionDebit-cell="{ row: { original: line } }"
+                ><div class="text-right">
+                  {{
+                    line.transactionDebit
+                      ? money(line.transactionDebit, line.transactionCurrencyCode)
+                      : "—"
+                  }}
+                </div></template
+              >
+              <template #transactionCredit-cell="{ row: { original: line } }"
+                ><div class="text-right">
+                  {{
+                    line.transactionCredit
+                      ? money(line.transactionCredit, line.transactionCurrencyCode)
+                      : "—"
+                  }}
+                </div></template
+              >
+              <template #baseDebit-cell="{ row: { original: line } }"
+                ><div class="text-right">
+                  {{ line.baseDebit ? money(line.baseDebit) : "—" }}
+                  <p
+                    v-if="line.transactionCurrencyCode !== 'USD' && line.transactionDebit"
+                    class="text-xs text-muted"
+                  >
+                    {{ money(line.transactionDebit, line.transactionCurrencyCode) }}
+                  </p>
+                </div></template
+              >
+              <template #baseCredit-cell="{ row: { original: line } }"
+                ><div class="text-right text-success">
+                  {{ line.baseCredit ? money(line.baseCredit) : "—" }}
+                  <p
+                    v-if="line.transactionCurrencyCode !== 'USD' && line.transactionCredit"
+                    class="text-xs text-muted"
+                  >
+                    {{ money(line.transactionCredit, line.transactionCurrencyCode) }}
+                  </p>
+                </div></template
+              >
+              <template #runningBaseBalance-cell="{ row: { original: line } }"
+                ><div class="text-right font-semibold">
+                  {{ money(line.runningBaseBalance) }}
+                </div></template
+              >
+              <template #empty> No posted account entries. </template></EmharePaginatedTable
+            >
+          </UCard>
+        </template>
+        <template #footer>
+          <div class="ml-auto flex items-center gap-2">
+            <UButton
+              label="Refresh statement"
+              color="neutral"
+              variant="outline"
+              icon="i-lucide-refresh-cw"
+              :loading="statementLoading"
+              @click="selectAccount(selectedAccountId!)"
+            />
+            <UButton label="Close" color="neutral" variant="outline" @click="closeStatement" />
+          </div>
+        </template>
+      </EmhareRecordDrawer>
+    </template>
+  </UDashboardPanel>
 </template>

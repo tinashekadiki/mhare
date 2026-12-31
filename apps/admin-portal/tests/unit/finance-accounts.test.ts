@@ -15,6 +15,7 @@ const account = {
   studentNumber: "R123",
   primaryEmail: "student@example.org",
   baseBalance: 62,
+  status: "ACTIVE",
 };
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -39,12 +40,29 @@ async function render() {
             studentNumber: "R124",
             accountNumber: "ACC-124",
             baseBalance: -1,
+            status: "ON_HOLD",
           },
           { ...account, id: "third", studentNumber: "R125", accountNumber: "R125", baseBalance: 0 },
         ],
         totalElements: 130,
       };
-    if (path.includes("/statement")) return { account, lines: [], totalElements: 0 };
+    if (path.includes("/statement"))
+      return {
+        account,
+        lines: ["INVOICE", "PAYMENT", "CREDIT_NOTE", "PAYMENT_REVERSAL"].map((lineType, index) => ({
+          lineType,
+          reference: "REF-" + index,
+          description: "Entry " + index,
+          occurredAt: "2026-08-03T09:00:00Z",
+          transactionCurrencyCode: "ZWG",
+          transactionDebit: index ? 0 : 200,
+          transactionCredit: index ? 100 : 0,
+          baseDebit: index ? 0 : 10,
+          baseCredit: index ? 5 : 0,
+          runningBaseBalance: 5,
+        })),
+        totalElements: 4,
+      };
     throw new Error(path);
   });
   const wrapper = mount(FinanceAccounts, {
@@ -115,8 +133,8 @@ it.each([true, false])(
               : resolve({ account: { ...account, studentNumber: "stale" }, lines: [] });
         }),
     );
-    await wrapper.findAll("tbody button")[0]!.trigger("click");
-    await wrapper.findAll("tbody button")[1]!.trigger("click");
+    await wrapper.findAll("tbody tr td:first-child button")[0]!.trigger("click");
+    await wrapper.findAll("tbody tr td:first-child button")[1]!.trigger("click");
     await flushPromises();
     complete();
     await flushPromises();
@@ -140,4 +158,55 @@ it("requests the selected statement page with server filtering and sorting", asy
     base +
       "accounts/account/statement?filter.reference=CR&sort=reference&direction=desc&page=1&size=25",
   );
+});
+
+it("uses the standard register and opens statements without replacing account search", async () => {
+  const { wrapper, request } = await render();
+  expect(wrapper.get("h1").text()).toBe("Student accounts");
+  expect(wrapper.text()).not.toContain("Select a student account");
+  expect(wrapper.findAll("table")).toHaveLength(1);
+  for (const name of ["Student number", "Email", "Status", "USD balance"]) {
+    expect(wrapper.find('[aria-label="Sort by ' + name + '"]').exists()).toBe(true);
+    expect(wrapper.find('[aria-label="Filter ' + name + '"]').exists()).toBe(true);
+  }
+  expect(wrapper.text()).toContain("On hold");
+  await wrapper.get('[aria-label="View statement"]').trigger("click");
+  await flushPromises();
+  const panel = wrapper.get('[role="dialog"]');
+  expect(panel.text()).toContain("Student statement");
+  expect(panel.text()).not.toContain("R123 · R123");
+  expect(panel.text()).toContain("Payment reversal");
+  expect(panel.text()).toContain("REF-3");
+  expect(panel.text()).toContain("200.00");
+  await clickButton(wrapper, "Close");
+  expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+  await clickButton(wrapper, "Refresh");
+  expect(request.mock.calls.filter(([path]) => path.endsWith("/statement"))).toHaveLength(1);
+  wrapper.unmount();
+});
+
+it("keeps USD balances visible without duplicating transactions and retains foreign amounts", async () => {
+  const { wrapper, request } = await render();
+  await clickButton(wrapper, "R123");
+  const panel = wrapper.get('[role="dialog"]');
+  expect(panel.findAll("th")).toHaveLength(6);
+  expect(panel.text()).toContain("ZWG");
+  expect(panel.text()).toContain("200.00");
+  request.mockResolvedValueOnce({
+    account: { ...account, accountNumber: "LEGACY", baseBalance: -10 },
+    lines: [],
+    totalElements: 0,
+  });
+  await clickButton(wrapper, "Refresh statement");
+  expect(panel.text()).toContain("LEGACY");
+  expect(panel.text()).toContain("Student credit");
+  expect(panel.text()).toContain("No posted account entries");
+  request.mockResolvedValueOnce({
+    account: { ...account, baseBalance: 0 },
+    lines: [],
+    totalElements: 0,
+  });
+  await clickButton(wrapper, "Refresh statement");
+  expect(panel.text()).toContain("Settled");
+  wrapper.unmount();
 });

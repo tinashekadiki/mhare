@@ -352,7 +352,7 @@ async function createStructure() {
     open.value = false;
     toast.add({
       title: "Draft fee structure created",
-      description: "A different Finance operator must verify and activate the complete schedule.",
+      description: "Review the charges and record approval before billing.",
       color: "success",
     });
     emit("created");
