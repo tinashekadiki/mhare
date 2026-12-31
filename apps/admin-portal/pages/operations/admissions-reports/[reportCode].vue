@@ -17,7 +17,8 @@ const route = useRoute();
 const toast = useToast();
 const ALL_FILTER_OPTION_VALUE = "__ALL__";
 const loading = ref(true);
-const exportingFormat = ref<"xlsx" | "pdf" | null>(null);
+type ExportFormat = "xlsx" | "pdf" | "register";
+const exportingFormat = ref<ExportFormat | null>(null);
 const errorMessage = ref("");
 const exportErrorMessage = ref("");
 const report = ref<AdmissionsOperationalReport | null>(null);
@@ -69,7 +70,13 @@ type ReportJob = {
 const linkedJob = route.query?.job;
 let openingLink = linkedJob !== undefined;
 const unknownFilters = ref(false);
-const preparedExport = ref<{ id: string; format: "pdf" | "xlsx" }>();
+const canDownloadRegister = computed(
+  () =>
+    reportCode.value === "APPLICANT_REGISTERS" &&
+    auth.hasPermission("ADMISSIONS_APPLICATION_REVIEW") &&
+    !unknownFilters.value,
+);
+const preparedExport = ref<{ id: string; format: ExportFormat }>();
 const jobState = ref(""),
   jobDetail = ref(""),
   snapshot = ref("");
@@ -79,7 +86,7 @@ const storageKey = () =>
 let detached = false;
 let appliedFilters = "";
 let preparing = false;
-let failedFormat: "pdf" | "xlsx" | undefined;
+let failedFormat: ExportFormat | undefined;
 let interruptedPoll = false;
 async function retryJob() {
   if (openingLink || interruptedPoll) {
@@ -95,7 +102,7 @@ async function retryJob() {
   if (!format || !snapshot.value) await refreshReport();
   if (format && snapshot.value && !detached) await exportReport(format);
 }
-function keepTask(reportId: string, exportId?: string, format?: "pdf" | "xlsx") {
+function keepTask(reportId: string, exportId?: string, format?: ExportFormat) {
   sessionStorage.setItem(
     storageKey(),
     JSON.stringify({ reportId, exportId, format, appliedFilters }),
@@ -160,7 +167,13 @@ async function resumeReport() {
     snapshot.value = completed.id;
     await loadReport();
     if (openingLink || detached) return;
-    if (saved.exportId && canExport.value && (saved.format === "pdf" || saved.format === "xlsx"))
+    if (
+      saved.exportId &&
+      canExport.value &&
+      (saved.format === "pdf" ||
+        saved.format === "xlsx" ||
+        (saved.format === "register" && canDownloadRegister.value))
+    )
       await exportReport(saved.format, saved.exportId);
     else sessionStorage.removeItem(storageKey());
   } catch (error) {
@@ -254,8 +267,9 @@ async function loadReport() {
   }
 }
 
-async function exportReport(format: "xlsx" | "pdf", resumeId?: string) {
-  if (!report.value || !canExport.value) return;
+async function exportReport(format: ExportFormat, resumeId?: string) {
+  if (!report.value || !canExport.value || (format === "register" && !canDownloadRegister.value))
+    return;
   openingLink = false;
   preparedExport.value = undefined;
   exportingFormat.value = format;
@@ -269,7 +283,10 @@ async function exportReport(format: "xlsx" | "pdf", resumeId?: string) {
     const task = resumeId
       ? await api.request<ReportJob>(jobsPath.value + "/" + encodeURIComponent(resumeId))
       : await api.request<ReportJob>(
-          `${jobsPath.value}/${snapshot.value}/exports?format=${format}`,
+          format === "register"
+            ? "/api/admissions/reports/detailed-export/jobs?format=pdf" +
+                (appliedFilters ? "&" + appliedFilters : "")
+            : `${jobsPath.value}/${snapshot.value}/exports?format=${format}`,
           { method: "POST" },
         );
     if (!resumeId) notifyTasksChanged();
@@ -334,11 +351,12 @@ function downloadBlob(reportBlob: Blob, fileName: string) {
   URL.revokeObjectURL(downloadUrl);
 }
 
-function exportFileName(code: AdmissionsReportDefinition["code"], format: "xlsx" | "pdf") {
+function exportFileName(code: AdmissionsReportDefinition["code"], format: ExportFormat) {
   const timestamp = new Date()
     .toISOString()
     .replace(/[-:]/g, "")
     .replace(/\.\d{3}Z$/, "Z");
+  if (format === "register") return `admissions-application-register-${timestamp}.pdf`;
   return `${code.toLowerCase().replaceAll("_", "-")}-${timestamp}.${format}`;
 }
 
@@ -420,6 +438,17 @@ function exportIcon(format: "XLSX" | "PDF") {
             >Exports include the full report for the applied filters. Up to 5,000 rows for PDF or
             50,000 for Excel, with a 16 MiB file limit. Results expire after 30 minutes.</span
           >
+        </template>
+        <template #right>
+          <UButton
+            v-if="canDownloadRegister"
+            label="Detailed register PDF"
+            icon="i-lucide-file-down"
+            variant="outline"
+            :loading="exportingFormat === 'register'"
+            :disabled="loading || Boolean(exportingFormat) || !snapshot"
+            @click="exportReport('register')"
+          />
         </template>
       </UDashboardToolbar>
     </template>

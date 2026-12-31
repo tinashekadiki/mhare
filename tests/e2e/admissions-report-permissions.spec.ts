@@ -103,3 +103,66 @@ test("a summary reader opens the assigned admissions report without export or ca
   );
   expect(submissions).toBe(1);
 });
+
+test("an application reviewer downloads the detailed register from Applicant registers", async ({
+  page,
+}) => {
+  const userId = "00000000-0000-4000-8000-000000000098";
+  await installStaffSession(page, userId, "reviewer@example.test");
+  await page.route("**/api/core/me", (route) =>
+    route.fulfill({
+      json: {
+        user: { id: userId, keycloakUserId: userId, displayName: "Reviewer", status: "ACTIVE" },
+        realmRoles: [],
+        roleAssignments: [],
+        operationalAccess: true,
+        effectivePermissionCodes: ["ADMISSIONS_APPLICATION_REVIEW"],
+      },
+    }),
+  );
+  await page.route(academicPageRoute, (route) =>
+    fulfillAcademicPage(route, { json: { academicYears: [], academicPeriods: [], intakes: [] } }),
+  );
+  await page.route("**/api/admissions/reports/lookups/**", (route) =>
+    route.fulfill({ json: { items: [], totalElements: 0 } }),
+  );
+  const jobs = "**/api/admissions/reports/APPLICANT_REGISTERS/jobs";
+  await page.route(jobs, (route) =>
+    route.fulfill({ json: { id: "snapshot", state: "SUCCEEDED" } }),
+  );
+  await page.route(jobs + "/snapshot/page?**", (route) =>
+    route.fulfill({
+      json: {
+        definition: {
+          code: "APPLICANT_REGISTERS",
+          family: "Applicant registers",
+          title: "Applicant status registers",
+          description: "",
+          formats: ["SCREEN", "PDF", "XLSX"],
+          variants: [],
+        },
+        generatedAt: "2026-12-01T12:00:00Z",
+        metrics: [],
+        columns: [{ key: "application", label: "Application" }],
+        rows: [["A001"]],
+        totalElements: 1,
+        chart: [],
+        notes: [],
+      },
+    }),
+  );
+  await page.route("**/api/admissions/reports/detailed-export/jobs?format=pdf", (route) => {
+    expect(route.request().method()).toBe("POST");
+    return route.fulfill({ status: 202, json: { id: "detail", state: "QUEUED" } });
+  });
+  await page.route(jobs + "/detail", (route) =>
+    route.fulfill({ json: { id: "detail", state: "SUCCEEDED", format: "D_PDF" } }),
+  );
+  await page.route(jobs + "/detail/file", (route) =>
+    route.fulfill({ contentType: "application/pdf", body: "%PDF-1.4\n%%EOF" }),
+  );
+  await page.goto("/operations/admissions-reports/applicant-registers");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Detailed register PDF" }).click({ timeout: 30000 });
+  expect((await download).suggestedFilename()).toMatch(/^admissions-application-register-.*\.pdf$/);
+});
