@@ -55,7 +55,8 @@ public class StudentFinancialClearanceEvaluatedEventListener {
             event.reason(),
             event.clearanceEvaluationId(),
             event.sourceVersion(),
-            event.evaluatedAt()));
+            event.evaluatedAt()),
+        event.requestEventId());
     inbox.markProcessed(event.eventId(), clock.instant());
   }
 

@@ -231,6 +231,17 @@ class RegistrationEligibilityProjectionServiceTest {
                 NOW.plusSeconds(60)));
 
     assertEquals(true, updated.isCleared());
+    var requestId = UUID.randomUUID();
+    updated.associateRequest(requestId);
+    updated.associateRequest(requestId);
+    assertThrows(IllegalStateException.class, () -> updated.associateRequest(UUID.randomUUID()));
+    when(clearances
+            .findByStudentIdAndProgrammeEnrolmentIdAndAcademicPeriodIdAndRequestEventIdAndDeletedAtIsNull(
+                student.getId(), enrolment.getId(), periodId, requestId))
+        .thenReturn(Optional.of(updated));
+    assertEquals(
+        updated,
+        service.clearanceForRequest(student.getId(), enrolment.getId(), periodId, requestId));
     assertEquals("CLEARED", updated.getClearanceCode());
     assertEquals(2, updated.getSourceVersion());
   }

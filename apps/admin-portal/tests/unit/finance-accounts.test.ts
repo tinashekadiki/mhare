@@ -49,6 +49,13 @@ async function render() {
     if (path.includes("/statement"))
       return {
         account,
+        latestClearance: {
+          cleared: false,
+          reason: "Balance exceeds threshold",
+          outstandingBaseAmount: 93,
+          maximumOutstandingBaseAmount: 15,
+          evaluatedAt: "2026-08-01T09:00:00Z",
+        },
         lines: ["INVOICE", "PAYMENT", "CREDIT_NOTE", "PAYMENT_REVERSAL"].map((lineType, index) => ({
           lineType,
           reference: "REF-" + index,
@@ -87,6 +94,9 @@ it("shows full totals and queries subsequent pages, search and account statement
   await wrapper.get("tbody button").trigger("click");
   await flushPromises();
   expect(wrapper.text()).toContain("USD balance");
+  expect(wrapper.text()).toContain("Balance exceeds threshold");
+  expect(wrapper.text()).toContain("93.00");
+  expect(wrapper.text()).toContain("15.00");
   await clickButton(wrapper, "Refresh");
   expect(request.mock.calls.filter(([path]) => path.endsWith("/statement"))).toHaveLength(2);
   wrapper.unmount();

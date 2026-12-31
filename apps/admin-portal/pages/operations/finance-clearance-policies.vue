@@ -76,8 +76,18 @@ function openDrawer() {
   drawerOpen.value = true;
 }
 
+const invalidValidity = computed(() => !!form.validUntil && form.validUntil <= form.validFrom);
+const canCreate = computed(
+  () =>
+    !!form.code.trim() &&
+    !!form.name.trim() &&
+    !!form.validFrom &&
+    Number.isFinite(form.maximumOutstandingBaseAmount) &&
+    form.maximumOutstandingBaseAmount >= 0 &&
+    !invalidValidity.value,
+);
 async function createPolicy() {
-  if (!form.code.trim() || !form.name.trim() || form.maximumOutstandingBaseAmount < 0) return;
+  if (!canCreate.value || saving.value) return;
   saving.value = true;
   try {
     await api.request("/api/finance/registration-clearance-policies", {
@@ -181,6 +191,14 @@ bindWorkflow(
       <UDashboardNavbar title="Registration clearance policies">
         <template #right>
           <UButton
+            label="Refresh"
+            icon="i-lucide-refresh-cw"
+            color="neutral"
+            variant="outline"
+            :loading="loading"
+            @click="loadWorkspace"
+          />
+          <UButton
             v-if="canManage"
             label="New policy"
             icon="i-lucide-plus"
@@ -198,11 +216,7 @@ bindWorkflow(
           icon="i-lucide-triangle-alert"
           :description="loadError"
         />
-        <div v-if="loading" class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          <USkeleton v-for="index in 3" :key="index" class="h-44" />
-        </div>
         <EmharePaginatedTable
-          v-else-if="policies.total"
           class="rounded-lg border border-default"
           :data="policies.items"
           :total-records="policies.total"
@@ -251,15 +265,13 @@ bindWorkflow(
                 :loading="saving"
                 @click="decide(policy, 'retire')"
               /></div></template
-          ><template #empty>No clearance policy configured.</template></EmharePaginatedTable
+          ><template #empty>
+            <span v-if="!loadError"
+              >No clearance policy configured. Registrations requiring clearance remain
+              blocked.</span
+            >
+          </template></EmharePaginatedTable
         >
-        <UAlert
-          v-else
-          color="warning"
-          icon="i-lucide-shield-alert"
-          title="No clearance policy configured"
-          description="Registration requiring clearance is blocked until a policy is active."
-        />
       </div>
     </template>
   </UDashboardPanel>
@@ -294,8 +306,15 @@ bindWorkflow(
           ><UInput v-model="form.validFrom" class="w-full" type="datetime-local"
         /></UFormField>
         <UFormField label="Valid until"
-          ><UInput v-model="form.validUntil" class="w-full" type="datetime-local"
+          ><UInput
+            :min="form.validFrom"
+            v-model="form.validUntil"
+            class="w-full"
+            type="datetime-local"
         /></UFormField>
+        <p v-if="invalidValidity" role="alert" class="text-sm text-error sm:col-span-2">
+          End date must be after the start date.
+        </p>
       </div>
     </template>
     <template #footer>
@@ -307,6 +326,7 @@ bindWorkflow(
           @click="drawerOpen = false"
         /><UButton
           label="Create draft policy"
+          :disabled="!canCreate"
           color="primary"
           :loading="saving"
           @click="createPolicy"

@@ -121,6 +121,12 @@ public class RegistrationEligibilityProjectionService {
 
   @Transactional
   public StudentFinancialClearanceProjection project(FinancialClearanceProjection command) {
+    return project(command, null);
+  }
+
+  @Transactional
+  public StudentFinancialClearanceProjection project(
+      FinancialClearanceProjection command, UUID requestEventId) {
     StudentProgrammeEnrolment enrolment = requireEnrolment(command.programmeEnrolmentId());
     requireOwnership(command.studentId(), enrolment);
     StudentFinancialClearanceProjection projection =
@@ -146,7 +152,17 @@ public class RegistrationEligibilityProjectionService {
           command.sourceVersion(),
           command.checkedAt() == null ? clock.instant() : command.checkedAt());
     }
+    projection.associateRequest(requestEventId);
     return clearances.save(projection);
+  }
+
+  @Transactional(readOnly = true)
+  public StudentFinancialClearanceProjection clearanceForRequest(
+      UUID studentId, UUID enrolmentId, UUID periodId, UUID requestId) {
+    return clearances
+        .findByStudentIdAndProgrammeEnrolmentIdAndAcademicPeriodIdAndRequestEventIdAndDeletedAtIsNull(
+            studentId, enrolmentId, periodId, requestId)
+        .orElse(null);
   }
 
   @Transactional(readOnly = true)

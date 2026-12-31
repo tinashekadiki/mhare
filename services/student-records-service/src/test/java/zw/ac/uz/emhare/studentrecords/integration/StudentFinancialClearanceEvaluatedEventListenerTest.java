@@ -45,7 +45,8 @@ class StudentFinancialClearanceEvaluatedEventListenerTest {
 
     ArgumentCaptor<FinancialClearanceProjection> captured =
         ArgumentCaptor.forClass(FinancialClearanceProjection.class);
-    verify(projections).project(captured.capture());
+    verify(projections)
+        .project(captured.capture(), org.mockito.ArgumentMatchers.eq(event.requestEventId()));
     assertThat(captured.getValue().sourceClearanceId()).isEqualTo(event.clearanceEvaluationId());
     assertThat(captured.getValue().cleared()).isTrue();
     verify(inbox).markProcessed(event.eventId(), NOW);

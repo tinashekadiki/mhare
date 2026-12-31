@@ -16,4 +16,8 @@ public interface StudentFinancialClearanceProjectionRepository
   Optional<StudentFinancialClearanceProjection>
       findFirstByStudentIdAndProgrammeEnrolmentIdAndAcademicPeriodIdAndDeletedAtIsNullOrderByCheckedAtDesc(
           UUID studentId, UUID programmeEnrolmentId, UUID academicPeriodId);
+
+  Optional<StudentFinancialClearanceProjection>
+      findByStudentIdAndProgrammeEnrolmentIdAndAcademicPeriodIdAndRequestEventIdAndDeletedAtIsNull(
+          UUID studentId, UUID programmeEnrolmentId, UUID academicPeriodId, UUID requestEventId);
 }

@@ -815,14 +815,16 @@ test("presents the governed billing, collections, corrections, and student accou
         description: "2026 semester 2 registration tuition",
         quantity: 1,
         transactionCurrencyCode: "USD",
-        transactionUnitAmount: 100,
+        grossTransactionAmount: 110,
+        transactionDiscountAmount: 10,
+        transactionUnitAmount: 110,
         transactionAmount: 100,
         baseCurrencyCode: "USD",
         exchangeRateId: null,
         baseUnitAmount: 100,
         baseAmount: 100,
         effectiveAt: "2026-08-02T08:00:00Z",
-        status: "PENDING_APPROVAL",
+        status: "APPROVED",
         preparedByUserId: randomUUID(),
         submittedAt: "2026-08-02T08:01:00Z",
         approvedByUserId: null,
@@ -842,8 +844,12 @@ test("presents the governed billing, collections, corrections, and student accou
         studentNumber: "R260042A",
         transactionCurrencyCode: "USD",
         baseCurrencyCode: "USD",
-        grossTransactionAmount: 100,
-        grossBaseAmount: 100,
+        grossTransactionAmount: 110,
+        grossBaseAmount: 110,
+        transactionDiscountAmount: 10,
+        netTransactionAmount: 100,
+        netBaseAmount: 100,
+        outstandingAmount: 60,
         invoiceDate: "2026-08-02",
         dueDate: "2026-08-31",
         status: "POSTED",
@@ -897,6 +903,7 @@ test("presents the governed billing, collections, corrections, and student accou
         payerName: "Tariro Moyo",
         providerCode: "BANK",
         providerTransactionReference: "BANK-000042",
+        availableAmount: 25,
         paymentChannel: "BANK_TRANSFER",
         transactionCurrencyCode: "USD",
         transactionAmount: 40,
@@ -987,6 +994,13 @@ test("presents the governed billing, collections, corrections, and student accou
     baseBalance: 50,
   };
   const statement = {
+    latestClearance: {
+      cleared: false,
+      outstandingBaseAmount: 50,
+      maximumOutstandingBaseAmount: 20,
+      evaluatedAt: "2026-08-05T12:00:00Z",
+      reason: "Balance exceeds the approved limit.",
+    },
     account,
     lines: [
       {
@@ -1063,13 +1077,56 @@ test("presents the governed billing, collections, corrections, and student accou
     fulfillFinancePage(route, { json: statement }),
   );
 
+  let posted: unknown;
+  let allocated: unknown;
+  await page.route("**/api/finance/billing/invoices", async (route) => {
+    posted = route.request().postDataJSON();
+    await route.fulfill({ json: billingRegister.invoices[0] });
+  });
+  await page.route(
+    `**/api/finance/collections/payments/${paymentId}/allocations`,
+    async (route) => {
+      allocated = route.request().postDataJSON();
+      await route.fulfill({ json: collectionsRegister.allocations[0] });
+    },
+  );
   await page.goto("/operations/finance-billing");
   await expect(page.getByText("EMH-BEV-0000000042")).toBeVisible();
-  await page.getByRole("tab", { name: /Invoices/ }).click();
-  await expect(page.getByText("EMH-INV-0000000042")).toBeVisible();
+  await page.getByRole("checkbox", { name: "Select EMH-BEV-0000000042" }).click();
+  await page.getByRole("button", { name: "Post selected invoice" }).click();
+  const preview = page.getByRole("region", { name: "Post invoice" });
+  await expect(preview.getByText("Student R260042A")).toBeVisible();
+  await expect(preview.getByText("US$10.00", { exact: true })).toBeVisible();
+  await preview.getByRole("textbox", { name: "Posting evidence" }).fill("Verified tuition");
+  await preview.getByRole("button", { name: "Post invoice", exact: true }).click();
+  await expect(preview).toBeHidden();
+  expect(posted).toMatchObject({
+    billingEventIds: [billingRegister.billingEvents[0]!.id],
+    postingReason: "Verified tuition",
+  });
+  await expect(page.getByRole("button", { name: "Sort by Outstanding" })).toBeVisible();
+  await expect(page.getByText("US$60.00", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "EMH-INV-0000000042" })).toBeVisible();
 
   await page.goto("/operations/finance-collections");
   await expect(page.getByText("EMH-SPY-0000000042", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Payment actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Reverse payment" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Allocate to invoice" }).click();
+  await page.getByRole("combobox", { name: "Matching posted invoice" }).click();
+  await page.getByRole("option", { name: /USD 60.00 outstanding/ }).click();
+  const amount = page.getByRole("spinbutton", { name: "Transaction amount" });
+  await expect(amount).toHaveValue("25");
+  await expect(page.getByRole("option", { name: /USD 60.00 outstanding/ })).toBeHidden();
+  await amount.click();
+  await amount.fill("26");
+  await expect(page.getByText(/Maximum allocation/)).toBeVisible();
+  await amount.fill("25");
+  await page.getByRole("textbox", { name: "Allocation evidence" }).fill("Confirmed deposit");
+  await page.getByRole("button", { name: "Allocate payment", exact: true }).click();
+  await expect
+    .poll(() => allocated)
+    .toMatchObject({ invoiceId, transactionAmount: 25, expectedPaymentVersion: 1 });
   await page.getByRole("tab", { name: /Allocations/ }).click();
   await expect(page.getByText("EMH-SAL-0000000042")).toBeVisible();
 
@@ -1085,6 +1142,8 @@ test("presents the governed billing, collections, corrections, and student accou
   const studentStatement = page.getByRole("region", { name: "Student statement" });
   await page.getByRole("button", { name: "View statement" }).click();
   await expect(studentStatement).toBeVisible();
+  await expect(studentStatement.getByText("Balance exceeds the approved limit.")).toBeVisible();
+  await expect(studentStatement.getByText("Limit US$20.00")).toBeVisible();
 
   await expect(
     page.getByRole("heading", {
@@ -1105,5 +1164,28 @@ test("presents the governed billing, collections, corrections, and student accou
   await expect(studentStatement).toBeVisible();
   await studentStatement.getByRole("button", { name: "Back" }).click();
   await expect(studentStatement).toBeHidden();
+  await page.route("**/api/finance/registers/clearancePolicies?**", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: randomUUID(),
+            code: "REG-TEST",
+            name: "Zero balance",
+            academicPeriodId: null,
+            maximumOutstandingBaseAmount: 0,
+            status: "ACTIVE",
+            validFrom: "2026-01-01T00:00:00Z",
+          },
+        ],
+        totalElements: 1,
+      },
+    }),
+  );
+  await page.goto("/operations/finance-clearance-policies");
+  await expect(page.getByRole("columnheader", { name: /USD threshold/ })).toBeVisible();
+  await expect(page.getByRole("cell", { name: /Zero balance/ })).toBeVisible();
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(page.getByText("Institution default", { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });

@@ -41,6 +41,15 @@ public class StudentFinancialClearanceProjection extends AuditableEntity {
   @Column(nullable = false, length = 1000)
   private String reason;
 
+  @Column(name = "request_event_id", updatable = false)
+  private UUID requestEventId;
+
+  public void associateRequest(UUID requestId) {
+    if (requestEventId != null && !requestEventId.equals(requestId))
+      throw new IllegalStateException("Finance clearance belongs to another request.");
+    requestEventId = requestId;
+  }
+
   @Column(name = "source_clearance_id", nullable = false)
   private UUID sourceClearanceId;
 

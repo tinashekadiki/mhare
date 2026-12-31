@@ -264,6 +264,31 @@ bindWorkflow(
                 </p>
               </div>
             </div>
+            <section
+              class="border-b border-muted px-4 py-3 text-sm"
+              aria-label="Latest registration clearance"
+            >
+              <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <h3 class="font-medium">Last registration clearance</h3>
+                <template v-if="statement.latestClearance">
+                  <EmhareStatusPill
+                    :tone="statement.latestClearance.cleared ? 'success' : 'warning'"
+                    :label="statement.latestClearance.cleared ? 'Cleared' : 'Not cleared'"
+                  />
+                  <span>Balance {{ money(statement.latestClearance.outstandingBaseAmount) }}</span>
+                  <span v-if="statement.latestClearance.maximumOutstandingBaseAmount !== null"
+                    >Limit {{ money(statement.latestClearance.maximumOutstandingBaseAmount) }}</span
+                  >
+                  <time class="text-muted" :datetime="statement.latestClearance.evaluatedAt">{{
+                    date(statement.latestClearance.evaluatedAt)
+                  }}</time>
+                </template>
+                <span v-else class="text-muted">No evaluation recorded</span>
+              </div>
+              <p v-if="statement.latestClearance" class="mt-1 text-muted">
+                {{ statement.latestClearance.reason }}
+              </p>
+            </section>
             <EmharePaginatedTable
               :data="statement.lines"
               :ui="{ th: 'px-3 py-2', td: 'px-3 py-2 tabular-nums' }"

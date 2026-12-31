@@ -87,7 +87,7 @@ it("queries card pages, debounces text, sorts, changes sizes and recovers from e
 it.each([
   ["exchangeRates", "ZWG · USD"],
   ["catalogues", "TUITION"],
-  ["invoices", "INV"],
+  ["invoices", "USD 12.00 outstanding"],
   ["invoiceLines", "Line 3"],
   ["applicationOptions", "TUITION · Tuition · USD 15.00"],
 ])("formats %s with a scoped remote choice", async (resource, label) => {
@@ -104,6 +104,7 @@ it.each([
       code: "TUITION",
       name: "Tuition",
       invoiceNumber: "INV",
+      outstandingAmount: 12,
       lineNumber: 3,
       transactionCurrencyCode: "USD",
       totalTransactionAmount: 15,

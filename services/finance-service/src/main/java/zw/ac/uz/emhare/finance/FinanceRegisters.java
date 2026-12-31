@@ -35,7 +35,7 @@ public class FinanceRegisters {
               """
 select r.id,r.event_number,r.student_number,r.student_finance_account_id,a.account_number,
 r.description,r.source_service,r.source_line_reference,c.code fee_code,l.rule_version fee_rule_version,
-r.quantity,r.transaction_currency_code,r.transaction_amount,r.base_amount,r.status,r.effective_at,r.submitted_at,r.version
+r.quantity,r.gross_transaction_amount,r.transaction_discount_amount,r.transaction_currency_code,r.transaction_amount,r.base_amount,r.status,r.effective_at,r.submitted_at,r.version
 from finance_billing_events r join student_finance_accounts a on a.id=r.student_finance_account_id
 join finance_fee_catalogues c on c.id=r.fee_catalogue_id join finance_fee_rules l on l.id=r.fee_rule_id
 where r.deleted_at is null
@@ -56,12 +56,26 @@ from finance_billing_policies r join finance_fee_catalogues c on c.id=r.fee_cata
           new Report(
               """
 select r.id,r.invoice_number,r.student_number,r.student_finance_account_id,a.account_number,
-r.transaction_currency_code,r.gross_transaction_amount,r.gross_base_amount,r.due_date,r.posted_at,r.status,
+r.transaction_currency_code,r.gross_transaction_amount,r.gross_base_amount,
+r.net_transaction_amount,r.net_base_amount,r.transaction_discount_amount,
+r.net_transaction_amount - coalesce(allocated.amount,0) - coalesce(credited.amount,0) outstanding_amount,
+r.due_date,r.posted_at,r.status,
 (select count(*) from finance_invoice_lines l where l.invoice_id=r.id and l.deleted_at is null) line_count
-from finance_invoices r join student_finance_accounts a on a.id=r.student_finance_account_id where r.deleted_at is null
+from finance_invoices r join student_finance_accounts a on a.id=r.student_finance_account_id
+left join (
+  select x.invoice_id,sum(x.transaction_amount) amount from student_payment_allocations x
+  where x.deleted_at is null and not exists (
+    select 1 from student_payment_allocation_reversals v where v.allocation_id=x.id and v.deleted_at is null)
+  group by x.invoice_id
+) allocated on allocated.invoice_id=r.id
+left join (
+  select invoice_id,sum(transaction_amount) amount from finance_credit_notes
+  where status='POSTED' and deleted_at is null group by invoice_id
+) credited on credited.invoice_id=r.id
+where r.deleted_at is null
 """,
               "invoice_number student_number account_number transaction_currency_code"
-                  + " gross_transaction_amount gross_base_amount due_date status",
+                  + " gross_transaction_amount gross_base_amount net_transaction_amount net_base_amount outstanding_amount transaction_discount_amount due_date status",
               "posted_at desc");
       case "invoiceLines" ->
           new Report(
@@ -124,15 +138,23 @@ select id,invoice_id,line_number,fee_code,description,transaction_currency_code,
 select r.id,r.payment_number,r.payer_name,r.provider_code,r.provider_transaction_reference,r.payment_channel,
 a.id student_finance_account_id,a.account_number,a.student_number,r.transaction_currency_code,r.transaction_amount,
 r.base_amount,r.paid_at,r.rating_status,r.reconciliation_status,r.version,
+case when v.id is null and r.reconciliation_status='RECONCILED' and a.id is not null
+then r.transaction_amount-coalesce(allocated.amount,0) else 0 end available_amount,
 (a.id is null) in_suspense,(v.id is not null) reversed,v.id reversal_id,b.receipt_number,b.id receipt_id
 from student_account_payments r
 left join student_payment_suspense_resolutions s on s.payment_id=r.id and s.deleted_at is null
 left join student_finance_accounts a on a.id=coalesce(r.student_finance_account_id,s.student_finance_account_id)
 left join student_payment_reversals v on v.payment_id=r.id and v.deleted_at is null
 left join student_payment_receipts b on b.payment_id=r.id and b.deleted_at is null
+left join (
+  select x.payment_id,sum(x.transaction_amount) amount from student_payment_allocations x
+  where x.deleted_at is null and not exists (
+    select 1 from student_payment_allocation_reversals v where v.allocation_id=x.id and v.deleted_at is null)
+  group by x.payment_id
+) allocated on allocated.payment_id=r.id
 where r.deleted_at is null
 """,
-              "payment_number payer_name account_number transaction_amount base_amount"
+              "payment_number payer_name account_number transaction_amount base_amount available_amount"
                   + " reconciliation_status receipt_number provider_code"
                   + " provider_transaction_reference paid_at rating_status student_number"
                   + " transaction_currency_code",
@@ -342,6 +364,8 @@ from student_financial_clearance_policies where deleted_at is null
       bindings.add(parameters.get("sourceCurrencyCode"));
     }
     if (resource.equals("invoices")) {
+      if (Boolean.parseBoolean(parameters.get("openOnly")))
+        scope.append(" and outstanding_amount>0");
       if (parameters.containsKey("accountId")) {
         scope.append(" and student_finance_account_id=?");
         bindings.add(UUID.fromString(parameters.get("accountId")));
@@ -388,7 +412,7 @@ from student_financial_clearance_policies where deleted_at is null
         Boolean.parseBoolean(parameters.get("lookup"))
             ? switch (resource) {
               case "invoices" ->
-                  "id,invoice_number,student_number,transaction_currency_code,gross_transaction_amount";
+                  "id,invoice_number,student_number,transaction_currency_code,gross_transaction_amount,net_transaction_amount,outstanding_amount";
               case "invoiceLines" ->
                   "id,line_number,fee_code,transaction_currency_code,transaction_amount";
               case "exchangeRates" ->

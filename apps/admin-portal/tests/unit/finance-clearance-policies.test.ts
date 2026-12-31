@@ -343,3 +343,33 @@ describe("Finance registration clearance policies", () => {
     expect(vm.drawerOpen).toBe(false);
   });
 });
+
+it("keeps the policy register visible when empty and can refresh it", async () => {
+  const wrapper = await render();
+  expect(wrapper.find("table").exists()).toBe(true);
+  request.mockClear();
+  await wrapper
+    .findAll("button")
+    .find((button) => button.text() === "Refresh")!
+    .trigger("click");
+  await flushPromises();
+  expect(request).toHaveBeenCalledWith(expect.stringContaining("registers/clearancePolicies"));
+});
+it("blocks invalid dates and empty thresholds before saving clearance policy", async () => {
+  const wrapper = await render();
+  const vm = wrapper.vm as unknown as Record<string, any>;
+  vm.openDrawer();
+  Object.assign(vm.form, {
+    code: "CLEAR",
+    name: "Policy",
+    validFrom: "2027-01-02T12:00",
+    validUntil: "2027-01-01T12:00",
+  });
+  await vm.createPolicy();
+  await flushPromises();
+  expect(wrapper.text()).toContain("End date must be after the start");
+  vm.form.validUntil = "";
+  vm.form.maximumOutstandingBaseAmount = "";
+  await vm.createPolicy();
+  expect(request.mock.calls.filter(([, options]) => options?.method)).toHaveLength(0);
+});

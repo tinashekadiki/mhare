@@ -440,6 +440,11 @@ public class RegistrationSession extends AuditableEntity {
     return eligibilityCheckedAt;
   }
 
+  public static UUID clearanceRequestId(UUID registrationId, int sequence) {
+    String identity = "financial-clearance-requested:v1:" + registrationId + ":" + sequence;
+    return UUID.nameUUIDFromBytes(identity.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+  }
+
   public int getFinancialClearanceRequestSequence() {
     return financialClearanceRequestSequence;
   }
