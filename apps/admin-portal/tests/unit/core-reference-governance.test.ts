@@ -508,7 +508,26 @@ describe("Core reference and access governance", () => {
     await navigate("Users");
     expect(wrapper.text()).not.toContain("Legacy access");
     expect(wrapper.text()).not.toContain("Manage roles");
+    context.request.mockResolvedValueOnce({
+      grants: [
+        {
+          roleName: "Admissions Officer",
+          permissionName: "Dispatch admission offers",
+          groupPath: null,
+          scopeType: "INSTITUTION",
+        },
+      ],
+      conflicts: [],
+    });
     await clickButton(wrapper, "Edit profile");
+    expect(wrapper.text()).toContain("Admissions Officer");
+    const editor = wrapper.getComponent({ name: "EmhareUserAssignments" });
+    expect(editor.props("showEmpty")).toBe(false);
+    const changes = { invalid: false, selections: [], removals: ["direct-id"] };
+    editor.vm.$emit("change", changes);
+    await clickButton(wrapper, "Effective access");
+    expect(wrapper.text()).toContain("Dispatch admission offers");
+    expect((wrapper.vm as any).pendingRoles).toEqual(changes);
     expect(wrapper.text()).toContain("Roles");
     expect(wrapper.text()).toContain("Audit");
   });

@@ -3657,17 +3657,21 @@ bindCompactAction(
                 class="w-fit max-w-full"
                 variant="link"
               />
-              <EmhareUserAssignments
-                v-if="canAssignRoles"
-                v-show="userPanel === 'roles'"
+              <EmhareUserEffectiveAccess
+                v-if="canInspectAccess"
                 :key="userForm.id"
                 :user-id="userForm.id"
-                @change="pendingRoles = $event"
-              />
-              <EmhareUserEffectiveAccess
-                v-if="canInspectAccess && userPanel === 'effective'"
-                :user-id="userForm.id"
-              />
+                :panel="userPanel"
+              >
+                <template #assignments="{ showEmpty }">
+                  <EmhareUserAssignments
+                    v-if="canAssignRoles"
+                    :user-id="userForm.id"
+                    :show-empty="showEmpty"
+                    @change="pendingRoles = $event"
+                  />
+                </template>
+              </EmhareUserEffectiveAccess>
               <template v-if="userPanel === 'audit'">
                 <UTabs
                   v-if="canReadSessions"

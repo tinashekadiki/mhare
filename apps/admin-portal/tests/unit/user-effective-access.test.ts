@@ -71,3 +71,81 @@ it("retains the exact scope reference when the academic lookup is unavailable", 
   expect(view.text()).toContain("faculty");
   view.unmount();
 });
+
+const direct = {
+  roleName: "Admissions Officer",
+  groupPath: null,
+  scopeType: "INSTITUTION",
+  permissionName: "Approve admission offers",
+};
+it("shows one read-only role per source and scope and preserves permission provenance", async () => {
+  request.mockResolvedValueOnce({
+    grants: [
+      direct,
+      { ...direct, permissionName: "Dispatch admission offers" },
+      { ...direct },
+      { ...direct, groupPath: "/staff" },
+      { ...direct, groupPath: "/registry" },
+      { ...direct, scopeType: "SELF" },
+    ],
+    conflicts: [],
+  });
+  const view = mount(EmhareUserEffectiveAccess, {
+    props: { userId: "one", panel: "roles" },
+    global: { stubs: operationalStubs },
+  });
+  await flushPromises();
+  expect(view.findAll("tbody tr")).toHaveLength(4);
+  const row = view.get("tbody tr");
+  expect(row.text()).toContain("Admissions Officer");
+  expect(row.text()).toContain("Direct");
+  expect(view.text()).not.toContain("Legacy");
+  expect(row.text()).toContain("Institution-wide");
+  expect(view.text()).toContain("Own records");
+  expect(view.text()).toContain("Group · /staff");
+  expect(view.text()).toContain("Group · /registry");
+  expect(view.find("button").exists()).toBe(false);
+  await view.setProps({ panel: "effective" });
+  expect(view.findAll("tbody tr")).toHaveLength(5);
+  expect(view.text()).not.toContain("Legacy");
+  await view.get("input").setValue("legacy");
+  expect(view.text()).toContain("No matching permissions");
+  await view.get("input").setValue("direct");
+  expect(view.findAll("tbody tr")).toHaveLength(3);
+  expect(view.get("tbody tr").text()).toContain("Direct");
+  expect(request).toHaveBeenCalledTimes(1);
+  view.unmount();
+});
+
+it("withholds the empty state until access is verified, including on retry", async () => {
+  request
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce({ grants: [], conflicts: [] });
+  const view = mount(EmhareUserEffectiveAccess, {
+    props: { userId: "one", panel: "roles" },
+    slots: { assignments: ({ showEmpty }) => (showEmpty ? "No assignments" : "") },
+    global: { stubs: operationalStubs },
+  });
+  expect(view.text()).not.toContain("No assignments");
+  await flushPromises();
+  expect(view.text()).toContain("Could not verify");
+  expect(view.text()).not.toContain("No assignments");
+  await view.get("button").trigger("click");
+  await flushPromises();
+  expect(view.text()).toContain("No assignments");
+  expect(view.text()).not.toContain("Active roles");
+  view.unmount();
+});
+
+it("distinguishes direct grants from group paths when the directory lookup fails", async () => {
+  request.mockResolvedValueOnce(access).mockResolvedValueOnce({ items: [] });
+  const view = mountUser();
+  await flushPromises();
+  await view.setProps({ panel: "roles" });
+  expect(view.findAll("tbody tr")).toHaveLength(3);
+  expect(view.text()).toContain("Group · /staff");
+  expect(view.text()).toContain("faculty");
+  expect(view.text()).not.toContain("Legacy");
+  expect(view.text()).toContain("Direct");
+  view.unmount();
+});

@@ -5,12 +5,14 @@ import { registerRecordsById } from "../../../utils/register-page";
 type Permission = {
   permissionName: string;
   roleName: string;
-  groupPath?: string;
+  groupPath?: string | null;
   scopeType: string;
   scopeId?: string;
 };
 type Inspection = { grants: Permission[]; conflicts: { message: string }[] };
-const props = defineProps<{ userId: string }>();
+const props = withDefaults(defineProps<{ userId: string; panel?: string }>(), {
+  panel: "effective",
+});
 const api = useEmhareApi();
 const access = ref<Inspection>();
 const units = ref<Record<string, string>>({});
@@ -40,7 +42,7 @@ watch(
       ).catch(() => []);
       if (stale) return;
       units.value = Object.fromEntries(labels.map((unit) => [unit.id, unit.name]));
-      access.value = result;
+      access.value = { ...result, grants: distinctGrants(result.grants, true) };
     } catch {
       if (!stale) failed.value = true;
     }
@@ -52,21 +54,52 @@ function scope(grant: Permission) {
   if (grant.scopeType === "SELF") return "Own records";
   return grant.scopeId && (units.value[grant.scopeId] || grant.scopeId);
 }
+function sourceLabel(grant: Permission) {
+  return grant.groupPath ? "Group · " + grant.groupPath : "Direct";
+}
+function distinctGrants(grants: Permission[], includePermission: boolean) {
+  const unique = new Map<string, Permission>();
+  for (const grant of grants) {
+    const key = JSON.stringify([
+      grant.roleName,
+      grant.groupPath,
+      grant.scopeType,
+      grant.scopeId,
+      includePermission ? grant.permissionName : null,
+    ]);
+    unique.set(key, grant);
+  }
+  return [...unique.values()];
+}
+const activeRoles = computed(() => distinctGrants(access.value!.grants, false));
+const roleColumns = [
+  { accessorKey: "roleName", header: "Role", enableHiding: false },
+  { accessorKey: "source", header: "Source", enableHiding: false },
+  { accessorKey: "scope", header: "Scope", enableHiding: false },
+];
 const columns = [
   { accessorKey: "permissionName", header: "Permission", enableHiding: false },
   { accessorKey: "roleName", header: "Granted through", enableHiding: false },
   { accessorKey: "scope", header: "Scope", enableHiding: false },
 ];
-const queryFields = { roleName: ["roleName", "groupPath"], scope };
+const queryFields = {
+  roleName: (grant: Permission) => [grant.roleName, sourceLabel(grant)].join(" "),
+  source: sourceLabel,
+  scope,
+};
 const filtered = computed(() => {
   const term = search.value.trim().toLowerCase();
   return access.value!.grants.filter((g) =>
-    [g.permissionName, g.roleName, g.groupPath, scope(g)].join(" ").toLowerCase().includes(term),
+    [g.permissionName, g.roleName, sourceLabel(g), scope(g)].join(" ").toLowerCase().includes(term),
   );
 });
 </script>
 <template>
-  <section aria-label="Effective access" class="space-y-3">
+  <section
+    v-if="panel !== 'audit'"
+    :aria-label="panel === 'roles' ? 'Active roles' : 'Effective access'"
+    class="space-y-3"
+  >
     <div v-if="failed" role="alert" class="flex items-center gap-3 text-sm">
       Could not verify access for this user.<UButton
         label="Retry"
@@ -75,6 +108,20 @@ const filtered = computed(() => {
       />
     </div>
     <p v-else-if="!access" role="status" class="text-sm text-muted">Checking permissions…</p>
+    <template v-else-if="panel === 'roles'">
+      <template v-if="activeRoles.length">
+        <h2 class="text-base font-semibold text-emhare-ink">Active roles</h2>
+        <EmharePaginatedTable
+          :columns="roleColumns"
+          :data="activeRoles"
+          :query-fields="queryFields"
+          class="rounded-lg border border-muted"
+        >
+          <template #source-cell="{ row }">{{ sourceLabel(row.original) }}</template>
+          <template #scope-cell="{ row }">{{ scope(row.original) }}</template>
+        </EmharePaginatedTable>
+      </template>
+    </template>
     <template v-else>
       <UAlert
         v-for="conflict in access.conflicts"
@@ -100,8 +147,8 @@ const filtered = computed(() => {
       >
         <template #roleName-cell="{ row }">
           {{ row.original.roleName }}
-          <div v-if="row.original.groupPath" class="break-all text-xs text-muted">
-            Group · {{ row.original.groupPath }}
+          <div class="break-all text-xs text-muted">
+            {{ sourceLabel(row.original) }}
           </div>
         </template>
         <template #scope-cell="{ row }">{{ scope(row.original) }}</template>
@@ -112,4 +159,7 @@ const filtered = computed(() => {
       </p>
     </template>
   </section>
+  <div v-show="panel === 'roles'">
+    <slot name="assignments" :show-empty="access?.grants.length === 0" />
+  </div>
 </template>

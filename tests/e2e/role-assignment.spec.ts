@@ -39,6 +39,7 @@ test("Edit user stages direct assignments and saves once using the published rol
     ],
   };
   await installStaffSession(page, administrator, "registry@example.test");
+  let directOnly = true;
   const writes: Array<{ path?: string; body: unknown }> = [];
   const detailRequests: string[] = [];
   const classicRequests: string[] = [];
@@ -158,11 +159,21 @@ test("Edit user stages direct assignments and saves once using the published rol
         json: {
           grants: [
             {
-              permissionName: "Review applications",
-              roleName: "Application reviewer",
+              permissionName: "Approve admission offers",
+              roleName: "Admissions Officer",
               scopeType: "INSTITUTION",
-              groupPath: "/staff/registry",
+              groupPath: null,
             },
+            ...(directOnly
+              ? []
+              : [
+                  {
+                    permissionName: "Review applications",
+                    roleName: "Application reviewer",
+                    scopeType: "INSTITUTION",
+                    groupPath: "/staff/registry",
+                  },
+                ]),
           ],
           conflicts: [],
         },
@@ -215,6 +226,7 @@ test("Edit user stages direct assignments and saves once using the published rol
     if (path === "lookups/governedRoles" || path === "registers/governedRoles") items = [role];
     if (path === "registers/governedRoleVersions") items = [version];
     if (
+      !directOnly &&
       path === "registers/governedAssignments" &&
       url.searchParams.get("principalReference") === user.id
     )
@@ -279,6 +291,20 @@ test("Edit user stages direct assignments and saves once using the published rol
   await expect(editor.getByLabel("Display name")).toHaveValue(user.displayName);
   expect(detailRequests).toEqual([]);
   await expect(editor.getByRole("tab", { name: "Roles" })).toHaveAttribute("aria-selected", "true");
+  const officer = editor.getByRole("row").filter({ hasText: "Admissions Officer" });
+  await expect(officer).toContainText("Direct");
+  await expect(editor.getByText("Legacy", { exact: true })).toHaveCount(0);
+  await expect(officer).toContainText("Institution-wide");
+  await expect(officer.getByRole("button")).toHaveCount(0);
+  await expect(editor.getByText(/No direct/)).toHaveCount(0);
+  await editor.getByRole("tab", { name: "Effective access" }).click();
+  await expect(officer).toContainText("Approve admission offers");
+  await expect(officer).toContainText("Direct");
+  await expect(editor.getByText("Legacy", { exact: true })).toHaveCount(0);
+  await editor.getByRole("button", { name: "Cancel" }).click();
+  directOnly = false;
+  await edit.click();
+  await expect(editor.getByText("Group · /staff/registry")).toBeVisible();
   await expect(editor.getByRole("link", { name: "Audit history" })).toHaveCount(0);
   await editor.getByRole("tab", { name: "Effective access" }).click();
   await expect(editor.getByRole("cell", { name: "Review applications" })).toBeVisible();

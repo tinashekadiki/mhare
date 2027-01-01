@@ -36,7 +36,7 @@ type Row = {
   error?: string;
   revision: number;
 };
-const props = defineProps<{ userId: string }>();
+const props = defineProps<{ userId: string; showEmpty: boolean }>();
 const emit = defineEmits<{ change: [state: UserRoleChanges] }>();
 const api = useEmhareApi();
 const rows = ref<Row[]>([]);
@@ -248,15 +248,17 @@ function status(row: Row) {
   <section
     ref="panel"
     class="emhare-panel assignment-panel min-w-0"
-    aria-label="Direct role assignments"
+    aria-label="Manage direct assignments"
   >
     <div class="flex flex-wrap items-center gap-3 p-4">
       <span class="emhare-icon-tile size-9"
         ><UIcon name="i-lucide-shield-check" class="size-5"
       /></span>
       <div class="min-w-0 flex-1 basis-56">
-        <h2 class="text-base font-semibold text-emhare-ink">Direct role assignments</h2>
-        <p class="text-sm text-muted">Save changes to submit role updates for approval.</p>
+        <h2 class="text-base font-semibold text-emhare-ink">Manage direct assignments</h2>
+        <p v-if="changed.length" class="text-sm text-muted">
+          Save changes to submit role updates for approval.
+        </p>
       </div>
       <UButton
         icon="i-lucide-plus"
@@ -271,10 +273,10 @@ function status(row: Row) {
       Could not load assignments. <UButton label="Retry" variant="link" @click="load(page)" />
     </div>
     <p v-else-if="loading" class="p-4 text-muted" role="status">Loading assignments…</p>
-    <p v-else-if="!rows.length" class="border-t border-muted p-4 text-sm text-muted">
-      No direct roles assigned.
+    <p v-else-if="!rows.length && showEmpty" class="border-t border-muted p-4 text-sm text-muted">
+      No direct assignments or active permissions.
     </p>
-    <div v-else role="table" aria-label="Assignments" class="text-sm">
+    <div v-else-if="rows.length" role="table" aria-label="Assignments" class="text-sm">
       <div
         role="row"
         class="assignment-row headings bg-elevated/60 text-xs font-semibold text-muted"

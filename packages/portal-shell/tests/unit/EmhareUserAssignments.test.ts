@@ -24,7 +24,7 @@ async function setup(items: any[] = [role], fail = false) {
   });
   vi.stubGlobal("useEmhareApi", () => ({ request }));
   const wrapper = mount(Editor, {
-    props: { userId: "user" },
+    props: { userId: "user", showEmpty: true },
     global: {
       stubs: {
         UButton: {
@@ -138,7 +138,10 @@ it("retries failed lookups, handles empty versions and never submits a stale sco
   expect(wrapper.text()).toContain("Could not load assignments");
   request.mockResolvedValueOnce({ items: [], totalElements: 0 });
   await click("Retry");
-  expect(wrapper.text()).toContain("No direct roles");
+  expect(wrapper.text()).toContain("No direct assignments or active permissions.");
+  await wrapper.setProps({ showEmpty: false });
+  expect(wrapper.text()).not.toContain("No direct assignments or active permissions.");
+  expect(wrapper.find('[role="table"]').exists()).toBe(false);
   await click("Add Roles");
   const menu = wrapper.findComponent({ name: "EmhareRemoteSelect" });
   menu.vm.$emit("update:modelValue", "role");
