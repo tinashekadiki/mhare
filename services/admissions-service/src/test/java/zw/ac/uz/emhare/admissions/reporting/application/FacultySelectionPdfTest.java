@@ -58,8 +58,10 @@ class FacultySelectionPdfTest {
           default -> "Rudo Ncube\nFemale";
         },
         intake,
+        "Faculty of Science",
         "Department of Computer Science",
         "HCS · Bachelor of Science Honours Degree in Computer Science",
+        "HCS",
         rank,
         "2023 · ZIMSEC\nMathematics A\nEnglish Language B\nBiology A\nChemistry B\nPhysics A",
         results,
@@ -83,7 +85,7 @@ class FacultySelectionPdfTest {
                             + (i == 1 ? "A" : "B")))
             .toList();
     var bytes =
-        new FacultySelectionPdf(rows)
+        new FacultySelectionPdf(rows, List.of())
             .render(
                 SNAPSHOT,
                 List.of(
@@ -92,7 +94,7 @@ class FacultySelectionPdfTest {
     Files.write(Path.of("target/faculty-selection-preview.pdf"), bytes);
     Files.write(
         Path.of("target/faculty-selection-manual.pdf"),
-        new FacultySelectionPdf(rows)
+        new FacultySelectionPdf(rows, List.of())
             .render(SNAPSHOT, new FacultySelectionSignatories().resolve(REPORT, SNAPSHOT, null)));
     try (var pdf = Loader.loadPDF(bytes)) {
       var text = new PDFTextStripper().getText(pdf);
@@ -109,15 +111,79 @@ class FacultySelectionPdfTest {
               "Signature",
               "Date")
           .containsOnlyOnce("February 2027")
-          .containsPattern("(?s)HCS.*HCS.*HCS")
+          .contains(
+              "Faculty selection list: HCS · Bachelor of Science Honours Degree",
+              "Faculty of Science",
+              "Department of Computer Science",
+              "Choices",
+              "All")
           .containsOnlyOnce("Decision")
           .doesNotContain(
               "Report detail",
               "OPERATIONAL REPORT",
               "report row",
               "Other qualifications",
-              "Previous outcome");
+              "Previous outcome",
+              "Academic unit",
+              "Choice 1 rejected",
+              "Programme:");
     }
+    assertThat(new FacultySelectionPdf(rows, List.of()).fileName())
+        .isEqualTo(
+            "Faculty selection - HCS Bachelor of Science Honours Degree in Computer Science"
+                + " - Department of Computer Science - Faculty of Science.pdf");
+    assertThat(new FacultySelectionPdf(rows, List.of(1, 2)).fileName())
+        .endsWith(" - Faculty of Science - Choice 1-2.pdf");
+  }
+
+  @Test
+  void aFacultyWideListPrintsOneTablePerProgrammeAndNamesOnlyTheSharedScope() throws Exception {
+    var engineering =
+        new FacultySelectionPdf.Row(
+            1,
+            "EMH-FEB2027-00000009",
+            "Nyasha Chirwa\nMale",
+            "February 2027",
+            "Faculty of Science",
+            "Department of Physics",
+            "PHY · Bachelor of Science Honours Degree in Physics",
+            "PHY",
+            1,
+            "Mathematics A",
+            "Physics A",
+            "",
+            "15");
+    var rows = List.of(row(1, 1, "February 2027", "Physics A"), engineering);
+    var sheet = new FacultySelectionPdf(rows, List.of(1));
+    assertThat(sheet.title()).isEqualTo("Faculty selection list");
+    assertThat(sheet.fileName()).isEqualTo("Faculty selection - Faculty of Science - Choice 1.pdf");
+    try (var pdf = Loader.loadPDF(sheet.render(SNAPSHOT, List.of()))) {
+      assertThat(new PDFTextStripper().getText(pdf))
+          .contains(
+              "Programme: HCS · Bachelor of Science Honours Degree in Computer Science",
+              "Programme: PHY · Bachelor of Science Honours Degree in Physics",
+              "Faculty of Science")
+          .doesNotContain("Department of Physics", "Department of Computer Science");
+    }
+    var accented =
+        new FacultySelectionPdf(
+            List.of(
+                new FacultySelectionPdf.Row(
+                    1,
+                    "N",
+                    "P",
+                    "I",
+                    "Facult\u00e9 / Arts",
+                    "",
+                    "ART · Art\u00e9",
+                    "ART",
+                    2,
+                    "",
+                    "",
+                    "",
+                    "—")),
+            List.of());
+    assertThat(accented.fileName()).isEqualTo("Faculty selection - ART Arte - Faculte Arts.pdf");
   }
 
   @Test
@@ -127,7 +193,7 @@ class FacultySelectionPdfTest {
             row(1, 1, "February 2027", "Physics A\n".repeat(100) + "Last subject (0)"),
             row(2, 2, "August 2027", "Biology B"));
     var bytes =
-        new FacultySelectionPdf(rows)
+        new FacultySelectionPdf(rows, List.of())
             .render(
                 SNAPSHOT, List.of(new Signatory("Faculty review", "A. Example", "Chairperson")));
     Files.write(Path.of("target/faculty-selection-long.pdf"), bytes);
@@ -150,7 +216,8 @@ class FacultySelectionPdfTest {
 
   @Test
   void emptySheetHasNoSignaturesOrInventedData() throws Exception {
-    try (var pdf = Loader.loadPDF(new FacultySelectionPdf(List.of()).render(SNAPSHOT, List.of()))) {
+    try (var pdf =
+        Loader.loadPDF(new FacultySelectionPdf(List.of(), List.of()).render(SNAPSHOT, List.of()))) {
       assertThat(new PDFTextStripper().getText(pdf))
           .contains("No records match")
           .doesNotContain("Signature");
@@ -168,15 +235,17 @@ class FacultySelectionPdfTest {
                 "EMH-AUG2027-00000002",
                 "Farai Dube\nMale",
                 "August 2027",
+                "Faculty of Engineering",
                 "Engineering",
                 "ENG · Civil Engineering",
+                "ENG",
                 2,
                 "English C (0)",
                 "Physics B",
                 "",
                 "11"));
     var bytes =
-        new FacultySelectionPdf(rows)
+        new FacultySelectionPdf(rows, List.of())
             .render(
                 SNAPSHOT,
                 List.of(
@@ -194,8 +263,7 @@ class FacultySelectionPdfTest {
                       "EMH-FEB",
                       "Tariro",
                       "Female",
-                      "Engineering",
-                      "ENG ·",
+                      "Programme: ENG",
                       "Mathematics",
                       "English Language",
                       "Accounting",
@@ -214,7 +282,6 @@ class FacultySelectionPdfTest {
       for (var stack :
           List.of(
               List.of("EMH-FEB", "Tariro", "Female"),
-              List.of("Engineering", "ENG ·"),
               List.of("Mathematics", "English Language"),
               List.of("Accounting", "Geography"),
               List.of("A. Example", "B. Example"))) {

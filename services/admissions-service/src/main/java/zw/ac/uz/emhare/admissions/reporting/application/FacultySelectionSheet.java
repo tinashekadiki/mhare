@@ -118,11 +118,46 @@ public class FacultySelectionSheet {
         matching.size());
   }
 
+  public record ChoiceOption(int value, String label, long applications) {}
+
+  /**
+   * The preference ranks present among the applications in the caller's current selection list,
+   * narrowed by the chosen academic unit, programme and intake.
+   */
+  @Transactional(readOnly = true)
+  public List<ChoiceOption> choices(
+      CoreCurrentUserProfile profile, UUID unit, UUID programme, UUID intake) {
+    var builder = entities.getCriteriaBuilder();
+    var query = builder.createTupleQuery();
+    var review = query.from(AcademicReview.class);
+    var application = review.get("application");
+    var rank = review.get("programmeChoice").<Integer>get("choiceRank");
+    var predicates = new ArrayList<Predicate>();
+    predicates.add(FacultySelection.matches(profile, unit, programme, builder, review));
+    predicates.add(builder.isNull(application.get("deletedAt")));
+    if (intake != null) predicates.add(builder.equal(application.get("intakeId"), intake));
+    query
+        .multiselect(rank, builder.countDistinct(application.get("id")))
+        .where(predicates.toArray(Predicate[]::new))
+        .groupBy(rank)
+        .orderBy(builder.asc(rank));
+    return entities.createQuery(query).getResultList().stream()
+        .map(
+            row -> {
+              int value = row.get(0, Integer.class);
+              return new ChoiceOption(value, "Choice " + value, row.get(1, Long.class));
+            })
+        .toList();
+  }
+
+  /** The printed list and the file name that names its programme, department and faculty. */
+  public record SelectionFile(byte[] content, String fileName) {}
+
   private record Entry(
       Application application, AcademicReview review, ApplicationProgrammeChoice choice) {}
 
   @Transactional(isolation = Isolation.REPEATABLE_READ)
-  public byte[] pdf(CoreCurrentUserProfile profile, Map<String, String> params) {
+  public SelectionFile pdf(CoreCurrentUserProfile profile, Map<String, String> params) {
     var filter =
         cases.filtered(
             params.get("search"),
@@ -132,6 +167,7 @@ public class FacultySelectionSheet {
             id(params, "applicationTypeId"),
             params.get("outcome"));
     var columns = AdmissionsRegisterColumns.cases(params, false);
+    var ranks = FacultySelection.ranks(params.get("choiceRanks"));
     var builder = entities.getCriteriaBuilder();
     var query = builder.createQuery(Entry.class);
     var application = query.from(Application.class);
@@ -142,12 +178,19 @@ public class FacultySelectionSheet {
     query.where(
         builder.equal(review.get("application"), application),
         FacultySelection.matches(
-            profile, id(params, "academicUnitId"), id(params, "programmeId"), builder, review),
+            profile,
+            id(params, "academicUnitId"),
+            id(params, "programmeId"),
+            ranks,
+            builder,
+            review),
         filter.toPredicate(application, query, builder),
         columns.toPredicate(application, query, builder));
     if (query.getOrderList().isEmpty())
       query.orderBy(
-          builder.desc(application.get("updatedAt")), builder.desc(application.get("id")));
+          builder.asc(choice.get("programmeCode")),
+          builder.desc(application.get("updatedAt")),
+          builder.desc(application.get("id")));
     var entries = entities.createQuery(query).setMaxResults(5001).getResultList();
     if (entries.isEmpty())
       throw new IllegalArgumentException("No applications match the selection list.");
@@ -198,6 +241,8 @@ from sittings group by application_id
                 });
     var rows = new ArrayList<FacultySelectionPdf.Row>();
     var units = new HashSet<UUID>();
+    int sequence = 0;
+    String previousProgramme = null;
     for (var entry : entries) {
       var app = entry.application;
       var applicant = app.getApplicant();
@@ -209,14 +254,20 @@ from sittings group by application_id
       if (!gender.isBlank())
         person += "\n" + gender.charAt(0) + gender.substring(1).toLowerCase(Locale.ENGLISH);
       var points = app.getCalculatedTotalPoints();
+      var path = FacultySelection.path(entry.review);
+      var programme = preference.getProgrammeCode() + " · " + preference.getProgrammeName();
+      if (!programme.equals(previousProgramme)) sequence = 0;
+      previousProgramme = programme;
       rows.add(
           new FacultySelectionPdf.Row(
-              rows.size() + 1,
+              ++sequence,
               app.getApplicationNumber(),
               person,
               Objects.requireNonNullElse(app.getIntakeName(), app.getIntakeCode()),
-              entry.review.getOwningAcademicUnitName(),
-              preference.getProgrammeCode() + " · " + preference.getProgrammeName(),
+              path.getFirst().name(),
+              path.size() > 1 ? path.getLast().name() : "",
+              programme,
+              preference.getProgrammeCode(),
               preference.getChoiceRank(),
               evidence.ordinary(),
               evidence.advanced(),
@@ -228,13 +279,13 @@ from sittings group by application_id
     var unit = id(params, "academicUnitId");
     if (unit == null && units.size() == 1) unit = units.iterator().next();
     try {
-      byte[] pdf =
-          new FacultySelectionPdf(rows).render(now, signatories.resolve(code.name(), now, unit));
+      var sheet = new FacultySelectionPdf(rows, ranks);
+      byte[] pdf = sheet.render(now, signatories.resolve(code.name(), now, unit));
+      var fileName = sheet.fileName();
       var job = snapshots.create("faculty-selection/" + profile.user().id(), code, "PDF");
       snapshots.running(job.id());
-      snapshots.saveFile(
-          job.id(), new AdmissionsDetailedExport(pdf, "application/pdf", "faculty-selection.pdf"));
-      return pdf;
+      snapshots.saveFile(job.id(), new AdmissionsDetailedExport(pdf, "application/pdf", fileName));
+      return new SelectionFile(pdf, fileName);
     } catch (IOException failure) {
       throw new IllegalStateException("Could not generate the selection sheet.", failure);
     }

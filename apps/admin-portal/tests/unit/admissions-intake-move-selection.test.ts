@@ -273,7 +273,9 @@ it("limits faculty selection to the current branch and exports the same filters 
     const format = filter.props("formatLabel");
     expect(format({ code: "FEB2027", name: "February 2027" })).toBe("February 2027");
     expect(format({ code: "AUG2027", name: "" })).toBe("AUG2027");
-    expect(api.request.mock.calls.at(-1)![0]).toContain("selection=true");
+    const lists = () =>
+      api.request.mock.calls.filter((call) => !String(call[0]).includes("/choices"));
+    expect(lists().at(-1)![0]).toContain("selection=true");
     expect(wrapper.text()).toContain("Choice 2");
     expect(wrapper.text()).toContain("APP");
     expect(wrapper.text()).not.toContain("A793526");
@@ -292,7 +294,7 @@ it("limits faculty selection to the current branch and exports the same filters 
     vm.outcome = "UNDER_ACADEMIC_REVIEW";
     vm.page = 2;
     await flushPromises();
-    const listed = new URL(api.request.mock.calls.at(-1)![0], "https://test").searchParams;
+    const listed = new URL(lists().at(-1)![0], "https://test").searchParams;
     api.request.mockResolvedValueOnce(new Blob(["pdf"]));
     await Promise.all([vm.downloadSelection(), vm.downloadSelection()]);
     const downloaded = new URL(api.request.mock.calls.at(-1)![0], "https://test");
@@ -314,6 +316,98 @@ it("limits faculty selection to the current branch and exports the same filters 
     api.request.mockRejectedValueOnce(Error());
     await vm.downloadSelection();
     expect(api.notify).toHaveBeenCalledWith(expect.objectContaining({ color: "error" }));
+  } finally {
+    click.mockRestore();
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("filters and downloads by the choices present in the selection list", async () => {
+  const api = operationalContext();
+  vi.stubGlobal("useRoute", () => ({ query: {} }));
+  vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => true }));
+  let choices: unknown = [
+    { value: 1, label: "Choice 1", applications: 4 },
+    { value: 2, label: "Choice 2", applications: 1 },
+  ];
+  let disposition: string | null =
+    'attachment; filename="Faculty selection - HCS Computer Science - Department of Computing - Faculty of Science - Choice 2.pdf"';
+  api.request.mockImplementation(async (path: string, options?: any) => {
+    if (path.includes("/selection/choices")) {
+      if (choices instanceof Error) throw choices;
+      return choices;
+    }
+    if (path.includes("/selection/pdf")) {
+      options.onResponse({
+        response: {
+          headers: new Headers(disposition ? { "content-disposition": disposition } : {}),
+        },
+      });
+      return new Blob(["pdf"]);
+    }
+    return { content: [], totalElements: 5 };
+  });
+  const wrapper = mount(WorkList, {
+    props: { selection: true },
+    global: { stubs: { ...operationalStubs, EmhareRemoteSelect: true, EmhareInfoTip: true } },
+  });
+  const names: string[] = [];
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    names.push(this.download);
+  });
+  try {
+    await flushPromises();
+    const vm = wrapper.vm as any;
+    expect(vm.choiceItems).toEqual([
+      { value: 1, label: "Choice 1 (4)" },
+      { value: 2, label: "Choice 2 (1)" },
+    ]);
+    vm.choiceRanks = [2];
+    await flushPromises();
+    expect(
+      new URL(api.request.mock.calls.at(-1)![0], "https://test").searchParams.get("choiceRanks"),
+    ).toBe("2");
+    await vm.downloadSelection();
+    const pdf = api.request.mock.calls.find((call) => String(call[0]).includes("/pdf"))![0];
+    expect(new URL(pdf, "https://test").searchParams.get("choiceRanks")).toBe("2");
+    expect(names.at(-1)).toBe(
+      "Faculty selection - HCS Computer Science - Department of Computing - Faculty of Science - Choice 2.pdf",
+    );
+    disposition = "attachment; filename*=UTF-8''Faculty%20selection%20-%20Facult%C3%A9.pdf";
+    await vm.downloadSelection();
+    expect(names.at(-1)).toBe("Faculty selection - Facult\u00e9.pdf");
+    disposition = "attachment; filename*=UTF-8''%E0%A4%A.pdf";
+    await vm.downloadSelection();
+    expect(names.at(-1)).toBe("faculty-selection.pdf");
+    disposition = null;
+    await vm.downloadSelection();
+    expect(names.at(-1)).toBe("faculty-selection.pdf");
+
+    // Narrowing to a programme without choice 2 drops it and reloads the choices for that scope.
+    choices = [{ value: 1, label: "Choice 1", applications: 3 }];
+    vm.programmeId = "HCS";
+    await flushPromises();
+    const lookup = api.request.mock.calls
+      .filter((call) => String(call[0]).includes("/choices"))
+      .at(-1)![0];
+    expect(new URL(lookup, "https://test").searchParams.get("programmeId")).toBe("HCS");
+    expect(vm.choiceRanks).toEqual([]);
+    expect(vm.filters().has("choiceRanks")).toBe(false);
+    choices = { unexpected: true };
+    vm.intakeId = "FEB2027";
+    await flushPromises();
+    expect(vm.choiceItems).toEqual([]);
+    choices = new Error("offline");
+    vm.selectUnit(0, { id: "science", hasChildren: false });
+    await flushPromises();
+    expect(vm.choiceItems).toEqual([]);
+    expect(
+      wrapper.findAllComponents({ name: "USelectMenu" }).length +
+        wrapper.findAll('[aria-label="Choices"]').length,
+    ).toBeGreaterThan(0);
   } finally {
     click.mockRestore();
     wrapper.unmount();

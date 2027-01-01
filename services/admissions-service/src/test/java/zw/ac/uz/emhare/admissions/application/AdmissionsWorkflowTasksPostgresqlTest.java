@@ -9,6 +9,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -59,6 +60,7 @@ import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient;
 import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.*;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.*;
+import zw.ac.uz.emhare.admissions.reporting.application.FacultySelectionSheet;
 import zw.ac.uz.emhare.common.web.ApplicantCategoryLookup;
 
 /** Actual PostgreSQL queue boundaries and recommendation hand-off. @author Tinashe K */
@@ -92,6 +94,7 @@ class AdmissionsWorkflowTasksPostgresqlTest {
   }
 
   @Autowired AdmissionsInteractiveRegister interactive;
+  @Autowired FacultySelectionSheet selectionSheet;
 
   @Test
   void staffMaintainsExaminationBodiesAndApplicantsOnlySeeActiveValues() throws Exception {
@@ -2116,6 +2119,72 @@ class AdmissionsWorkflowTasksPostgresqlTest {
     when(coreIdentity.syncCurrentUser(any())).thenReturn(staff);
     assertThat(preferences)
         .allMatch(c -> c.getChoiceStatus() == ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
+    assertThat(selectionSheet.choices(staff, null, null, null))
+        .extracting(FacultySelectionSheet.ChoiceOption::value)
+        .containsExactly(1, 2, 3);
+    assertThat(selectionSheet.choices(staff, null, preferences.get(1).getProgrammeId(), null))
+        .singleElement()
+        .satisfies(
+            option -> {
+              assertThat(option.label()).isEqualTo("Choice 2");
+              assertThat(option.applications()).isEqualTo(1);
+            });
+    assertThat(selectionSheet.choices(staff, null, null, UUID.randomUUID())).isEmpty();
+    http.perform(get("/api/admissions/work-items/selection/choices").with(staffJwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].label").value("Choice 1"));
+    assertThat(
+            workItems
+                .list(
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    0,
+                    10,
+                    staff,
+                    Map.of("selection", "true", "choiceRanks", "2,3"))
+                .totalElements())
+        .isEqualTo(1);
+    assertThatThrownBy(
+            () ->
+                workItems.list(
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    0,
+                    10,
+                    staff,
+                    Map.of("selection", "true", "choiceRanks", "first")))
+        .isInstanceOf(IllegalArgumentException.class);
+    http.perform(
+            post("/api/admissions/work-items/selection/pdf")
+                .with(staffJwt())
+                .param("programmeId", preferences.get(0).getProgrammeId().toString())
+                .param("choiceRanks", "1"))
+        .andExpect(status().isOk())
+        .andExpect(
+            header()
+                .string(
+                    "Content-Disposition",
+                    org.hamcrest.Matchers.containsString("Faculty selection - CS1 Computing 1")))
+        .andExpect(
+            header()
+                .string(
+                    "Content-Disposition", org.hamcrest.Matchers.containsString("Choice 1.pdf")));
+    http.perform(
+            post("/api/admissions/work-items/selection/pdf")
+                .with(staffJwt())
+                .param("programmeId", preferences.get(0).getProgrammeId().toString())
+                .param("choiceRanks", "2"))
+        .andExpect(status().isBadRequest());
     // ADR-0035: rank is advisory, so the programmes are decided out of order.
     for (var choice : List.of(preferences.get(2), preferences.get(0), preferences.get(1))) {
       var rank = choice.getChoiceRank();

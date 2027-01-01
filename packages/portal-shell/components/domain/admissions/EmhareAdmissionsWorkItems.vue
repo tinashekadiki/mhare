@@ -69,6 +69,49 @@ function selectUnit(index: number, unit?: UnitOption) {
   if (unit) units.value.push(unit);
   programmeId.value = "";
 }
+type ChoiceOption = { value: number; label: string; applications: number };
+/** Preference ranks present in the current selection list; they filter the list and the PDF. */
+const choiceOptions = ref<ChoiceOption[]>([]);
+const choiceRanks = ref<number[]>([]);
+const choiceItems = computed(() =>
+  choiceOptions.value.map((option) => ({
+    value: option.value,
+    label: `${option.label} (${option.applications})`,
+  })),
+);
+let choiceSequence = 0;
+async function loadChoices() {
+  if (!selection) return;
+  const requestId = ++choiceSequence;
+  const query = new URLSearchParams();
+  if (academicUnitId.value) query.set("academicUnitId", academicUnitId.value);
+  if (programmeId.value) query.set("programmeId", programmeId.value);
+  if (intakeId.value !== "ALL") query.set("intakeId", intakeId.value);
+  try {
+    const options = await api.request<ChoiceOption[]>(`${selectionResource}/choices?${query}`);
+    if (requestId !== choiceSequence) return;
+    choiceOptions.value = Array.isArray(options) ? options : [];
+  } catch {
+    if (requestId !== choiceSequence) return;
+    choiceOptions.value = [];
+  }
+  const available = new Set(choiceOptions.value.map((option) => option.value));
+  const kept = choiceRanks.value.filter((rank) => available.has(rank));
+  if (kept.length !== choiceRanks.value.length) choiceRanks.value = kept;
+}
+/** The server names the file after its programme, department and faculty. */
+function attachmentName(disposition: string | null | undefined) {
+  if (!disposition) return "";
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded);
+    } catch {
+      return "";
+    }
+  }
+  return /filename="?([^";]+)"?/i.exec(disposition)?.[1] ?? "";
+}
 function filters() {
   const query = new URLSearchParams(columnParameters(columnsQuery.value));
   if (search.value.trim()) query.set("search", search.value.trim());
@@ -78,20 +121,25 @@ function filters() {
   if (selection) query.set("selection", "true");
   if (academicUnitId.value) query.set("academicUnitId", academicUnitId.value);
   if (programmeId.value) query.set("programmeId", programmeId.value);
+  if (selection && choiceRanks.value.length) query.set("choiceRanks", choiceRanks.value.join(","));
   return query;
 }
 async function downloadSelection() {
   if (downloading.value) return;
   downloading.value = true;
   try {
+    let fileName = "";
     const file = await api.request<Blob>(selectionResource + "/pdf?" + filters(), {
       method: "POST",
       responseType: "blob",
       retry: 0,
+      onResponse({ response }) {
+        fileName = attachmentName(response.headers?.get?.("content-disposition"));
+      },
     });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(file);
-    link.download = accepted ? "accepted-students.pdf" : "faculty-selection.pdf";
+    link.download = fileName || (accepted ? "accepted-students.pdf" : "faculty-selection.pdf");
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   } catch (error) {
@@ -121,14 +169,19 @@ const stageOptions = [
   { label: "Response", value: "RESPONSE" },
 ];
 onMounted(load);
+onMounted(loadChoices);
+watch([academicUnitId, programmeId, intakeId], loadChoices);
 watch(
-  [academicUnitId, programmeId, stage, outcome, intakeId, size, columnsQuery],
+  [academicUnitId, programmeId, choiceRanks, stage, outcome, intakeId, size, columnsQuery],
   () => {
     page.value = 0;
   },
   { flush: "sync" },
 );
-watch([academicUnitId, programmeId, stage, outcome, intakeId, size, columnsQuery, page], load);
+watch(
+  [academicUnitId, programmeId, choiceRanks, stage, outcome, intakeId, size, columnsQuery, page],
+  load,
+);
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 onBeforeUnmount(() => clearTimeout(searchTimer));
 watch(search, () => {
@@ -326,6 +379,18 @@ function tone(value: string) {
               resource="intakes"
               :format-label="intakeLabel"
               :items="[{ label: 'All intakes', value: 'ALL' }]"
+              class="w-full sm:w-44"
+            />
+            <USelectMenu
+              v-if="selection"
+              v-model="choiceRanks"
+              :items="choiceItems"
+              value-key="value"
+              label-key="label"
+              multiple
+              aria-label="Choices"
+              :placeholder="choiceItems.length ? 'All choices' : 'No choices'"
+              :disabled="!choiceItems.length"
               class="w-full sm:w-44"
             />
             <UButton

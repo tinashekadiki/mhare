@@ -122,7 +122,10 @@ public class AdmissionsWorkItemService {
             .and(
                 selection
                     ? FacultySelection.current(
-                        profile, unit == null ? null : UUID.fromString(unit), programmeId)
+                        profile,
+                        unit == null ? null : UUID.fromString(unit),
+                        programmeId,
+                        FacultySelection.ranks(columns.get("choiceRanks")))
                     : scope(profile));
     return registerPage(
         specification, safePage, safeSize, AdmissionsRegisterColumns.cases(columns, false));

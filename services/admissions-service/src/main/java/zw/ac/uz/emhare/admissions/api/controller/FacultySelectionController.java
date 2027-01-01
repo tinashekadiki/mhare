@@ -61,9 +61,33 @@ public class FacultySelectionController {
   })
   public ResponseEntity<byte[]> download(
       Authentication authentication, @RequestParam Map<String, String> filters) {
+    var file = sheet.pdf(identity.syncCurrentUser(authentication), filters);
     return ResponseEntity.ok()
         .cacheControl(CacheControl.noStore())
-        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=faculty-selection.pdf")
-        .body(sheet.pdf(identity.syncCurrentUser(authentication), filters));
+        .header(
+            HttpHeaders.CONTENT_DISPOSITION,
+            ContentDisposition.attachment()
+                .filename(file.fileName(), java.nio.charset.StandardCharsets.UTF_8)
+                .build()
+                .toString())
+        .header(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, HttpHeaders.CONTENT_DISPOSITION)
+        .body(file.content());
+  }
+
+  /** Preference ranks present in the caller's selection list, for the Choice filter. */
+  @GetMapping("/choices")
+  @PreAuthorize(ACCESS)
+  @DeclaresPermissions({
+    "ADMISSIONS_APPLICATION_REVIEW",
+    "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
+    "ADMISSIONS_CASE_READ"
+  })
+  public List<FacultySelectionSheet.ChoiceOption> choices(
+      Authentication authentication,
+      @RequestParam(required = false) UUID academicUnitId,
+      @RequestParam(required = false) UUID programmeId,
+      @RequestParam(required = false) UUID intakeId) {
+    return sheet.choices(
+        identity.syncCurrentUser(authentication), academicUnitId, programmeId, intakeId);
   }
 }

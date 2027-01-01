@@ -83,6 +83,12 @@ public final class FacultySelection {
 
   public static Specification<Application> current(
       CoreCurrentUserProfile profile, UUID unit, UUID programme) {
+    return current(profile, unit, programme, List.of());
+  }
+
+  /** Selection cases, optionally limited to the given preference ranks. */
+  public static Specification<Application> current(
+      CoreCurrentUserProfile profile, UUID unit, UUID programme, List<Integer> ranks) {
     var assigned = units(profile);
     boolean all = central(profile);
     return (root, query, builder) -> {
@@ -91,7 +97,7 @@ public final class FacultySelection {
       var review = reviews.from(AcademicReview.class);
       reviews
           .select(review.get("application").get("id"))
-          .where(matches(profile, unit, programme, builder, review));
+          .where(matches(profile, unit, programme, ranks, builder, review));
       return builder.and(
           builder.equal(root.get("status"), ApplicationStatus.UNDER_ACADEMIC_REVIEW),
           root.get("id").in(reviews));
@@ -102,6 +108,16 @@ public final class FacultySelection {
       CoreCurrentUserProfile profile,
       UUID unit,
       UUID programme,
+      CriteriaBuilder builder,
+      Root<AcademicReview> review) {
+    return matches(profile, unit, programme, List.of(), builder, review);
+  }
+
+  public static Predicate matches(
+      CoreCurrentUserProfile profile,
+      UUID unit,
+      UUID programme,
+      List<Integer> ranks,
       CriteriaBuilder builder,
       Root<AcademicReview> review) {
     var assigned = units(profile);
@@ -126,6 +142,26 @@ public final class FacultySelection {
     if (!all) conditions.add(within(builder, review, assigned));
     if (unit != null) conditions.add(within(builder, review, List.of(unit)));
     if (programme != null) conditions.add(builder.equal(choice.get("programmeId"), programme));
+    if (ranks != null && !ranks.isEmpty()) conditions.add(choice.get("choiceRank").in(ranks));
     return builder.and(conditions);
+  }
+
+  /** Parses a comma-separated list of preference ranks such as {@code "1,2"}. */
+  public static List<Integer> ranks(String value) {
+    if (value == null || value.isBlank()) return List.of();
+    var ranks = new java.util.TreeSet<Integer>();
+    for (var part : value.split(",")) {
+      if (part.isBlank()) continue;
+      int rank;
+      try {
+        rank = Integer.parseInt(part.strip());
+      } catch (NumberFormatException invalid) {
+        throw new IllegalArgumentException("Choices must be preference numbers.");
+      }
+      if (rank < 1 || rank > 20)
+        throw new IllegalArgumentException("Choices must be between 1 and 20.");
+      ranks.add(rank);
+    }
+    return List.copyOf(ranks);
   }
 }

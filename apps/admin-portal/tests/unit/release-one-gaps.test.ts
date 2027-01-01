@@ -473,9 +473,26 @@ describe("Release 1 Core and Admissions operator usability", () => {
     const request = vi.fn(async () => undefined);
     vi.stubGlobal("useEmhareApi", () => ({ request, errorMessage: vi.fn() }));
     vi.stubGlobal("useRoute", () => ({ params: { applicationId: "application-1" }, query: {} }));
-    sweetAlertFire.mockResolvedValue({
-      isConfirmed: true,
-      value: "Please reconsider the verified science evidence.",
+    const container = document.createElement("div");
+    const showValidationMessage = vi.fn();
+    const swal = (await import("sweetalert2")).default as any;
+    swal.getHtmlContainer = () => container;
+    swal.showValidationMessage = showValidationMessage;
+    sweetAlertFire.mockImplementationOnce(async (options: any) => {
+      container.innerHTML = options.html;
+      const reason = container.querySelector<HTMLTextAreaElement>("#workflow-return-reason")!;
+      expect(options.preConfirm()).toBe(false);
+      expect(showValidationMessage).toHaveBeenLastCalledWith("Select a programme.");
+      // Without a programme review projection the current choice is the only option.
+      container.innerHTML +=
+        '<input type="radio" name="workflow-programme" value="choice-1" checked />';
+      const typed = container.querySelector<HTMLTextAreaElement>("#workflow-return-reason")!;
+      typed.value = "too short";
+      expect(options.preConfirm()).toBe(false);
+      expect(showValidationMessage).toHaveBeenLastCalledWith("Record at least 10 characters.");
+      typed.value = "  Please reconsider the verified science evidence.  ";
+      expect(reason).toBeDefined();
+      return { isConfirmed: true, value: options.preConfirm() };
     });
 
     const AdmissionsPage = (await import("../../pages/operations/admissions/[applicationId].vue"))
@@ -486,18 +503,10 @@ describe("Release 1 Core and Admissions operator usability", () => {
     ).returnRecommendation();
 
     expect(sweetAlertFire).toHaveBeenCalledWith(
-      expect.objectContaining({
-        title: "Return academic recommendation",
-        input: "textarea",
-      }),
+      expect.objectContaining({ title: "Return academic recommendation" }),
     );
-    const dialog = sweetAlertFire.mock.calls[0]?.[0] as {
-      inputValidator: (value: string) => string | undefined;
-    };
-    expect(dialog.inputValidator("too short")).toBe("Record at least 10 characters.");
-    expect(dialog.inputValidator("Enough detail to act on.")).toBeUndefined();
     expect(request).toHaveBeenCalledWith(
-      "/api/admissions/applications/application-1/choices//academic-recommendation/return",
+      "/api/admissions/applications/application-1/choices/choice-1/academic-recommendation/return",
       expect.objectContaining({
         method: "POST",
         body: { reason: "Please reconsider the verified science evidence." },
