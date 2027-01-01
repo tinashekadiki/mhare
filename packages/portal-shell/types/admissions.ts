@@ -799,6 +799,23 @@ export type AdmissionsWorkItemRow = {
   lastActivityAt: string;
 };
 
+export type AcceptedStudentRow = Pick<
+  AdmissionsWorkItemRow,
+  | "applicationId"
+  | "applicantName"
+  | "applicationNumber"
+  | "programmeName"
+  | "programmeCode"
+  | "intakeId"
+  | "intakeCode"
+  | "applicationTypeName"
+> & {
+  acceptedAt: string | null;
+  registrationNumber: string | null;
+  academicUnit: string;
+  outcome: "ACCEPTED" | "CONVERTED";
+};
+
 export type AdmissionsWorkItemPage = {
   content: AdmissionsWorkItemRow[];
   page: number;

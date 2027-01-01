@@ -1493,6 +1493,186 @@ class AdmissionsWorkflowTasksPostgresqlTest {
     }
   }
 
+  private AdmissionOffer acceptedFixture(OfferStatus status, String number) {
+    var review = academicReview(unit);
+    var app = review.getApplication();
+    var choice = review.getProgrammeChoice();
+    var now = Instant.now();
+    entityManager.flush();
+    app.recordChoiceDecision(DecisionOutcome.ADMIT, REASON);
+    choice.recordDecision(DecisionOutcome.ADMIT, REASON);
+    var decision =
+        new ProgrammeChoiceDecision(app, choice, DecisionOutcome.ADMIT, REASON, null, actor, now);
+    entityManager.persist(decision);
+    entityManager.flush();
+    var offer = new AdmissionOffer(app, choice, decision, "OFR-" + UUID.randomUUID());
+    offer.updateTerms(
+        OfferType.FIRM, null, now.plusSeconds(3600), null, null, LocalDate.of(2028, 1, 1), now);
+    entityManager.persist(offer);
+    entityManager.flush();
+    var document = new OfferDocumentVersion(offer, 1, actor, now);
+    document.store(
+        UUID.randomUUID(),
+        "LETTER-" + offer.getId(),
+        "offers",
+        offer.getId().toString(),
+        "a".repeat(64),
+        now);
+    entityManager.persist(document);
+    offer.linkCurrentDocumentVersion(document);
+    offer.approve(actor, now);
+    entityManager.flush();
+    offer.markSent(now);
+    var publication = new OfferPublication(offer, document, 1, actor, UUID.randomUUID(), now);
+    entityManager.persist(publication);
+    offer.publish(publication, actor, now);
+    if (number != null) offer.assignRegistrationNumber(number);
+    choice.markOffered(REASON);
+    app.markOffered(REASON);
+    entityManager.flush();
+    if (status != OfferStatus.SENT) {
+      var response =
+          status == OfferStatus.DECLINED ? OfferResponseType.DECLINED : OfferResponseType.ACCEPTED;
+      offer.respond(response);
+      entityManager.persist(new OfferResponse(offer, publication, response, now, actor, null));
+      app.recordOfferResponse(response, REASON);
+      choice.recordOfferResponse(response, REASON);
+    }
+    entityManager.flush();
+    if (status == OfferStatus.CONVERTED) {
+      offer.requestConversion(now);
+      offer.markConverted(UUID.randomUUID(), UUID.randomUUID(), number, now);
+      app.markConverted(REASON);
+      choice.markConverted(REASON);
+    }
+    entityManager.flush();
+    return offer;
+  }
+
+  @Test
+  void acceptedStudentsUseTheAcceptedOfferAndExportAllMatchingPages() throws Exception {
+    String url = "/api/admissions/work-items/accepted-students";
+    var accepted = acceptedFixture(OfferStatus.ACCEPTED, "R270001A");
+    var converted = acceptedFixture(OfferStatus.CONVERTED, "R270002B");
+    var sent = acceptedFixture(OfferStatus.SENT, "R270003C");
+    var declined = acceptedFixture(OfferStatus.DECLINED, "R270004D");
+    var child = UUID.randomUUID();
+    var review =
+        entityManager
+            .createQuery("from AcademicReview r where r.application=:app", AcademicReview.class)
+            .setParameter("app", accepted.getApplication())
+            .getSingleResult();
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        review,
+        "hierarchyPathJson",
+        new tools.jackson.databind.ObjectMapper()
+            .writeValueAsString(
+                List.of(
+                    Map.of("id", unit, "code", "SCI", "name", "Science"),
+                    Map.of("id", child, "code", "CS", "name", "Computing"))));
+    entityManager.flush();
+    when(coreIdentity.syncCurrentUser(any())).thenReturn(admissionsProfile());
+    http.perform(get(url).with(staffJwt()).param("sort", "registrationNumber").param("size", "1"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(2))
+        .andExpect(jsonPath("$.content.length()").value(1))
+        .andExpect(jsonPath("$.content[0].registrationNumber").value("R270001A"))
+        .andExpect(jsonPath("$.content[0].applicantNumber").doesNotExist())
+        .andExpect(jsonPath("$.content[0].outcome").value("ACCEPTED"));
+    http.perform(
+            get(url)
+                .with(staffJwt())
+                .param("page", "1")
+                .param("size", "1")
+                .param("sort", "registrationNumber"))
+        .andExpect(jsonPath("$.content[0].outcome").value("CONVERTED"));
+    http.perform(get(url + "/units").with(staffJwt()))
+        .andExpect(jsonPath("$.items[0].hasChildren").value(true));
+    http.perform(
+            get(url + "/programmes")
+                .with(staffJwt())
+                .param("ids", converted.getProgrammeId().toString()))
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.items[0].id").value(converted.getProgrammeId().toString()));
+    http.perform(get(url + "/programmes").with(staffJwt()).param("search", "task"))
+        .andExpect(jsonPath("$.totalElements").value(2));
+    http.perform(get(url + "/units").with(staffJwt()).param("parentId", unit.toString()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].name").value("Computing"));
+    http.perform(get(url + "/programmes").with(staffJwt()).param("parentId", child.toString()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.items[0].id").value(accepted.getProgrammeId().toString()));
+    http.perform(
+            get(url)
+                .with(staffJwt())
+                .param("search", "r270001")
+                .param("academicUnitId", child.toString())
+                .param("intakeId", accepted.getIntakeId().toString())
+                .param("programmeId", accepted.getProgrammeId().toString())
+                .param("filter.programmeName", "task"))
+        .andExpect(jsonPath("$.totalElements").value(1));
+    http.perform(get(url).with(staffJwt()).param("programmeId", sent.getProgrammeId().toString()))
+        .andExpect(jsonPath("$.totalElements").value(0));
+    var bytes =
+        http.perform(
+                post(url + "/pdf")
+                    .with(staffJwt())
+                    .param("page", "1")
+                    .param("size", "1")
+                    .param("filter.registrationNumber", "R27")
+                    .param("academicUnitId", unit.toString()))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsByteArray();
+    try (var pdf = org.apache.pdfbox.Loader.loadPDF(bytes)) {
+      assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf).replace("\n", ""))
+          .contains(
+              "Accepted students", "R270001A", "R270002B", "Task programme", "Page 1 of 1", "CAT")
+          .doesNotContain(
+              "Decision (Y/N)",
+              "R270003C",
+              "R270004D",
+              declined.getApplication().getApplicationNumber());
+    }
+    var filtered =
+        http.perform(
+                post(url + "/pdf")
+                    .with(staffJwt())
+                    .param("academicUnitId", child.toString())
+                    .param("programmeId", accepted.getProgrammeId().toString())
+                    .param("intakeId", accepted.getIntakeId().toString())
+                    .param("search", "R270001A"))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsByteArray();
+    try (var pdf = org.apache.pdfbox.Loader.loadPDF(filtered)) {
+      assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf))
+          .contains("Computing", "R270001A", "TASK26")
+          .doesNotContain("R270002B");
+    }
+    http.perform(get(url).with(staffJwt()).param("sort", "applicantNumber"))
+        .andExpect(status().isBadRequest());
+    http.perform(post(url + "/pdf").with(staffJwt()).param("search", "no matching case"))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void acceptedStudentsRespectCentralCaseAndExportPermissions() throws Exception {
+    String url = "/api/admissions/work-items/accepted-students";
+    when(coreIdentity.syncCurrentUser(any())).thenReturn(academicProfile(actor, unit));
+    http.perform(get(url).with(staffJwt())).andExpect(status().isForbidden());
+    http.perform(get(url + "/units").with(staffJwt())).andExpect(status().isForbidden());
+    http.perform(post(url + "/pdf").with(staffJwt())).andExpect(status().isForbidden());
+    when(coreIdentity.syncCurrentUser(any())).thenReturn(admissionsProfile());
+    http.perform(
+            post(url + "/pdf")
+                .with(jwt().authorities(new SimpleGrantedAuthority("PERM_ADMISSIONS_CASE_READ"))))
+        .andExpect(status().isForbidden());
+  }
+
   @Test
   void selectionSheetFollowsTheScopedHierarchyAndTheActiveChoice() throws Exception {
     var review = academicReview(unit);

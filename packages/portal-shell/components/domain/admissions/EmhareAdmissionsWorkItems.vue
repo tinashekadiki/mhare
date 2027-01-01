@@ -6,12 +6,18 @@ import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemo
 import { columnParameters, type ColumnQuery } from "@emhare/portal-shell/utils/table-records";
 import { notifyTasksChanged } from "@emhare/portal-shell/utils/task-events";
 import type {
-  AdmissionsWorkItemPage,
+  AcceptedStudentRow,
   AdmissionsWorkItemRow,
 } from "@emhare/portal-shell/types/admissions";
 
 defineOptions({ name: "EmhareAdmissionsWorkItems" });
-const { selection = false } = defineProps<{ selection?: boolean }>();
+const { selection = false, accepted = false } = defineProps<{
+  selection?: boolean;
+  accepted?: boolean;
+}>();
+const specialisedList = selection || accepted;
+const title = accepted ? "Accepted students" : selection ? "Faculty selection" : "Admissions";
+const listLabel = accepted ? "Accepted students" : "Selection list";
 const route = useRoute();
 const api = useEmhareApi();
 const auth = useEmhareAuth();
@@ -19,7 +25,8 @@ const intakeId = ref("ALL");
 function intakeLabel(intake: { name?: string; code: string }) {
   return intake.name?.trim() || intake.code;
 }
-const rows = ref<AdmissionsWorkItemRow[]>([]);
+type RegisterRow = AdmissionsWorkItemRow | AcceptedStudentRow;
+const rows = ref<RegisterRow[]>([]);
 const selectedForMove = ref<string[]>([]);
 const selectedCases = computed(() =>
   rows.value.filter((item) => selectedForMove.value.includes(item.applicationId)),
@@ -34,11 +41,21 @@ const loading = ref(false);
 const errorMessage = ref("");
 const search = ref("");
 const stage = ref(
-  !selection && typeof route.query.stage === "string" ? route.query.stage.toUpperCase() : "ALL",
+  !specialisedList && typeof route.query.stage === "string"
+    ? route.query.stage.toUpperCase()
+    : "ALL",
 );
 if (stage.value === "ELIGIBILITY") stage.value = "VERIFICATION";
 const outcome = ref("");
-const selectionResource = "/api/admissions/work-items/selection";
+const workItems = "/api/admissions/work-items";
+const listResource = accepted ? workItems + "/accepted-students" : workItems;
+const selectionResource = accepted ? listResource : workItems + "/selection";
+const canDownload = computed(
+  () =>
+    !accepted ||
+    auth.hasPermission("ADMISSIONS_APPLICATION_REVIEW") ||
+    auth.hasPermission("ADMISSIONS_REPORT_EXPORT"),
+);
 const programmeId = ref("");
 type UnitOption = { id: string; hasChildren: boolean };
 const units = ref<UnitOption[]>([]);
@@ -74,12 +91,12 @@ async function downloadSelection() {
     });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(file);
-    link.download = "faculty-selection.pdf";
+    link.download = accepted ? "accepted-students.pdf" : "faculty-selection.pdf";
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   } catch (error) {
     toast.add({
-      title: "Selection list unavailable",
+      title: listLabel + " unavailable",
       description: api.errorMessage(error, "Check the filters and retry."),
       color: "error",
     });
@@ -130,8 +147,8 @@ async function load() {
     const query = filters();
     query.set("page", String(page.value));
     query.set("size", String(size.value));
-    const response = await api.request<AdmissionsWorkItemPage>(
-      `/api/admissions/work-items?${query}`,
+    const response = await api.request<{ content: RegisterRow[]; totalElements: number }>(
+      `${listResource}?${query}`,
     );
     if (requestId !== requestSequence) return;
     rows.value = response.content;
@@ -214,21 +231,26 @@ function tone(value: string) {
 <template>
   <UDashboardPanel>
     <template #header>
-      <EmhareRegisterToolbar :title="selection ? 'Faculty selection' : 'Admissions'">
+      <EmhareRegisterToolbar :title="title">
         <template #summary>
           <span role="status" class="whitespace-nowrap text-sm text-muted">
-            {{ total }} {{ total === 1 ? "case" : "cases" }}
+            {{ total }}
+            {{ accepted ? (total === 1 ? "student" : "students") : total === 1 ? "case" : "cases" }}
           </span>
         </template>
         <UInput
           v-model="search"
           icon="i-lucide-search"
           aria-label="Search applicant cases"
-          placeholder="Name, application number, email…"
+          :placeholder="
+            accepted
+              ? 'Name, application or registration number…'
+              : 'Name, application number, email…'
+          "
           class="min-w-0 grow basis-full sm:basis-40"
         />
         <EmhareRemoteSelect
-          v-if="!selection"
+          v-if="!specialisedList"
           v-model="intakeId"
           aria-label="Filter by intake"
           resource="intakes"
@@ -237,7 +259,7 @@ function tone(value: string) {
           class="w-full sm:w-44"
         />
         <USelect
-          v-if="!selection"
+          v-if="!specialisedList"
           v-model="stage"
           :items="stageOptions"
           aria-label="Stage"
@@ -245,7 +267,7 @@ function tone(value: string) {
           class="min-w-0 flex-1 sm:min-w-32 sm:flex-none"
         />
         <UInput
-          v-if="!selection"
+          v-if="!specialisedList"
           v-model="outcome"
           aria-label="Outcome filter"
           placeholder="Outcome filter"
@@ -253,7 +275,7 @@ function tone(value: string) {
         />
         <template #actions>
           <UButton
-            v-if="!selection && auth.hasPermission('DOCUMENTS_OFFER_LETTER_EXPORT_READ')"
+            v-if="!specialisedList && auth.hasPermission('DOCUMENTS_OFFER_LETTER_EXPORT_READ')"
             label="Print offer letters"
             icon="i-lucide-printer"
             color="primary"
@@ -272,7 +294,7 @@ function tone(value: string) {
     </template>
     <template #body>
       <div class="min-w-0 space-y-3">
-        <div v-if="selection" class="flex flex-wrap items-center gap-2">
+        <div v-if="specialisedList" class="flex flex-wrap items-center gap-2">
           <EmhareRemoteSelect
             v-for="level in unitLevels"
             :key="units[level - 2]?.id ?? 'root'"
@@ -295,19 +317,20 @@ function tone(value: string) {
           />
           <div
             role="group"
-            aria-label="Selection list download"
+            :aria-label="listLabel + ' download'"
             class="flex w-full flex-col gap-2 sm:ml-auto sm:w-auto sm:flex-row sm:items-center"
           >
             <EmhareRemoteSelect
               v-model="intakeId"
-              aria-label="Selection list intake"
+              :aria-label="listLabel + ' intake'"
               resource="intakes"
               :format-label="intakeLabel"
               :items="[{ label: 'All intakes', value: 'ALL' }]"
               class="w-full sm:w-44"
             />
             <UButton
-              label="Download selection list"
+              v-if="canDownload"
+              :label="accepted ? 'Download accepted students' : 'Download selection list'"
               icon="i-lucide-file-down"
               color="primary"
               variant="outline"
@@ -316,7 +339,7 @@ function tone(value: string) {
               @click="downloadSelection"
             />
           </div>
-          <span v-if="total > 5000" class="text-sm text-warning"
+          <span v-if="canDownload && total > 5000" class="text-sm text-warning"
             >Narrow the list to 5,000 applications per PDF.</span
           >
         </div>
@@ -328,7 +351,9 @@ function tone(value: string) {
           :description="errorMessage"
         />
         <EmhareIntakeMove
-          v-if="!selection && auth.hasPermission('ADMISSIONS_INTAKE_MOVE') && selectedCases.length"
+          v-if="
+            !specialisedList && auth.hasPermission('ADMISSIONS_INTAKE_MOVE') && selectedCases.length
+          "
           :cases="selectedCases"
           @saved="load"
         />
@@ -336,17 +361,24 @@ function tone(value: string) {
           <EmharePaginatedTable
             :data="rows"
             :columns="[
-              ...(!selection && auth.hasPermission('ADMISSIONS_INTAKE_MOVE')
+              ...(!specialisedList && auth.hasPermission('ADMISSIONS_INTAKE_MOVE')
                 ? [{ id: 'select', header: 'Select' }]
                 : []),
               { accessorKey: 'applicantName', header: 'Applicant' },
               { accessorKey: 'applicationNumber', header: 'Application number' },
+              ...(accepted
+                ? [{ accessorKey: 'registrationNumber', header: 'Registration number' }]
+                : []),
               { accessorKey: 'intakeCode', header: 'Intake / type' },
               { accessorKey: 'programmeName', header: 'Programme' },
-              { accessorKey: 'points', header: 'Points' },
-              { accessorKey: 'paymentState', header: 'Payment' },
-              { accessorKey: 'stage', header: 'Stage' },
-              { accessorKey: 'lastActivityAt', header: 'Updated' },
+              ...(accepted
+                ? [{ accessorKey: 'acceptedAt', header: 'Accepted on' }]
+                : [
+                    { accessorKey: 'points', header: 'Points' },
+                    { accessorKey: 'paymentState', header: 'Payment' },
+                    { accessorKey: 'stage', header: 'Stage' },
+                    { accessorKey: 'lastActivityAt', header: 'Updated' },
+                  ]),
               { id: 'actions', header: 'Open' },
             ]"
             :ui="{ th: 'px-3 py-2', td: 'px-3 py-2' }"
@@ -382,6 +414,12 @@ function tone(value: string) {
                 </NuxtLink>
               </p>
               <EmhareStatusPill :label="format(row.outcome)" :tone="tone(row.outcome)" />
+            </template>
+            <template #registrationNumber-cell="{ row: { original: row } }">
+              <span class="font-mono">{{ row.registrationNumber ?? "—" }}</span>
+            </template>
+            <template #acceptedAt-cell="{ row: { original: row } }">
+              <span class="whitespace-nowrap">{{ row.acceptedAt ?? "—" }}</span>
             </template>
             <template #intakeCode-cell="{ row: { original: row } }">
               <p>{{ row.intakeCode }}</p>
@@ -458,7 +496,7 @@ function tone(value: string) {
   </UDashboardPanel>
 
   <UModal
-    v-if="!selection"
+    v-if="!specialisedList"
     v-model:open="printOpen"
     title="Print offer letters"
     description="Only current published letters are included. Up to 2,000 letters and 64 MiB per bundle. Download the completed file from Tasks."

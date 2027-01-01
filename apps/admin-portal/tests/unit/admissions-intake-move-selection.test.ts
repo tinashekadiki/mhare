@@ -379,3 +379,88 @@ it("opens the selection tab independently of the central verification queue", as
     vi.unstubAllGlobals();
   }
 });
+
+it.each([
+  ["ADMISSIONS_APPLICATION_REVIEW", true],
+  ["ADMISSIONS_CASE_READ", false],
+  ["ADMISSIONS_REPORT_EXPORT", true],
+] as const)(
+  "shows accepted students with scoped downloads for %s",
+  async (permission, exportAllowed) => {
+    const api = operationalContext();
+    vi.stubGlobal("useRoute", () => ({ query: { stage: "verification" } }));
+    vi.stubGlobal("useEmhareAuth", () => ({
+      hasPermission: (value: string) => value === permission,
+    }));
+    api.request.mockResolvedValue({
+      content: [
+        {
+          applicationId: "app",
+          applicationNumber: "A-01",
+          applicantName: "Student Example",
+          registrationNumber: "R270001A",
+          outcome: "ACCEPTED",
+          acceptedAt: "2027-01-01",
+          programmeName: "Computing",
+          intakeCode: "AUG2027",
+        },
+        {
+          applicationId: "two",
+          applicationNumber: "A-02",
+          applicantName: "Second Example",
+          registrationNumber: null,
+          outcome: "CONVERTED",
+          acceptedAt: null,
+        },
+      ],
+      totalElements: 45,
+    });
+    const tab = (await import("../../pages/operations/admissions/accepted-students.vue")).default;
+    const wrapper = mount(tab, {
+      global: { stubs: { ...operationalStubs, EmhareRemoteSelect: true, EmhareInfoTip: true } },
+    });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    try {
+      await flushPromises();
+      const vm = wrapper.getComponent(WorkList).vm as any;
+      const base = "/api/admissions/work-items/accepted-students";
+      expect(api.request.mock.calls.at(-1)![0]).toBe(base + "?page=0&size=25");
+      expect(wrapper.text()).toContain("R270001A");
+      expect(wrapper.text()).toContain("45 students");
+      vm.total = 1;
+      await flushPromises();
+      expect(wrapper.text()).toContain("1 student");
+      expect(wrapper.text()).toContain("A-02");
+      expect(wrapper.text().includes("Download accepted students")).toBe(exportAllowed);
+      expect(wrapper.find('[aria-label="Stage"]').exists()).toBe(false);
+      expect(wrapper.text()).not.toContain("Print offer letters");
+      expect(
+        wrapper.findAllComponents({ name: "EmhareRemoteSelect" }).map((c) => c.props("resource")),
+      ).toEqual([base + "/units", base + "/programmes", "intakes"]);
+      if (exportAllowed) {
+        vm.selectUnit(0, { id: "science", hasChildren: true });
+        vm.programmeId = "cs";
+        vm.intakeId = "aug";
+        vm.page = 1;
+        await flushPromises();
+        api.request.mockResolvedValueOnce(new Blob(["pdf"]));
+        await vm.downloadSelection();
+        const url = new URL(api.request.mock.calls.at(-1)![0], "https://test");
+        expect(url.pathname).toBe(base + "/pdf");
+        expect(Object.fromEntries(url.searchParams)).toEqual({
+          academicUnitId: "science",
+          programmeId: "cs",
+          intakeId: "aug",
+        });
+        expect(click).toHaveBeenCalledOnce();
+        api.request.mockRejectedValueOnce(Error());
+        await vm.downloadSelection();
+        expect(api.notify).toHaveBeenCalledWith(expect.objectContaining({ color: "error" }));
+      }
+    } finally {
+      click.mockRestore();
+      wrapper.unmount();
+      vi.unstubAllGlobals();
+    }
+  },
+);

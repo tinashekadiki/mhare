@@ -100,6 +100,12 @@ const navigationGroups = [
       },
       {
         workspace: "Applications",
+        label: "Accepted students",
+        icon: "i-lucide-user-round-check",
+        to: "/operations/admissions/accepted-students",
+      },
+      {
+        workspace: "Applications",
         label: "Applicant register",
         icon: "i-lucide-users",
         to: "/operations/applicants",

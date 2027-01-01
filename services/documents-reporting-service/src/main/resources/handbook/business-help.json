@@ -585,6 +585,17 @@
         "outcome": "The PDF includes all matching applications across pages, up to 5,000 per download."
       },
       {
+        "id": "accepted-students",
+        "title": "Find students who accepted their offers",
+        "path": "/operations/admissions/accepted-students",
+        "steps": [
+          "Open Accepted students under Admissions. Search by name, application number or registration number.",
+          "Filter by academic unit, programme and intake. Open the application number to review the case.",
+          "If you have export access, select Download accepted students for all matching pages, up to 5,000 students."
+        ],
+        "outcome": "The list includes accepted offers and those already converted to student records."
+      },
+      {
         "id": "verification",
         "title": "Verify an application and its qualifications",
         "path": "/operations/admissions-verification",

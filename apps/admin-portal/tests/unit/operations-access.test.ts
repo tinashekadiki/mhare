@@ -283,6 +283,21 @@ describe("useOperationsAccess", () => {
     expect(access.visibleItems("Core and Identity", coreItems)).toHaveLength(3);
     expect(access.visibleItems("Finance", [{ to: "/operations/finance" }])).toHaveLength(1);
   });
+  it("puts accepted students next to selection for Admissions case readers", () => {
+    const tab = "/operations/admissions/accepted-students";
+    expect(sidebarPaths[sidebarPaths.indexOf("/operations/admissions/faculty-selection") + 1]).toBe(
+      tab,
+    );
+    const access = useOperationsAccess();
+    for (const code of ["ADMISSIONS_APPLICATION_REVIEW", "ADMISSIONS_CASE_READ"]) {
+      permissions.value = [code];
+      expect(access.canAccessNavigationItem(tab)).toBe(true);
+    }
+    for (const code of ["ADMISSIONS_ACADEMIC_UNIT_RECOMMEND", "ADMISSIONS_RESEARCH_CASE_READ"]) {
+      permissions.value = [code];
+      expect(access.canAccessNavigationItem(tab)).toBe(false);
+    }
+  });
   it("shows the faculty tab only to permitted reviewers and case readers", () => {
     const tab = "/operations/admissions/faculty-selection";
     expect(sidebarPaths).toContain(tab);

@@ -253,3 +253,85 @@ test("faculty selection cascades, shows prior rejections and downloads the filte
   }
   expect(downloadIntakes).toEqual(["feb", "aug", null]);
 });
+
+test("Accepted students lists responses separately from faculty selection and downloads the filtered register", async ({
+  page,
+}) => {
+  const id = "00000000-0000-4000-8000-000000000097";
+  await page.route("**/api/**", (route) =>
+    route.fulfill({ json: { items: [], totalElements: 0 } }),
+  );
+  await installStaffSession(page, id, "admissions@example.test");
+  await page.route("**/api/core/me", (route) =>
+    route.fulfill({
+      json: {
+        user: { id, keycloakUserId: id, displayName: "Admissions", status: "ACTIVE" },
+        realmRoles: [],
+        roleAssignments: [],
+        operationalAccess: true,
+        effectivePermissionCodes: ["ADMISSIONS_APPLICATION_REVIEW"],
+      },
+    }),
+  );
+  await page.route("**/api/admissions/work-items?**", (route) =>
+    route.fulfill({ json: { content: [], totalElements: 0 } }),
+  );
+  const register = "**/api/admissions/work-items/accepted-students";
+  await page.route(register + "?**", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    expect(query.has("selection")).toBe(false);
+    const filtered = query.get("search") === "R270001A";
+    return route.fulfill({
+      json: {
+        content: [
+          {
+            applicationId: id,
+            applicantName: "Test Student",
+            applicationNumber: "APP-97",
+            registrationNumber: "R270001A",
+            intakeCode: "AUG2027",
+            applicationTypeName: "Undergraduate",
+            programmeCode: "HCS",
+            programmeName: "Computer Science",
+            acceptedAt: "2027-01-01",
+            outcome: "ACCEPTED",
+          },
+        ],
+        totalElements: filtered ? 1 : 36,
+      },
+    });
+  });
+  await page.route(register + "/units?**", (route) =>
+    route.fulfill({
+      json: { items: [{ id: "sci", name: "Science", hasChildren: false }], totalElements: 1 },
+    }),
+  );
+  await page.route(register + "/pdf?**", (route) => {
+    const url = new URL(route.request().url());
+    expect(route.request().method()).toBe("POST");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      academicUnitId: "sci",
+      search: "R270001A",
+    });
+    return route.fulfill({ contentType: "application/pdf", body: "%PDF-1.4" });
+  });
+  await page.goto("/operations/admissions");
+  await page.getByRole("link", { name: "Accepted students", exact: true }).click();
+  await expect(page).toHaveURL(/admissions\/accepted-students\/?$/);
+  await expect(page.getByText("R270001A", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "APP-97" })).toHaveAttribute(
+    "href",
+    new RegExp("/operations/admissions/" + id + "$"),
+  );
+  await expect(page.getByRole("button", { name: "Download selection list" })).toHaveCount(0);
+  await page.getByLabel("Academic unit 1", { exact: true }).first().click();
+  await page.getByRole("option", { name: "Science", exact: true }).click();
+  await expect(page.getByRole("option", { name: "Science", exact: true })).toBeHidden();
+  const search = page.getByLabel("Search applicant cases");
+  await search.click();
+  await search.fill("R270001A");
+  await expect(page.getByText("1 student", { exact: true })).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download accepted students" }).click();
+  expect((await download).suggestedFilename()).toBe("accepted-students.pdf");
+});

@@ -317,6 +317,13 @@
   {
     "audience": "staff",
     "topic": "admissions",
+    "process": "accepted-students",
+    "path": "/operations/admissions/accepted-students",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "admissions",
     "process": "verification",
     "path": "/operations/admissions-verification",
     "detailRoutes": []
