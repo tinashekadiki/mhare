@@ -1,6 +1,8 @@
 // Author: Tinashe K
 
+import { splitQualificationSections } from "@emhare/portal-shell/utils/qualification-stage";
 import type {
+  ApplicationEntryType,
   AdmissionsApplicationSummary,
   ApplicationSectionOption,
   ApplicationStartOptions,
@@ -23,6 +25,7 @@ export function useApplicationStartJourney() {
   const pageError = ref("");
   const activeStartStep = ref<ApplicationStartStepCode>("APPLICATION_ROUTE");
   const form = reactive({
+    entryType: "NORMAL" as ApplicationEntryType,
     applicantCategoryCode: "",
     intakeId: "",
     applicationTypeId: "",
@@ -38,7 +41,10 @@ export function useApplicationStartJourney() {
     const sections = applicationType?.sections?.length
       ? applicationType.sections
       : defaultCompletionSections(applicationType ?? undefined);
-    return sections
+    return splitQualificationSections(
+      sections,
+      applicationType?.entryTypeRequired ? form.entryType : null,
+    )
       .filter((section) => section.code !== "PAYMENT" || applicationType?.fee.required)
       .map((section) => ({
         ...section,
@@ -126,6 +132,7 @@ export function useApplicationStartJourney() {
     () => form.applicantCategoryCode,
     async (categoryCode, previousCategoryCode) => {
       if (!auth.authenticated.value || categoryCode === previousCategoryCode) return;
+      form.entryType = "NORMAL";
       selectedApplicationType.value = null;
       Object.assign(form, { applicationTypeId: "", intakeId: "" });
       activeStartStep.value = "APPLICATION_ROUTE";
@@ -135,6 +142,7 @@ export function useApplicationStartJourney() {
   function selectApplicationType(applicationTypeId: string) {
     if (form.applicationTypeId !== applicationTypeId) {
       form.intakeId = "";
+      form.entryType = "NORMAL";
       selectedApplicationType.value = null;
     }
     form.applicationTypeId = applicationTypeId;
@@ -195,6 +203,9 @@ export function useApplicationStartJourney() {
             applicantCategoryCode: form.applicantCategoryCode,
             intakeId: form.intakeId,
             applicationTypeId: form.applicationTypeId,
+            ...(selectedApplicationType.value?.entryTypeRequired
+              ? { entryType: form.entryType }
+              : {}),
             programmeIds: [],
           },
         },
@@ -272,6 +283,9 @@ function journeySectionIcon(code: string) {
     {
       PERSONAL_DETAILS: "i-lucide-contact-round",
       QUALIFICATIONS: "i-lucide-graduation-cap",
+      O_LEVEL: "i-lucide-graduation-cap",
+      A_LEVEL: "i-lucide-graduation-cap",
+      SECOND_QUALIFICATION: "i-lucide-graduation-cap",
       PROGRAMME_CHOICES: "i-lucide-list-ordered",
       DOCUMENTS: "i-lucide-folder-check",
       PAYMENT: "i-lucide-receipt-text",

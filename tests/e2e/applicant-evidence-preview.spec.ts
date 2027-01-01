@@ -421,7 +421,14 @@ test("a returning applicant can start in a different intake without exposing the
     route.fulfill({
       json: {
         items: [
-          { id: "ug", name: "Undergraduate", code: "UG", fee: { required: false }, sections: [] },
+          {
+            id: "ug",
+            name: "Undergraduate",
+            code: "UG",
+            entryTypeRequired: true,
+            fee: { required: false },
+            sections: [],
+          },
         ],
         totalElements: 1,
       },
@@ -451,6 +458,12 @@ test("a returning applicant can start in a different intake without exposing the
     await page.getByRole("button", { name: label, exact: true }).click();
     await page.getByRole("option").filter({ hasText: name }).click();
   }
+  await expect(page.getByRole("radio", { name: /Normal/ })).toBeChecked();
+  await expect(page.getByRole("button", { name: /A Level/ })).toBeVisible();
+  await page.getByRole("radio", { name: /Mature/ }).check();
+  await expect(page.getByRole("button", { name: /Second qualification/ })).toBeVisible();
+  await page.getByRole("radio", { name: /Special/ }).check();
+  await expect(page.getByRole("button", { name: /Other qualification/ })).toBeVisible();
   const submitted = page.waitForRequest(
     (request) =>
       request.url().endsWith("/api/admissions/applications") && request.method() === "POST",
@@ -459,6 +472,202 @@ test("a returning applicant can start in a different intake without exposing the
   expect((await submitted).postDataJSON()).toMatchObject({
     intakeId: "aug",
     applicationTypeId: "ug",
+    entryType: "SPECIAL",
   });
   await expect(page).toHaveURL(/applications\/new-august$/);
+});
+
+test("a fourth A Level pass changes the best three and the declaration warning waits for submit", async ({
+  page,
+}) => {
+  const portal = process.env.APPLICANT_PORTAL_URL ?? "http://localhost:3001";
+  await installApplicantSession(page);
+  const subjects = ["English", "Geography", "Mathematics", "History"].map((name, index) => ({
+    id: "subject-" + index,
+    name,
+    code: "S" + index,
+  }));
+  const board = { id: "board", code: "ZIMSEC", name: "ZIMSEC" };
+  const grades = ["A", "B", "C", "D", "E", "U"].map((id, index) => ({
+    id,
+    name: id,
+    points: 5 - index,
+    pass: index < 5,
+  }));
+  const workspace = {
+    application: {
+      id: "draft",
+      applicationNumber: "A12345",
+      applicationTypeId: "ug",
+      applicationTypeName: "Undergraduate",
+      entryType: "NORMAL",
+      intakeCode: "AUG2027",
+      intakeId: "aug",
+      status: "DRAFT",
+      programmeChoices: [],
+      paymentRequired: false,
+      calculatedTotalPoints: 12,
+      paymentClearanceStatus: "NOT_REQUIRED",
+    },
+    profile: {
+      firstName: "Applicant",
+      lastName: "Example",
+      applicantCategoryCode: "LOCAL",
+      version: 0,
+    },
+    sections: [
+      { id: "qual", code: "QUALIFICATIONS", name: "Qualifications", required: true, sortOrder: 1 },
+      {
+        id: "review",
+        code: "REVIEW_DECLARATION",
+        name: "Review and declaration",
+        required: true,
+        sortOrder: 2,
+        status: "IN_PROGRESS",
+      },
+    ],
+    documents: { requirements: [], uploads: [] },
+    nextOfKin: [],
+    employmentHistory: [],
+    professionalAchievements: [],
+    programmeEntryPreferences: [],
+    referees: [],
+    workflowProgress: { stages: [] },
+    qualificationTypes: [
+      { value: "O_LEVEL", level: "O_LEVEL" },
+      { value: "A_LEVEL", level: "A_LEVEL" },
+    ],
+    qualifications: [
+      {
+        id: "sitting",
+        schoolAttendanceId: "school",
+        verificationStatus: "CAPTURED",
+        level: "A_LEVEL",
+        documentId: "certificate",
+        examBody: board,
+        yearWritten: 2025,
+        institutionName: "Riverside",
+        countryId: "zw",
+        version: 1,
+        results: subjects.slice(0, 3).map((subject, index) => ({
+          id: subject.id,
+          subject,
+          subjectNameSnapshot: subject.name,
+          grade: grades[index]!.id,
+          points: 5 - index,
+        })),
+      },
+    ],
+    schoolsAttended: [
+      {
+        id: "school",
+        schoolName: "Riverside",
+        countryCode: "ZW",
+        startedOn: "2024-01-01",
+        endedOn: "2025-12-31",
+        version: 2,
+      },
+    ],
+    missingRequirements: [
+      "Qualifications: Complete O Level.",
+      "Review and declaration: Review and accept the applicant declaration.",
+    ],
+    readyForSubmission: false,
+  };
+  await page.route("**/api/**", (route) =>
+    route.fulfill({ json: { items: [], totalElements: 0 } }),
+  );
+  await page.route("**/api/core/me", (route) =>
+    route.fulfill({
+      json: { user: { id: "user", displayName: "Applicant Example" }, roleAssignments: [] },
+    }),
+  );
+  await page.route("**/applications/draft/workspace", (route) =>
+    route.fulfill({ json: workspace }),
+  );
+  for (const [key, items] of Object.entries({
+    subjects,
+    grades,
+    examBodies: [board],
+    countries: [{ id: "zw", name: "Zimbabwe", iso2Code: "ZW" }],
+  })) {
+    await page.route("**/lookups/" + key + "?**", (route) =>
+      route.fulfill({ json: { items, totalElements: items.length } }),
+    );
+  }
+  await page.route("**/applications/draft/qualification-stage", (route) =>
+    route.fulfill({ json: workspace }),
+  );
+  await page.route("**/api/documents/uploads", (route) =>
+    route.fulfill({
+      status: 201,
+      json: {
+        id: "ordinary",
+        documentTypeCode: "O_LEVEL",
+        extractionStatus: "QUEUED",
+        originalFileName: "results.pdf",
+      },
+    }),
+  );
+  await page.route("**/uploads/ordinary/ocr-extraction", (route) =>
+    route.fulfill({ json: { status: "QUEUED" } }),
+  );
+  await page.goto(portal + "/applications/draft");
+  await expect(page.getByRole("heading", { name: "O Level", exact: true })).toBeVisible();
+  await expect(page.getByText("Qualification evidence", { exact: false })).toHaveCount(0);
+  await page.getByLabel("School attended").fill("Riverside");
+  await page.getByRole("button", { name: "Country", exact: true }).click();
+  await page.getByRole("option").filter({ hasText: "Zimbabwe" }).click();
+  for (const [label, year] of [
+    ["From", "2020"],
+    ["To", "2023"],
+  ] as const) {
+    await page.getByRole("combobox", { name: label, exact: true }).click();
+    await page.getByRole("option", { name: year, exact: true }).click();
+    await expect(page.getByRole("option", { name: year, exact: true })).toHaveCount(0);
+  }
+  await page.locator('#application-section-editor input[type="file"]').setInputFiles({
+    name: "results.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4"),
+  });
+  const boards = page.getByRole("button", { name: "Exam body", exact: true });
+  await expect(boards).toHaveCount(5);
+  await boards.first().click();
+  await page.getByRole("option").filter({ hasText: "ZIMSEC" }).click();
+  const years = page.getByRole("combobox", { name: "Year", exact: true });
+  await years.first().click();
+  await page.getByRole("option", { name: "2023", exact: true }).click();
+  await expect(boards.last()).toContainText("ZIMSEC");
+  await expect(years.last()).toContainText("2023");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: /A Level/ }).click();
+  await expect(page.getByText("12 points", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Add subject" }).click();
+  const field = (name: string) =>
+    page
+      .getByRole(["Year", "Grade"].includes(name) ? "combobox" : "button", { name, exact: true })
+      .last();
+  await expect(field("Year")).toContainText("2025");
+  await expect(field("Exam body")).toContainText("ZIMSEC");
+  await field("Subject").click();
+  await page.getByRole("option").filter({ hasText: "History" }).click();
+  await field("Grade").click();
+  await expect(page.getByRole("option", { name: "U", exact: true })).toHaveCount(0);
+  await page.getByRole("option", { name: "A", exact: true }).click();
+  await expect(page.getByText("14 points", { exact: true })).toBeVisible();
+  const saved = page.waitForRequest((request) => request.url().endsWith("/qualification-stage"));
+  await page.getByRole("button", { name: "Save and next" }).click();
+  expect((await saved).postDataJSON()).toMatchObject({
+    level: "A_LEVEL",
+    schoolId: "school",
+    versions: { sitting: 1 },
+    results: expect.arrayContaining([
+      { examBodyId: "board", yearWritten: 2025, subjectId: "subject-3", grade: "A" },
+    ]),
+  });
+  await expect(page.getByText("Qualifications: Complete O Level.")).toBeVisible();
+  await expect(page.getByText(/Review and accept the applicant declaration/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Submit application" }).click();
+  await expect(page.getByText("Accept the declaration before submitting.")).toBeVisible();
 });

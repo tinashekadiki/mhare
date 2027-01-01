@@ -29,7 +29,9 @@ export type AdmissionsApplicationFeePolicySummary = {
   feePolicyDecidedAt: string | null;
 };
 
+export type ApplicationEntryType = "NORMAL" | "SPECIAL" | "MATURE";
 export type AdmissionsApplicationSummary = {
+  entryType?: ApplicationEntryType | null;
   id: string;
   applicationNumber: string;
   applicantNumber?: string;
@@ -437,6 +439,7 @@ export type ProgrammeEntryOption = {
 };
 
 export type ApplicationTypeOption = {
+  entryTypeRequired?: boolean;
   id: string;
   code: string;
   name: string;
@@ -642,6 +645,8 @@ export type AdmissionsReferenceOption = {
 };
 
 export type ApplicantQualificationResult = {
+  examBody?: AdmissionsReferenceOption | null;
+  yearWritten?: number | null;
   id: string;
   subject: AdmissionsReferenceOption | null;
   subjectNameSnapshot: string;
@@ -655,6 +660,7 @@ export type ApplicantQualificationResult = {
 };
 
 export type ApplicantQualificationSitting = {
+  schoolAttendanceId?: string | null;
   id: string;
   level: string;
   examBody: AdmissionsReferenceOption | null;

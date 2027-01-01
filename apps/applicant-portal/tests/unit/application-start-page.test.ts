@@ -175,3 +175,16 @@ describe("compact application start form", () => {
     },
   );
 });
+
+it("selects one undergraduate entry type and hides the options on other routes", async () => {
+  journey.selectedApplicationType.value = { entryTypeRequired: true, fee: { required: false } };
+  journey.form.entryType = "NORMAL";
+  const page = render();
+  expect(page.findAll('input[name="entryType"]')).toHaveLength(3);
+  expect(page.get<HTMLInputElement>('input[value="NORMAL"]').element.checked).toBe(true);
+  await page.get('input[value="MATURE"]').setValue();
+  expect(journey.form.entryType).toBe("MATURE");
+  journey.selectedApplicationType.value = { entryTypeRequired: false, fee: { required: false } };
+  await flushPromises();
+  expect(page.find('input[name="entryType"]').exists()).toBe(false);
+});

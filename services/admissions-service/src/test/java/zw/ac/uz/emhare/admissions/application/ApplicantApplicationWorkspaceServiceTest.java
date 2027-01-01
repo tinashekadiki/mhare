@@ -1174,6 +1174,77 @@ class ApplicantApplicationWorkspaceServiceTest {
         () -> service.saveQualificationStage(APPLICATION, USER, replacement));
   }
 
+  @Test
+  void workspaceExplainsOnlyTheExtraALevelPassAndKeepsEverySubjectVisible() {
+    qualificationReference("A_LEVEL");
+    service.saveQualificationAggregate(APPLICATION, USER, null, qualificationCommand("A_LEVEL"));
+    var sitting = sittings.getFirst();
+    for (String grade : List.of("B", "C", "D"))
+      storeResult(new ApplicantQualificationResult(sitting, null, "Subject " + grade, grade));
+    var ordinary =
+        new ApplicantQualificationSitting(
+            application, QualificationLevel.O_LEVEL, null, "School", "Candidate", 2025);
+    var all = new ArrayList<>(results);
+    all.add(new ApplicantQualificationResult(ordinary, null, "Ordinary", "A"));
+    var snapshot =
+        QualificationPointsCalculator.compute(
+            all,
+            (record, grade) ->
+                Optional.of(
+                    new GradingScaleValue(
+                        null, grade, BigDecimal.valueOf(5 - "ABCD".indexOf(grade)), true, 1)));
+    when(qualificationEligibilityService.recalculateApplicationPoints(APPLICATION))
+        .thenReturn(snapshot);
+    var saved = service.applicantWorkspace(APPLICATION, USER);
+    var captured = saved.qualifications().getFirst().results();
+    assertEquals(4, captured.size());
+    assertNull(captured.getFirst().pointsExclusionReason());
+    assertEquals(
+        "Outside the best three A Level subjects", captured.getLast().pointsExclusionReason());
+  }
+
+  @Test
+  void rejectsMalformedStageRowsAndMissingSubjectNames() {
+    application.recordEntryType(EntryType.NORMAL);
+    var school = new SchoolAttendanceRequest("School", "ZW", LocalDate.of(2022, 1, 1), null, 0);
+    var row = new QualificationStageRequest.SubjectRow(ENTRY, 2025, null, null, "A");
+    for (var invalid :
+        List.of(
+            new QualificationStageRequest(
+                QualificationLevel.O_LEVEL,
+                null,
+                school,
+                OTHER,
+                OTHER,
+                null,
+                null,
+                null,
+                null,
+                List.of(row),
+                Map.of()),
+            new QualificationStageRequest(
+                QualificationLevel.O_LEVEL,
+                null,
+                school,
+                OTHER,
+                OTHER,
+                QualificationAwardType.DIPLOMA,
+                null,
+                null,
+                null,
+                List.of(row),
+                Map.of()))) {
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> service.saveQualificationStage(APPLICATION, USER, invalid));
+    }
+    for (String missing : java.util.Arrays.asList(null, "  ")) {
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> ApplicantQualificationResult.awardSubject(null, null, 2020, missing, "A"));
+    }
+  }
+
   private void qualificationReference(String level) {
     var body = identify(new ExamBody("ZIMSEC", "ZIMSEC", OTHER), ENTRY);
     when(examBodyRepository.findById(ENTRY)).thenReturn(Optional.of(body));

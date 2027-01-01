@@ -1,4 +1,14 @@
 <script setup lang="ts">
+import EmhareQualificationStage from "@emhare/portal-shell/components/domain/admissions/EmhareQualificationStage.vue";
+import {
+  entryOptions,
+  isQualificationStage,
+  qualificationDraft,
+  splitQualificationSections,
+  stageRequest,
+  type QualificationDraft,
+} from "@emhare/portal-shell/utils/qualification-stage";
+
 import {
   applicantDisplayNumber,
   formatNationalId,
@@ -85,6 +95,24 @@ const loading = ref(true);
 const working = ref(false);
 const loadError = ref("");
 const activeSectionCode = ref("");
+const stageDraft = ref<QualificationDraft | null>(null);
+const entryLabel = computed(
+  () => entryOptions.find((item) => item.value === workspace.value?.application.entryType)?.label,
+);
+const declarationChecked = ref(false);
+const declarationAttempted = ref(false);
+const reviewWarnings = computed(() => {
+  const current = workspace.value;
+  if (!current) return [];
+  const declaration = current.sections.find((section) => section.code === "REVIEW_DECLARATION");
+  return current.missingRequirements.filter(
+    (message) =>
+      !message.startsWith(declaration?.name + ":") &&
+      !/^(review and declaration|declaration):|review and accept the applicant declaration/i.test(
+        message,
+      ),
+  );
+});
 const inlineEditor = ref<InlineEditorKind>(null);
 const editingId = ref<string | null>(null);
 const selectedSittingId = ref<string | null>(null);
@@ -353,7 +381,7 @@ const applicationJourneySections = computed(() => [
     icon:
       section.code === "PERSONAL_DETAILS"
         ? "i-lucide-contact-round"
-        : section.code === "QUALIFICATIONS"
+        : section.code === "QUALIFICATIONS" || isQualificationStage(section.code)
           ? "i-lucide-graduation-cap"
           : section.code === "PROGRAMME_CHOICES"
             ? "i-lucide-list-ordered"
@@ -770,7 +798,11 @@ function cancelOnlinePayment() {
 
 function applyWorkspace(value: ApplicantApplicationWorkspace) {
   applyingWorkspace = true;
-  const sections = normaliseWorkspaceSections(value);
+  const sections = splitQualificationSections(
+    normaliseWorkspaceSections(value),
+    value.application.entryType,
+    value.qualifications,
+  );
   workspace.value = { ...value, sections };
   if (value.identityNameCorrection || identityNameMismatch.value?.id) {
     identityNameMismatch.value = value.identityNameCorrection;
@@ -1034,6 +1066,7 @@ function displaySectionName(
 }
 
 function sectionDraftSnapshot() {
+  if (stageDraft.value) return JSON.stringify(stageDraft.value);
   if (activeSectionCode.value === "PERSONAL_DETAILS") return JSON.stringify(profileRequestBody());
   if (activeSectionCode.value === "PRIOR_UZ_STUDY") return JSON.stringify(priorUzForm);
   if (activeSectionCode.value === "PROFESSIONAL_ACHIEVEMENTS")
@@ -1054,12 +1087,15 @@ const sectionHasChanges = computed(() => sectionDraftSnapshot() !== sectionDraft
 const sectionCanSave = computed(
   () =>
     isDraft.value &&
-    ([
-      "PERSONAL_DETAILS",
-      "PRIOR_UZ_STUDY",
-      "PROFESSIONAL_ACHIEVEMENTS",
-      "PROGRAMME_CHOICES",
-    ].includes(activeSectionCode.value) ||
+    ((stageDraft.value &&
+      !stageDraft.value.verified &&
+      (activeSection.value?.required || !!stageDraft.value.kind)) ||
+      [
+        "PERSONAL_DETAILS",
+        "PRIOR_UZ_STUDY",
+        "PROFESSIONAL_ACHIEVEMENTS",
+        "PROGRAMME_CHOICES",
+      ].includes(activeSectionCode.value) ||
       ["kin", "employment", "referee", "qualification", "result"].includes(
         inlineEditor.value ?? "",
       )),
@@ -1100,6 +1136,12 @@ async function activateSection(sectionCode: string) {
 function prepareInlineEditorForSection(sectionCode: string) {
   inlineEditor.value = null;
   editingId.value = null;
+  stageDraft.value =
+    isQualificationStage(sectionCode) && workspace.value
+      ? qualificationDraft(workspace.value, sectionCode)
+      : null;
+  declarationAttempted.value = false;
+  declarationChecked.value = false;
   if (isDraft.value) {
     const singleEntry = activeSection.value?.repeatable === false;
     if (
@@ -1205,6 +1247,27 @@ async function saveActiveSectionBeforeLeaving(force = false): Promise<boolean> {
       return profileSaveState.value === "saved";
     }
     if (!force && !sectionHasChanges.value) return true;
+    if (stageDraft.value && workspace.value) {
+      if (!sectionHasChanges.value && (stageDraft.value.schoolId || !activeSection.value?.required))
+        return true;
+      const body = stageRequest(stageDraft.value, workspace.value.qualificationTypes);
+      if (typeof body === "string") {
+        sectionError.value = body;
+        return false;
+      }
+      try {
+        const saved = await api.request<ApplicantApplicationWorkspace>(
+          `/api/admissions/applications/${applicationId.value}/qualification-stage`,
+          { method: "PUT", body },
+        );
+        applyWorkspace(saved);
+        prepareInlineEditorForSection(activeSectionCode.value);
+        return true;
+      } catch (error) {
+        sectionError.value = api.errorMessage(error, "The qualification could not be saved.");
+        return false;
+      }
+    }
     if (
       ["kin", "employment", "referee", "qualification", "result"].includes(inlineEditor.value ?? "")
     )
@@ -2194,7 +2257,14 @@ async function acceptDeclaration() {
 }
 
 async function submitApplication() {
-  if (!workspace.value?.readyForSubmission) return;
+  if (!workspace.value) return;
+  const needsDeclaration =
+    !workspace.value.declarationAcceptedAt && !workspace.value.readyForSubmission;
+  if (needsDeclaration && !declarationChecked.value) {
+    declarationAttempted.value = true;
+    return;
+  }
+  if (reviewWarnings.value.length) return;
   const confirmed = await confirmAction({
     title: "Submit this application?",
     text: "You cannot edit your application after submission. Check that your details and documents are correct.",
@@ -2203,6 +2273,15 @@ async function submitApplication() {
   if (!confirmed) return;
   working.value = true;
   try {
+    if (needsDeclaration) {
+      applyWorkspace(
+        await api.request<ApplicantApplicationWorkspace>(
+          `/api/admissions/applications/${applicationId.value}/declaration`,
+          { method: "PUT", body: { accepted: true, declarationVersion: "2026.1" } },
+        ),
+      );
+    }
+    if (!workspace.value.readyForSubmission) return;
     const submitted = await api.request<AdmissionsApplicationSummary>(
       `/api/admissions/applications/${applicationId.value}/submission`,
       { method: "POST" },
@@ -2334,6 +2413,13 @@ function sectionTone(status: string) {
   return "neutral" as const;
 }
 
+function attendancePeriod(sitting: ApplicantQualificationSitting) {
+  const school = qualificationSchools.value.find(
+    (record) => record.id === sitting.schoolAttendanceId,
+  );
+  if (!school) return null;
+  return school.startedOn.slice(0, 4) + " – " + (school.endedOn?.slice(0, 4) ?? "Present");
+}
 function formatStatus(value: string) {
   return value
     .toLowerCase()
@@ -2449,6 +2535,10 @@ function formatStatus(value: string) {
                 {{ workspace.application.applicationTypeName }}
                 <span class="mx-1 text-uzorange-600" aria-hidden="true">·</span>
                 {{ workspace.application.intakeCode }}
+                <template v-if="entryLabel"
+                  ><span class="mx-1 text-uzorange-600" aria-hidden="true">·</span
+                  >{{ entryLabel }} entry</template
+                >
               </p>
               <div class="flex items-center gap-2">
                 <h1 tabindex="-1" class="text-xl font-semibold text-highlighted outline-none">
@@ -3252,6 +3342,14 @@ function formatStatus(value: string) {
               </div>
             </div>
 
+            <EmhareQualificationStage
+              v-else-if="stageDraft"
+              :key="activeSectionCode"
+              v-model="stageDraft"
+              :workspace="workspace"
+              :code="activeSectionCode"
+              :disabled="!isDraft || sectionBusy"
+            />
             <div v-else-if="activeSectionCode === 'QUALIFICATIONS'" class="space-y-5">
               <EmhareSchoolAttendance
                 :application-id="applicationId"
@@ -4028,33 +4126,26 @@ function formatStatus(value: string) {
 
             <div v-else-if="activeSectionCode === 'REVIEW_DECLARATION'" class="space-y-6">
               <UAlert
-                :color="workspace.readyForSubmission ? 'success' : 'warning'"
+                v-if="workspace.readyForSubmission && workspace.application.canEnterReview"
+                color="success"
                 variant="soft"
-                :icon="
-                  workspace.readyForSubmission ? 'i-lucide-circle-check' : 'i-lucide-triangle-alert'
-                "
-                :title="
-                  workspace.readyForSubmission ? 'Ready for submission' : 'Application is not ready'
-                "
-                :description="
-                  workspace.readyForSubmission
-                    ? workspace.application.canEnterReview
-                      ? 'All required sections are complete.'
-                      : 'You can submit while Finance checks your payment.'
-                    : 'Resolve every item below before submitting.'
-                "
+                icon="i-lucide-circle-check"
+                title="Ready for submission"
               />
-              <div
-                v-if="workspace.missingRequirements.length"
-                class="rounded-lg border border-warning/40 bg-warning/5 p-4"
+              <UAlert
+                v-else-if="workspace.readyForSubmission"
+                color="warning"
+                variant="soft"
+                icon="i-lucide-clock"
+                title="You can submit while Finance checks your payment."
+              />
+              <ul
+                v-if="reviewWarnings.length"
+                class="space-y-2 rounded-lg border border-warning/40 bg-warning/5 p-4 text-sm"
+                role="alert"
               >
-                <h2 class="font-semibold">Missing requirements</h2>
-                <ul class="mt-3 list-disc space-y-2 pl-5 text-sm">
-                  <li v-for="requirement in workspace.missingRequirements" :key="requirement">
-                    {{ requirement }}
-                  </li>
-                </ul>
-              </div>
+                <li v-for="requirement in reviewWarnings" :key="requirement">{{ requirement }}</li>
+              </ul>
 
               <section class="overflow-hidden rounded-xl border border-muted">
                 <header
@@ -4070,10 +4161,11 @@ function formatStatus(value: string) {
                     label="Application type"
                     :value="workspace.application.applicationTypeName"
                   />
+                  <EmhareReviewField v-if="entryLabel" label="Entry type" :value="entryLabel" />
                   <EmhareReviewField label="Intake" :value="workspace.application.intakeCode" />
 
                   <EmhareReviewField
-                    label="Calculated total points"
+                    :label="entryLabel ? 'Best 3 A Level points' : 'Calculated total points'"
                     :value="workspace.application.calculatedTotalPoints"
                   />
                 </dl>
@@ -4418,16 +4510,19 @@ function formatStatus(value: string) {
                     <div class="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <h3 class="font-semibold text-highlighted">
-                          {{ formatStatus(sitting.level) }} ·
+                          {{ formatStatus(sitting.awardTypeCode || sitting.level) }} ·
                           {{
+                            sitting.qualificationName ??
                             sitting.examBody?.name ??
                             sitting.institutionName ??
                             "Qualification sitting"
                           }}
                         </h3>
                         <p class="mt-1 text-sm text-muted">
-                          {{ sitting.yearWritten ?? "Year not supplied" }} · Candidate
-                          {{ sitting.candidateNumber ?? "not supplied" }}
+                          {{ sitting.yearWritten ?? "Year not supplied" }}
+                          <template v-if="!entryLabel">
+                            · Candidate {{ sitting.candidateNumber ?? "not supplied" }}</template
+                          >
                         </p>
                       </div>
                       <EmhareStatusPill
@@ -4447,13 +4542,26 @@ function formatStatus(value: string) {
                         :value="sitting.institutionName"
                       />
                       <EmhareReviewField label="Country" :value="countryName(sitting.countryId)" />
-                      <EmhareReviewField label="Centre number" :value="sitting.centreNumber" />
-                      <EmhareReviewField
-                        label="Candidate number"
-                        :value="sitting.candidateNumber"
-                      />
+                      <template v-if="entryLabel">
+                        <EmhareReviewField label="Attendance" :value="attendancePeriod(sitting)" />
+                        <EmhareReviewField
+                          v-if="sitting.durationMonths"
+                          label="Duration (months)"
+                          :value="sitting.durationMonths"
+                        />
+                      </template>
+                      <template v-else>
+                        <EmhareReviewField label="Centre number" :value="sitting.centreNumber" />
+                        <EmhareReviewField
+                          label="Candidate number"
+                          :value="sitting.candidateNumber"
+                        />
+                      </template>
                     </dl>
-                    <div class="mt-5 overflow-hidden rounded-lg border border-muted">
+                    <div
+                      v-if="!entryLabel || sitting.results.length"
+                      class="mt-5 overflow-hidden rounded-lg border border-muted"
+                    >
                       <div
                         class="grid grid-cols-[minmax(0,1fr)_5rem_6rem] gap-3 bg-elevated/60 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted"
                       >
@@ -4466,7 +4574,11 @@ function formatStatus(value: string) {
                       >
                         <span class="font-medium text-highlighted"
                           >{{ result.subjectNameSnapshot
-                          }}<span v-if="result.principalSubject" class="ml-2 text-xs text-primary"
+                          }}<span v-if="result.examBody" class="block text-xs text-muted"
+                            >{{ result.examBody.name }} · {{ result.yearWritten }}</span
+                          ><span
+                            v-if="result.principalSubject && !entryLabel"
+                            class="ml-2 text-xs text-primary"
                             >Principal</span
                           ></span
                         ><span>{{ result.grade }}</span
@@ -4736,12 +4848,36 @@ function formatStatus(value: string) {
                     v-if="workspace.declarationAcceptedAt"
                     label="Declaration accepted"
                     tone="success"
-                  /><UButton
+                  />
+                  <label
+                    v-else-if="isDraft && entryLabel"
+                    class="flex items-center gap-2 text-sm font-medium"
+                  >
+                    <input
+                      type="checkbox"
+                      class="size-4 accent-uzazure-800"
+                      v-model="declarationChecked"
+                      :disabled="working"
+                    />
+                    I accept the declaration
+                  </label>
+                  <UButton
                     v-else-if="isDraft"
                     label="Accept declaration"
                     icon="i-lucide-signature"
                     @click="acceptDeclaration"
                   />
+                  <p
+                    v-if="
+                      declarationAttempted &&
+                      !declarationChecked &&
+                      !workspace.declarationAcceptedAt
+                    "
+                    role="alert"
+                    class="mt-2 text-sm text-error"
+                  >
+                    Accept the declaration before submitting.
+                  </p>
                 </div>
               </div>
               <div class="flex justify-end">
@@ -4753,7 +4889,7 @@ function formatStatus(value: string) {
                   variant="solid"
                   size="lg"
                   :loading="working"
-                  :disabled="!workspace.readyForSubmission"
+                  :disabled="working"
                   @click="submitApplication"
                 />
               </div>

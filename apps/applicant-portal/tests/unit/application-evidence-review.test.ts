@@ -352,7 +352,12 @@ beforeEach(() => {
         items: (path.includes("level=O_LEVEL")
           ? referenceData.oLevelGrades
           : referenceData.aLevelGrades
-        ).map(({ grade }: { grade: string }) => ({ id: grade, name: grade })),
+        ).map(({ grade }: { grade: string }) => ({
+          id: grade,
+          name: grade,
+          pass: (path.includes("level=O_LEVEL") ? "ABC" : "ABCDE").includes(grade),
+          points: 5 - "ABCDE".indexOf(grade),
+        })),
       };
     if (path.includes("/lookups/examBodies?")) return { items: referenceData.examBodies };
     if (path.includes("/lookups/applicantProfile/")) return { items: [] };
@@ -1414,4 +1419,232 @@ describe("applicant final review evidence visibility", () => {
     expect(evidence("Transcript").props("existingDocumentId")).toBe("new-transcript");
     expect(evidence("Transcript").props("existingState")).toBe("PENDING");
   });
+});
+
+describe("entry type qualification stages", () => {
+  it("saves attendance, evidence and inline results as one stage", async () => {
+    workspace.application.entryType = "NORMAL";
+    await render();
+    await section("O Level");
+    await emitField("School attended", "Riverside");
+    await emitField("Country", "zw");
+    field("Country").vm.$emit("selected", { id: "zw", iso2Code: "ZW" });
+    await emitField("From", "2020");
+    await emitField("To", "2023");
+    await uploadEvidence("Qualification evidence", "doc");
+    expect(field("Subject", 4)).toBeDefined();
+    expect(field("Subject", 5)).toBeUndefined();
+    expect(wrapper.text()).not.toContain("Add another sitting");
+    await emitField("Exam body", "zimsec");
+    await emitField("Year", "2023");
+    await emitField("Subject", "maths");
+    await emitField("Grade", "A");
+    await emitField("Subject", "english", 1);
+    await emitField("Grade", "B", 1);
+    await clickButton(wrapper, "Add subject");
+    expect(field("Year", 5).props("modelValue")).toBe("2023");
+    await clickButton(wrapper, "Save and next");
+    expect(writes().at(-1)).toEqual([
+      "/api/admissions/applications/application/qualification-stage",
+      expect.objectContaining({
+        method: "PUT",
+        body: expect.objectContaining({
+          level: "O_LEVEL",
+          documentId: "doc",
+          school: expect.objectContaining({ countryCode: "ZW", schoolName: "Riverside" }),
+          results: [
+            { examBodyId: "zimsec", yearWritten: 2023, subjectId: "maths", grade: "A" },
+            { examBodyId: "zimsec", yearWritten: 2023, subjectId: "english", grade: "B" },
+          ],
+        }),
+      }),
+    ]);
+  });
+  it("keeps outstanding warnings and delays the declaration error until submission", async () => {
+    workspace.application.entryType = "MATURE";
+    workspace.missingRequirements = [
+      "Review and declaration: Review and accept the applicant declaration.",
+      "Payment: Awaiting payment.",
+    ];
+    workspace.readyForSubmission = false;
+    workspace.declarationAcceptedAt = null;
+    await render();
+    await section("Review and declaration");
+    expect(wrapper.text()).not.toContain("Application is not ready");
+    expect(wrapper.text()).not.toContain("Review and accept the applicant declaration.");
+    expect(wrapper.text()).toContain("Awaiting payment");
+    await clickButton(wrapper, "Submit application");
+    expect(wrapper.text()).toContain("Accept the declaration before submitting.");
+    expect(writes()).toHaveLength(0);
+  });
+});
+
+async function enterSchool(label = "School attended") {
+  await emitField(label, "Riverside");
+  await emitField("Country", "zw");
+  field("Country").vm.$emit("selected", { id: "zw", iso2Code: "ZW" });
+  await emitField("From", "2020");
+  await emitField("To", "Present");
+  await uploadEvidence("Qualification evidence", "proof");
+}
+describe("applicant qualification stage interactions", () => {
+  it("can skip the Mature second stage, add an A Level or cancel incomplete changes", async () => {
+    workspace.application.entryType = "MATURE";
+    await render();
+    await section("Second qualification");
+    expect(field("Qualification type").props("items")).toContainEqual(
+      expect.objectContaining({ value: "A_LEVEL" }),
+    );
+    await nextSection();
+    expect(writes()).toHaveLength(0);
+    await section("Second qualification");
+    await emitField("Qualification type", "A_LEVEL");
+    await enterSchool();
+    expect(field("Subject", 2)).toBeDefined();
+    expect(field("Grade").props("items")).toEqual(["A", "B", "C", "D", "E"]);
+    await clickButton(wrapper, "Cancel");
+    expect(field("Qualification type").props("modelValue")).toBe("");
+  });
+  it("saves a Special entry award with optional results and no principal flag", async () => {
+    workspace.application.entryType = "SPECIAL";
+    await render();
+    await section("Other qualification");
+    expect(field("Qualification type").props("items")).not.toContainEqual(
+      expect.objectContaining({ value: "A_LEVEL" }),
+    );
+    await nextSection();
+    expect(wrapper.text()).toContain("Choose a qualification.");
+    await emitField("Qualification type", "DIPLOMA");
+    await enterSchool("Institution attended");
+    await emitField("Qualification title", "Accounting");
+    await emitField("Award year", "2025");
+    await emitField("Duration (months)", 36);
+    await clickButton(wrapper, "Add subject");
+    await emitField("Exam body", "zimsec");
+    await emitField("Year", "2024");
+    await emitField("Subject", "Tax");
+    await emitField("Grade", "Merit");
+    await clickButton(wrapper, "Save");
+    expect(writes().at(-1)?.[1].body).toMatchObject({
+      awardTypeCode: "DIPLOMA",
+      yearWritten: 2025,
+      results: [{ subjectName: "Tax", grade: "Merit", yearWritten: 2024 }],
+    });
+  });
+  it("checks extracted grades, removes a row, preserves manual changes and handles a failed save", async () => {
+    workspace.application.entryType = "NORMAL";
+    prefill = {
+      personalFields: { examBodyCode: "ZIMSEC", yearWritten: 2024 },
+      qualificationResults: ["A", "B", "C", "D", "U"].map((grade, i) => ({
+        subjectId: "s" + i,
+        subjectName: "Exam" + i,
+        grade,
+        confirmationRequired: i === 4,
+      })),
+      warnings: ["Check results"],
+      identityNameMismatch: null,
+    };
+    await render();
+    await section("A Level");
+    await enterSchool();
+    await extraction("Qualification evidence", "proof");
+    expect(wrapper.text()).toContain("12 points");
+    expect(field("Grade", 4).props("modelValue")).toBe("");
+    await wrapper.get('[aria-label="Remove subject 5"]').trigger("click");
+    await wrapper.get('[aria-label="Remove subject 1"]').trigger("click");
+    await emitField("Grade", "A");
+    field("Subject").vm.$emit("selected", { name: "English" });
+    await extraction("Qualification evidence", "proof");
+    expect(wrapper.text()).toContain("10 points");
+    expect(wrapper.text()).toContain("English");
+    context.request.mockRejectedValueOnce(new Error("Grade mismatch"));
+    await clickButton(wrapper, "Save");
+    expect(wrapper.text()).toContain("Grade mismatch");
+  });
+  it("reopens a saved A Level and skips a redundant write", async () => {
+    workspace.application.entryType = "NORMAL";
+    workspace.schoolsAttended = [
+      {
+        id: "school",
+        schoolName: "Example",
+        countryCode: "ZW",
+        startedOn: "2023-01-01",
+        endedOn: "2025-12-31",
+        version: 4,
+      },
+    ];
+    workspace.qualifications = [qualification({ schoolAttendanceId: "school" })];
+    await render();
+    await section("A Level");
+    expect(wrapper.text()).toContain("5 points");
+    await nextSection();
+    expect(writes()).toHaveLength(0);
+  });
+  it("can retry loading grades and enter unreadable evidence manually", async () => {
+    workspace.application.entryType = "NORMAL";
+    await render();
+    context.request.mockRejectedValueOnce(new Error("Failed"));
+    await section("O Level");
+    await enterSchool();
+    await clickButton(wrapper, "Retry");
+    expect(field("Grade").props("items")).toEqual(["A", "B", "C"]);
+    await extraction("Qualification evidence", "old");
+    context.request.mockRejectedValueOnce(new Error("Failed"));
+    await extraction("Qualification evidence", "proof");
+    expect(wrapper.text()).toContain("Enter your results manually");
+  });
+  it("records a checked declaration after confirmation and checks readiness before submission", async () => {
+    workspace.application.entryType = "NORMAL";
+    workspace.missingRequirements = [
+      "Review and declaration: Review and accept the applicant declaration.",
+    ];
+    await render();
+    await section("Review and declaration");
+    await wrapper.get('input[type="checkbox"]').setValue(true);
+    workspace.readyForSubmission = true;
+    workspace.missingRequirements = [];
+    workspace.declarationAcceptedAt = "2027-01-01";
+    await clickButton(wrapper, "Submit application");
+    expect(writes().map(([url]) => url.split("/").pop())).toEqual(["declaration", "submission"]);
+    expect(push).toHaveBeenCalledWith("/");
+  });
+});
+
+it("reviews the attendance period and award without asking about candidate details", async () => {
+  workspace.application.entryType = "SPECIAL";
+  workspace.qualifications = [
+    qualification({
+      level: "OTHER",
+      awardTypeCode: "CERTIFICATE",
+      qualificationName: "Business Administration",
+      durationMonths: 12,
+      schoolAttendanceId: "s",
+      examBody: null,
+      results: [
+        {
+          id: "r",
+          subjectNameSnapshot: "Taxation",
+          grade: "Merit",
+          examBody: { name: "HEXCO" },
+          yearWritten: 2023,
+        },
+      ],
+    }),
+  ];
+  workspace.schoolsAttended = [
+    {
+      id: "s",
+      schoolName: "Riverside",
+      startedOn: "2023-01-01",
+      endedOn: "2024-12-31",
+      countryCode: "ZW",
+    },
+  ];
+  await render();
+  await section("Review and declaration");
+  expect(wrapper.text()).toContain("Business Administration");
+  expect(wrapper.text()).toContain("2023 – 2024");
+  expect(wrapper.text()).toContain("HEXCO");
+  expect(wrapper.text()).not.toContain("Candidate number");
+  expect(wrapper.text()).not.toContain("Centre number");
 });

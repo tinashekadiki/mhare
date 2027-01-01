@@ -98,6 +98,20 @@ class QualificationPointsCalculatorTest {
   }
 
   @Test
+  void aPassingGradeWithoutPointsCannotDisplaceAScoredSubject() {
+    var sitting = sitting(QualificationLevel.A_LEVEL);
+    var snapshot =
+        QualificationPointsCalculator.compute(
+            List.of(result(sitting, "PASS"), result(sitting, "C")),
+            (record, grade) ->
+                grade.equals("PASS")
+                    ? Optional.of(new GradingScaleValue(A_LEVEL_SCALE, grade, null, true, 1))
+                    : STUB_RESOLVER.resolve(record, grade));
+    assertEquals(new BigDecimal("3.00"), snapshot.totalPoints());
+    assertEquals(2, snapshot.consideredResults().size());
+  }
+
+  @Test
   void countsOnlyTheHighestThreeButRetainsAllPassesForProgrammeRequirements() {
     ApplicantQualificationSitting aLevelSitting = sitting(QualificationLevel.A_LEVEL);
     EligibilitySnapshot snapshot =

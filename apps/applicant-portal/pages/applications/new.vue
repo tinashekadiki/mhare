@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Author: Tinashe K
+import { entryOptions } from "@emhare/portal-shell/utils/qualification-stage";
 definePageMeta({ public: true });
 
 const {
@@ -147,6 +148,36 @@ const navigationSteps = computed(() =>
                 required
                 :disabled="loadingOptions || !form.applicationTypeId"
               />
+              <fieldset v-if="selectedApplicationType?.entryTypeRequired" class="space-y-2">
+                <legend class="text-sm font-medium text-highlighted">
+                  Entry type <span class="text-error">*</span>
+                </legend>
+                <label
+                  v-for="option in entryOptions"
+                  :key="option.value"
+                  class="flex cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 text-sm"
+                  :class="
+                    form.entryType === option.value
+                      ? 'border-primary bg-primary/5'
+                      : 'border-muted hover:bg-elevated/40'
+                  "
+                >
+                  <input
+                    v-model="form.entryType"
+                    type="radio"
+                    required
+                    name="entryType"
+                    :value="option.value"
+                    class="size-4 accent-uzazure-800"
+                  />
+                  <span
+                    class="flex flex-1 flex-wrap items-baseline justify-between gap-x-4 gap-y-1"
+                  >
+                    <span class="font-semibold text-highlighted">{{ option.label }}</span>
+                    <span class="text-muted">{{ option.path }}</span>
+                  </span>
+                </label>
+              </fieldset>
               <UAlert
                 v-if="startOptions && !startOptions.open"
                 color="warning"

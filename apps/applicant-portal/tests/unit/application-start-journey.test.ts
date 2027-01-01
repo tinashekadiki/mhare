@@ -409,3 +409,25 @@ describe("Authenticated application start journey", () => {
     ]);
   });
 });
+
+it.each([
+  ["NORMAL", "A Level"],
+  ["SPECIAL", "Other qualification"],
+  ["MATURE", "Second qualification"],
+])("creates the selected %s route and preserves the other stages", async (entryType, second) => {
+  const journey = await start();
+  journey.selectApplicationType("undergrad");
+  journey.applyApplicationType(applicationType({ entryTypeRequired: true }));
+  expect(journey.form.entryType).toBe("NORMAL");
+  journey.form.entryType = entryType as "NORMAL" | "SPECIAL" | "MATURE";
+  journey.form.intakeId = "intake-1";
+  const stages = journey.applicationJourneySteps.value.map((step) => step.title);
+  expect(stages).toEqual(expect.arrayContaining(["O Level", second, "Programme choices"]));
+  expect(stages).not.toContain("Qualifications");
+  request.mockResolvedValueOnce({ id: "application-1" });
+  await journey.continueStartJourney();
+  expect(request).toHaveBeenLastCalledWith(
+    "/api/admissions/applications",
+    expect.objectContaining({ body: expect.objectContaining({ entryType }) }),
+  );
+});
