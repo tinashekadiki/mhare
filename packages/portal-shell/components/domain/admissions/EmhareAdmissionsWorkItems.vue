@@ -1,6 +1,5 @@
 <script setup lang="ts">
 // Author: Tinashe K
-import EmhareInfoTip from "@emhare/portal-shell/components/actions/EmhareInfoTip.vue";
 import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import { columnParameters, type ColumnQuery } from "@emhare/portal-shell/utils/table-records";
@@ -491,30 +490,19 @@ function tone(value: string) {
               <p class="text-xs text-muted">{{ row.applicationTypeName }}</p>
             </template>
             <template #programmeName-cell="{ row: { original: row } }">
-              <div class="flex items-center gap-1">
-                {{ row.programmeCode ?? "—" }}
-                <UBadge
-                  v-if="row.choiceRank"
-                  :color="row.choiceRank > 1 ? 'warning' : 'neutral'"
-                  variant="subtle"
-                  size="sm"
-                  >Choice {{ row.choiceRank }}</UBadge
-                >
-                <EmhareInfoTip
-                  v-if="
-                    row.choiceRank &&
-                    row.choiceRank > 1 &&
-                    ['ACADEMIC_REVIEW', 'ADMISSION_DECISION'].includes(row.stage)
-                  "
-                  label="Previous choice outcome"
-                  :text="
-                    row.choiceRank === 2
-                      ? 'Choice 1 was rejected.'
-                      : 'Choices 1 to ' + (row.choiceRank - 1) + ' were rejected.'
-                  "
-                />
+              <div
+                v-for="choice in row.selectionChoices?.length ? row.selectionChoices : [row]"
+                :key="choice.choiceRank ?? 'programme'"
+                class="mt-1 first:mt-0"
+              >
+                <div class="flex items-center gap-1">
+                  {{ choice.programmeCode ?? "—" }}
+                  <UBadge v-if="choice.choiceRank" color="neutral" variant="subtle" size="sm">
+                    Choice {{ choice.choiceRank }}
+                  </UBadge>
+                </div>
+                <p class="text-xs text-muted">{{ choice.programmeName }}</p>
               </div>
-              <p class="text-xs text-muted">{{ row.programmeName }}</p>
             </template>
             <template #points-cell="{ row: { original: row } }"
               ><div class="tabular-nums">

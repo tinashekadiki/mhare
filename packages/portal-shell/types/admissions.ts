@@ -797,6 +797,7 @@ export type AdmissionsWorkItemRow = {
   programmeCode: string | null;
   programmeName: string | null;
   choiceRank?: number | null;
+  selectionChoices?: { choiceRank: number; programmeCode: string; programmeName: string }[];
   points: number | null;
   paymentState: string;
   stage: string;

@@ -140,7 +140,7 @@ test("verification opens academic review directly while lower preferences remain
   await expect(page.getByText("Processing blockers")).toHaveCount(0);
 });
 
-test("faculty selection cascades, shows prior rejections and downloads the filtered list", async ({
+test("faculty selection cascades, shows ranked programmes together and downloads the filtered list", async ({
   page,
 }) => {
   const id = "00000000-0000-4000-8000-000000000096";
@@ -184,6 +184,10 @@ test("faculty selection cascades, shows prior rejections and downloads the filte
             programmeName: "Computer Science",
             programmeCode: "HCS",
             choiceRank: 2,
+            selectionChoices: [
+              { choiceRank: 2, programmeCode: "HCS", programmeName: "Computer Science" },
+              { choiceRank: 3, programmeCode: "MAT", programmeName: "Mathematics" },
+            ],
             stage: "ACADEMIC_REVIEW",
             outcome: "UNDER_ACADEMIC_REVIEW",
             paymentState: "PAID",
@@ -217,9 +221,10 @@ test("faculty selection cascades, shows prior rejections and downloads the filte
   await page.getByRole("link", { name: "Faculty selection", exact: true }).click();
   await expect(page).toHaveURL(/admissions\/faculty-selection\/?$/);
   await expect(page.getByText("Choice 2", { exact: true })).toBeVisible({ timeout: 30000 });
-  await page.getByLabel("Previous choice outcome").click();
-  await expect(page.getByText("Choice 1 was rejected.").first()).toBeVisible();
-  await page.keyboard.press("Escape");
+  const row = page.getByRole("row").filter({ hasText: "APP-96" });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("Choice 3");
+  await expect(page.getByLabel("Previous choice outcome")).toHaveCount(0);
   for (const [label, name] of [
     ["Academic unit 1", "Science"],
     ["Academic unit 2", "Computing"],

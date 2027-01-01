@@ -249,6 +249,10 @@ it("limits faculty selection to the current branch and exports the same filters 
         applicationNumber: "APP",
         applicantNumber: "A793526",
         choiceRank: 2,
+        selectionChoices: [
+          { choiceRank: 2, programmeCode: "BEDHSMPA", programmeName: "Physics" },
+          { choiceRank: 3, programmeCode: "BEDMWK", programmeName: "Metal Technology" },
+        ],
         paymentState: "PAID",
         stage: "ACADEMIC_REVIEW",
         outcome: "UNDER_ACADEMIC_REVIEW",
@@ -277,6 +281,10 @@ it("limits faculty selection to the current branch and exports the same filters 
       api.request.mock.calls.filter((call) => !String(call[0]).includes("/choices"));
     expect(lists().at(-1)![0]).toContain("selection=true");
     expect(wrapper.text()).toContain("Choice 2");
+    expect(wrapper.html()).not.toContain("Previous choice outcome");
+    expect(wrapper.text()).toContain("Choice 3");
+    expect(wrapper.text()).toContain("BEDHSMPA");
+    expect(wrapper.text()).toContain("BEDMWK");
     expect(wrapper.text()).toContain("APP");
     expect(wrapper.text()).not.toContain("A793526");
     const fields = () => wrapper.findAllComponents({ name: "EmhareRemoteSelect" });
