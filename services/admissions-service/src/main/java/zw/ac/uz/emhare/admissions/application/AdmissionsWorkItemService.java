@@ -454,6 +454,11 @@ public class AdmissionsWorkItemService {
       actions.add("RECORD_ADMISSION_DECISION");
       actions.add("RETURN_ACADEMIC_RECOMMENDATION");
     }
+    if (profile.hasEffectivePermission("ADMISSIONS_PROGRAMME_ASSIGN")
+        && offer == null
+        && application.permitsProgrammeAssignment()) {
+      actions.add("ASSIGN_PROGRAMME");
+    }
     if (profile.hasEffectivePermission("ADMISSIONS_OFFER_MANAGE")
         && offer != null
         && (offer.getStatus() == OfferStatus.DRAFT || offer.getStatus() == OfferStatus.SENT)) {

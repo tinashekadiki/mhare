@@ -24,6 +24,11 @@ public final class RollingAdmissionsRequests {
   public record AdmissionDecisionRequest(
       @NotBlank String decision, @NotBlank @Size(min = 10, max = 1000) String reason) {}
 
+  public record ProgrammeAssignmentRequest(
+      @jakarta.validation.constraints.NotNull java.util.UUID programmeId,
+      @Size(max = 20) java.util.List<java.util.@jakarta.validation.constraints.NotNull UUID> entryOptionIds,
+      @NotBlank @Size(min = 10, max = 1000) String reason) {}
+
   public record UpdateOfferRequest(
       @NotBlank String offerType,
       @Size(max = 4000) String conditionsText,

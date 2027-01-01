@@ -1775,51 +1775,80 @@ public class ApplicantApplicationWorkspaceService {
                             ::getProgrammeId,
                         Function.identity()));
     return requestedChoices.stream()
-        .map(
-            requested -> {
-              var option = available.get(requested.programmeId());
-              if (option == null)
-                throw new IllegalArgumentException(
-                    "Selected programme is outside this application's eligible programme snapshot: "
-                        + requested.programmeId());
-              List<EntryOptionSnapshot> availableEntryOptions =
-                  entryOptions(option.getEntryOptionsJson());
-              List<UUID> entryOptionIds =
-                  requested.entryOptionIds() == null ? List.of() : requested.entryOptionIds();
-              if (new LinkedHashSet<>(entryOptionIds).size() != entryOptionIds.size()) {
-                throw new IllegalArgumentException(
-                    "The same entry option cannot be selected more than once.");
-              }
-              if (entryOptionIds.size() < option.getMinimumEntryOptionSelections()
-                  || entryOptionIds.size() > option.getMaximumEntryOptionSelections()) {
-                throw new IllegalArgumentException(
-                    "Programme "
-                        + option.getProgrammeCode()
-                        + " requires between "
-                        + option.getMinimumEntryOptionSelections()
-                        + " and "
-                        + option.getMaximumEntryOptionSelections()
-                        + " entry-option selections.");
-              }
-              Map<UUID, EntryOptionSnapshot> byId =
-                  availableEntryOptions.stream()
-                      .collect(Collectors.toMap(EntryOptionSnapshot::id, Function.identity()));
-              List<EntryOptionSnapshot> selectedEntries =
-                  entryOptionIds.stream()
-                      .map(
-                          entryOptionId -> {
-                            EntryOptionSnapshot entry = byId.get(entryOptionId);
-                            if (entry == null)
-                              throw new IllegalArgumentException(
-                                  "Selected entry option is outside the programme snapshot: "
-                                      + entryOptionId);
-                            return entry;
-                          })
-                      .toList();
-              return new ValidatedProgrammeChoice(
-                  option.toProgrammeSelectionSnapshot(), selectedEntries);
-            })
+        .map(requested -> validatedChoice(available.get(requested.programmeId()), requested))
         .toList();
+  }
+
+  private ValidatedProgrammeChoice validatedChoice(
+      zw.ac.uz.emhare.admissions.domain.model.ApplicationProgrammeOptionSnapshot option,
+      ProgrammeChoiceSelection requested) {
+    if (option == null)
+      throw new IllegalArgumentException(
+          "Selected programme is outside this application's eligible programme snapshot: "
+              + requested.programmeId());
+    List<EntryOptionSnapshot> availableEntryOptions = entryOptions(option.getEntryOptionsJson());
+    List<UUID> entryOptionIds =
+        requested.entryOptionIds() == null ? List.of() : requested.entryOptionIds();
+    if (new LinkedHashSet<>(entryOptionIds).size() != entryOptionIds.size()) {
+      throw new IllegalArgumentException(
+          "The same entry option cannot be selected more than once.");
+    }
+    if (entryOptionIds.size() < option.getMinimumEntryOptionSelections()
+        || entryOptionIds.size() > option.getMaximumEntryOptionSelections()) {
+      throw new IllegalArgumentException(
+          "Programme "
+              + option.getProgrammeCode()
+              + " requires between "
+              + option.getMinimumEntryOptionSelections()
+              + " and "
+              + option.getMaximumEntryOptionSelections()
+              + " entry-option selections.");
+    }
+    Map<UUID, EntryOptionSnapshot> byId =
+        availableEntryOptions.stream()
+            .collect(Collectors.toMap(EntryOptionSnapshot::id, Function.identity()));
+    List<EntryOptionSnapshot> selectedEntries =
+        entryOptionIds.stream()
+            .map(
+                entryOptionId -> {
+                  EntryOptionSnapshot entry = byId.get(entryOptionId);
+                  if (entry == null)
+                    throw new IllegalArgumentException(
+                        "Selected entry option is outside the programme snapshot: "
+                            + entryOptionId);
+                  return entry;
+                })
+            .toList();
+    return new ValidatedProgrammeChoice(option.toProgrammeSelectionSnapshot(), selectedEntries);
+  }
+
+  /**
+   * Append an Admissions-assigned programme (ADR-0034) validated against the application's
+   * programme snapshot, with its entry-option preferences.
+   */
+  ApplicationProgrammeChoice appendAssignedProgramme(
+      Application application, ProgrammeChoiceSelection requested, int choiceRank) {
+    var option =
+        programmeOptionSnapshotRepository
+            .findAllByApplicationIdAndProgrammeIdInAndDeletedAtIsNull(
+                application.getId(), List.of(requested.programmeId()))
+            .stream()
+            .findFirst()
+            .orElse(null);
+    ValidatedProgrammeChoice validated = validatedChoice(option, requested);
+    ApplicationProgrammeChoice assigned =
+        programmeChoiceRepository.saveAndFlush(
+            ApplicationProgrammeChoice.admissionsReassignment(
+                application, validated.programme(), choiceRank));
+    List<ApplicationProgrammeEntryOptionSelection> entries = new ArrayList<>();
+    for (int index = 0; index < validated.entryOptions().size(); index++) {
+      EntryOptionSnapshot entry = validated.entryOptions().get(index);
+      entries.add(
+          new ApplicationProgrammeEntryOptionSelection(
+              assigned, entry.id(), entry.code(), entry.name(), index + 1));
+    }
+    if (!entries.isEmpty()) entryOptionSelectionRepository.saveAllAndFlush(entries);
+    return assigned;
   }
 
   @SuppressWarnings("unchecked")

@@ -881,7 +881,11 @@ export type AdmissionsWorkItemCase = {
     id: string;
     rejectedProgrammeChoiceId: string;
     selectedProgrammeChoiceId: string | null;
-    outcome: "LOWER_PREFERENCE" | "INSTITUTION_ALTERNATIVE" | "APPLICATION_REJECTED";
+    outcome:
+      | "LOWER_PREFERENCE"
+      | "INSTITUTION_ALTERNATIVE"
+      | "APPLICATION_REJECTED"
+      | "ADMISSIONS_ASSIGNMENT";
     evidenceJson: string;
     routedByUserId: string;
     routedAt: string;

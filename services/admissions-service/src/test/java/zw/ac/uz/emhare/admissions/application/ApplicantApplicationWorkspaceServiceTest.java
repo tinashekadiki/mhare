@@ -1223,6 +1223,49 @@ class ApplicantApplicationWorkspaceServiceTest {
   }
 
   @Test
+  void assignedProgrammeUsesTheSnapshotAndEntryRulesAndIsAppendedAsAReassignment() {
+    programmeOption("[{\"id\":\"" + ENTRY + "\",\"code\":\"DAY\",\"name\":\"Day study\"}]", 1, 1);
+    when(programmeChoiceRepository.saveAndFlush(any(ApplicationProgrammeChoice.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    ApplicationProgrammeChoice assigned =
+        service.appendAssignedProgramme(
+            application, new ProgrammeChoiceSelection(PROGRAMME, List.of(ENTRY)), 4);
+
+    assertEquals(
+        zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceSource.ADMISSIONS_REASSIGNMENT,
+        assigned.getChoiceSource());
+    assertEquals(4, assigned.getChoiceRank());
+    assertEquals("BSC", assigned.getProgrammeCode());
+    var entries = org.mockito.ArgumentCaptor.forClass(List.class);
+    verify(entryOptionSelectionRepository).saveAllAndFlush(entries.capture());
+    assertEquals(1, entries.getValue().size());
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            service.appendAssignedProgramme(
+                application, new ProgrammeChoiceSelection(PROGRAMME, List.of()), 5));
+  }
+
+  @Test
+  void assignedProgrammeOutsideTheSnapshotIsRefusedWithoutEntrySelections() {
+    when(programmeOptionSnapshotRepository.findAllByApplicationIdAndProgrammeIdInAndDeletedAtIsNull(
+            APPLICATION, List.of(PROGRAMME)))
+        .thenReturn(List.of());
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            service.appendAssignedProgramme(
+                application, new ProgrammeChoiceSelection(PROGRAMME, null), 2));
+
+    programmeOption("[]", 0, 0);
+    when(programmeChoiceRepository.saveAndFlush(any(ApplicationProgrammeChoice.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+    service.appendAssignedProgramme(application, new ProgrammeChoiceSelection(PROGRAMME, null), 2);
+    verify(entryOptionSelectionRepository, never()).saveAllAndFlush(any());
+  }
+
+  @Test
   void programmeReplacementUsesOnlyDraftSnapshotsAndPreservesPreferenceOrder() {
     programmeOption("[{\"id\":\"" + ENTRY + "\",\"code\":\"DAY\",\"name\":\"Day study\"}]", 1, 1);
     var selected =

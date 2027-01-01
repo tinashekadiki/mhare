@@ -8,6 +8,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.web.bind.annotation.*;
 import zw.ac.uz.emhare.admissions.api.model.RollingAdmissionsRequests.*;
 import zw.ac.uz.emhare.admissions.application.AdmissionOfferSummary;
+import zw.ac.uz.emhare.admissions.application.AdmissionsProgrammeAssignmentService;
 import zw.ac.uz.emhare.admissions.application.AdmissionsRollingWorkflowService;
 import zw.ac.uz.emhare.admissions.application.AdmissionsWorkItemService;
 import zw.ac.uz.emhare.admissions.application.AdmissionsWorkItemViews.*;
@@ -30,18 +31,21 @@ public class AdmissionsRollingWorkflowController {
   private final CoreIdentityClient coreIdentityClient;
   private final DirectAdmissionOfferService offerService;
   private final ApplicationIntakeAcademicYearBackfill intakeAcademicYearBackfill;
+  private final AdmissionsProgrammeAssignmentService assignmentService;
 
   public AdmissionsRollingWorkflowController(
       AdmissionsWorkItemService workItemService,
       AdmissionsRollingWorkflowService workflowService,
       CoreIdentityClient coreIdentityClient,
       DirectAdmissionOfferService offerService,
-      ApplicationIntakeAcademicYearBackfill intakeAcademicYearBackfill) {
+      ApplicationIntakeAcademicYearBackfill intakeAcademicYearBackfill,
+      AdmissionsProgrammeAssignmentService assignmentService) {
     this.workItemService = workItemService;
     this.workflowService = workflowService;
     this.coreIdentityClient = coreIdentityClient;
     this.offerService = offerService;
     this.intakeAcademicYearBackfill = intakeAcademicYearBackfill;
+    this.assignmentService = assignmentService;
   }
 
   @PreAuthorize(
@@ -229,6 +233,25 @@ public class AdmissionsRollingWorkflowController {
     var profile = coreIdentityClient.syncCurrentUser(authentication);
     return workflowService.decide(
         applicationId, choiceId, request.decision(), request.reason(), profile.user().id());
+  }
+
+  @RequiresPermission(
+      value = "ADMISSIONS_PROGRAMME_ASSIGN",
+      name = "Assign a programme to an application",
+      risk = PermissionRisk.ELEVATED)
+  @PostMapping("/applications/{applicationId}/programme-assignment")
+  public WorkItemCase assignProgramme(
+      Authentication authentication,
+      @PathVariable("applicationId") UUID applicationId,
+      @Valid @RequestBody ProgrammeAssignmentRequest request) {
+    var profile = coreIdentityClient.syncCurrentUser(authentication);
+    assignmentService.assign(
+        applicationId,
+        request.programmeId(),
+        request.entryOptionIds(),
+        request.reason(),
+        profile.user().id());
+    return workItemService.get(applicationId, profile);
   }
 
   @RequiresPermission(

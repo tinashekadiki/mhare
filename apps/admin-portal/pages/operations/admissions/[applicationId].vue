@@ -371,6 +371,20 @@ const currentChoiceId = computed(
 const can = (action: string) => workItem.value?.availableActions.includes(action) ?? false;
 const reassignmentHistory = computed(() => workItem.value?.reassignmentHistory ?? []);
 
+async function programmeAssigned() {
+  await loadApplication({ background: true });
+  await showSuccess("Programme assigned");
+}
+
+function assignmentReason(evidenceJson: string) {
+  try {
+    const reason = (JSON.parse(evidenceJson) as { reason?: unknown }).reason;
+    return typeof reason === "string" ? reason : "";
+  } catch {
+    return "";
+  }
+}
+
 function programmeChoiceLabel(choiceId: string | null) {
   if (!choiceId) return "No programme selected";
   const choice = application.value?.programmeChoices.find((candidate) => candidate.id === choiceId);
@@ -2002,6 +2016,12 @@ function formatDateTime(value: string | null | undefined) {
                           >{{ application.programmeChoices.length }} recorded</span
                         >
                       </div>
+                      <EmhareProgrammeAssignment
+                        v-if="can('ASSIGN_PROGRAMME')"
+                        class="mt-3"
+                        :application-id="application.id"
+                        @assigned="programmeAssigned"
+                      />
 
                       <div v-if="application.programmeChoices.length" class="mt-3 space-y-3">
                         <article
@@ -2065,8 +2085,7 @@ function formatDateTime(value: string | null | undefined) {
                         </h2>
                       </div>
                       <p class="mt-1 text-sm text-muted">
-                        Capacity, eligibility and academic-proximity routing recorded after an
-                        approved rejection.
+                        Routing after an approved rejection and programmes assigned by Admissions.
                       </p>
                       <div class="mt-3 space-y-3">
                         <article
@@ -2082,16 +2101,26 @@ function formatDateTime(value: string | null | undefined) {
                               <p class="mt-1 text-sm text-muted">
                                 {{ programmeChoiceLabel(event.selectedProgrammeChoiceId) }}
                               </p>
+                              <p v-if="assignmentReason(event.evidenceJson)" class="mt-1 text-sm">
+                                {{ assignmentReason(event.evidenceJson) }}
+                              </p>
                             </div>
                             <EmhareStatusPill
                               :label="
-                                event.outcome === 'APPLICATION_REJECTED' ? 'No placement' : 'Routed'
+                                event.outcome === 'APPLICATION_REJECTED'
+                                  ? 'No placement'
+                                  : event.outcome === 'ADMISSIONS_ASSIGNMENT'
+                                    ? 'Assigned'
+                                    : 'Routed'
                               "
                               :tone="event.outcome === 'APPLICATION_REJECTED' ? 'error' : 'success'"
                             />
                           </div>
                           <p class="mt-3 text-xs text-muted">
-                            ADR-0020 · {{ formatDateTime(event.routedAt) }} · actor
+                            {{
+                              event.outcome === "ADMISSIONS_ASSIGNMENT" ? "ADR-0034" : "ADR-0020"
+                            }}
+                            · {{ formatDateTime(event.routedAt) }} · actor
                             {{ event.routedByUserId }}
                           </p>
                         </article>

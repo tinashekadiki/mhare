@@ -214,6 +214,28 @@ public class ApplicationProgrammeChoice extends AuditableEntity {
     }
   }
 
+  public boolean isUndecided() {
+    return switch (choiceStatus) {
+      case PENDING,
+              ELIGIBLE,
+              CONDITIONALLY_ELIGIBLE,
+              INELIGIBLE,
+              REQUIRES_REVIEW,
+              UNDER_ACADEMIC_REVIEW ->
+          true;
+      default -> false;
+    };
+  }
+
+  /** Close an undecided choice replaced by an Admissions programme assignment (ADR-0034). */
+  public void supersedeByAdmissionsAssignment(String reason) {
+    if (!isUndecided()) {
+      throw new IllegalStateException("Only an undecided programme choice can be superseded.");
+    }
+    choiceStatus = ProgrammeChoiceStatus.REJECTED;
+    decisionReason = reason;
+  }
+
   public void markOffered(String reason) {
     if (choiceStatus != ProgrammeChoiceStatus.ADMITTED) {
       throw new IllegalStateException("Only an admitted programme choice can receive an offer.");

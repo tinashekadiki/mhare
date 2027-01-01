@@ -133,8 +133,6 @@ class AdmissionsRollingWorkflowServiceTest {
         .thenAnswer(invocation -> invocation.getArgument(0));
     when(choiceRepository.findAllByApplicationIdOrderByChoiceRankAsc(applicationId))
         .thenReturn(List.of(nextChoice));
-    when(nextChoice.getChoiceSource())
-        .thenReturn(zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceSource.APPLICANT_CHOICE);
 
     service.decide(
         applicationId,
@@ -255,5 +253,94 @@ class AdmissionsRollingWorkflowServiceTest {
     service.advance(applicationId, UUID.randomUUID());
 
     verify(duplicateCheckService, org.mockito.Mockito.never()).check(application);
+  }
+
+  @Test
+  void openAssignedProgramme_shouldOpenFacultySelectionForAVerifiedApplication() {
+    UUID actor = UUID.randomUUID();
+    Application application = mock(Application.class);
+    ApplicationProgrammeChoice assigned = assignedChoice(application);
+    when(application.readyForAssignedProgrammeReview()).thenReturn(true);
+    when(application.getStatus())
+        .thenReturn(ApplicationStatus.REJECTED, ApplicationStatus.UNDER_ACADEMIC_REVIEW);
+    when(application.getStatusReason()).thenReturn("Faculty selection opened.");
+    when(reviewRepository.findByApplicationIdAndProgrammeChoiceIdAndDeletedAtIsNull(any(), any()))
+        .thenReturn(Optional.of(mock(AcademicReview.class)));
+
+    org.assertj.core.api.Assertions.assertThat(
+            service.openAssignedProgramme(application, assigned, actor))
+        .isTrue();
+
+    verify(assigned).enterAcademicReview();
+    verify(choiceRepository).saveAndFlush(assigned);
+    verify(application)
+        .enterAssignedProgrammeReview(
+            "Faculty selection opened for Admissions-assigned programme CS01.");
+    var event =
+        org.mockito.ArgumentCaptor.forClass(
+            zw.ac.uz.emhare.admissions.domain.model.ApplicationStatusEvent.class);
+    verify(applicationStatusEventRepository).save(event.capture());
+    org.assertj.core.api.Assertions.assertThat(event.getValue().getChangedByUserId())
+        .isEqualTo(actor);
+  }
+
+  @Test
+  void openAssignedProgramme_shouldWaitForVerificationAndRejectApplicantChoices() {
+    Application application = mock(Application.class);
+    ApplicationProgrammeChoice assigned = assignedChoice(application);
+    when(application.readyForAssignedProgrammeReview()).thenReturn(false);
+
+    org.assertj.core.api.Assertions.assertThat(
+            service.openAssignedProgramme(application, assigned, UUID.randomUUID()))
+        .isFalse();
+    verify(assigned, org.mockito.Mockito.never()).enterAcademicReview();
+
+    ApplicationProgrammeChoice applicantChoice = mock(ApplicationProgrammeChoice.class);
+    when(applicantChoice.getChoiceSource())
+        .thenReturn(zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceSource.APPLICANT_CHOICE);
+    org.junit.jupiter.api.Assertions.assertThrows(
+        IllegalArgumentException.class,
+        () -> service.openAssignedProgramme(application, applicantChoice, UUID.randomUUID()));
+  }
+
+  @Test
+  void advance_shouldOpenAnAssignedProgrammeOnceVerificationClears() {
+    UUID applicationId = UUID.randomUUID();
+    Application application = mock(Application.class);
+    ApplicationProgrammeChoice superseded = mock(ApplicationProgrammeChoice.class);
+    ApplicationProgrammeChoice assigned = assignedChoice(application);
+    when(applicationRepository.lockActiveApplication(applicationId))
+        .thenReturn(Optional.of(application));
+    when(application.getId()).thenReturn(applicationId);
+    when(application.getStatus()).thenReturn(ApplicationStatus.UNDER_REVIEW);
+    when(application.permitsEligibilityEvaluation()).thenReturn(true);
+    when(application.canEnterReview()).thenReturn(true);
+    when(superseded.getChoiceStatus())
+        .thenReturn(zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceStatus.REJECTED);
+    when(choiceRepository.findAllByApplicationIdOrderByChoiceRankAsc(applicationId))
+        .thenReturn(List.of(superseded, assigned));
+    when(reviewRepository.findByApplicationIdAndProgrammeChoiceIdAndDeletedAtIsNull(any(), any()))
+        .thenReturn(Optional.of(mock(AcademicReview.class)));
+
+    service.advance(applicationId, UUID.randomUUID());
+
+    verify(assigned).enterAcademicReview();
+    verify(application).enterAcademicReview("Academic review opened for choice 3.");
+  }
+
+  private static ApplicationProgrammeChoice assignedChoice(Application application) {
+    ApplicationProgrammeChoice assigned = mock(ApplicationProgrammeChoice.class);
+    org.mockito.Mockito.lenient().when(assigned.getApplication()).thenReturn(application);
+    org.mockito.Mockito.lenient().when(assigned.getId()).thenReturn(UUID.randomUUID());
+    org.mockito.Mockito.lenient().when(assigned.getChoiceRank()).thenReturn(3);
+    org.mockito.Mockito.lenient().when(assigned.getProgrammeCode()).thenReturn("CS01");
+    org.mockito.Mockito.lenient()
+        .when(assigned.getChoiceStatus())
+        .thenReturn(zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceStatus.PENDING);
+    org.mockito.Mockito.lenient()
+        .when(assigned.getChoiceSource())
+        .thenReturn(
+            zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceSource.ADMISSIONS_REASSIGNMENT);
+    return assigned;
   }
 }

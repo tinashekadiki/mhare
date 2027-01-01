@@ -69,6 +69,10 @@ public final class FacultySelection {
       zw.ac.uz.emhare.admissions.infrastructure.persistence.ProgrammeChoiceDecisionRepository
           decisions) {
     if (review.getChoiceRank() <= 1) return true;
+    // ADR-0034: an Admissions assignment is itself the routing decision and supersedes all
+    // undecided applicant preferences, so earlier ranks need no recorded rejection.
+    if (review.getProgrammeChoice().getChoiceSource()
+        == ProgrammeChoiceSource.ADMISSIONS_REASSIGNMENT) return true;
     return decisions
             .findAllByApplicationIdAndDeletedAtIsNullOrderByDecidedAtDesc(
                 review.getApplication().getId())
@@ -120,6 +124,19 @@ public final class FacultySelection {
                 review.get("choiceRank")));
   }
 
+  /**
+   * The review's choice is the application's current route: an applicant preference whose earlier
+   * ranks were finally rejected, or an Admissions assignment (ADR-0034).
+   */
+  static Predicate routed(CriteriaBuilder builder, Path<AcademicReview> review) {
+    var source = review.get("programmeChoice").get("choiceSource");
+    return builder.or(
+        builder.and(
+            builder.equal(source, ProgrammeChoiceSource.APPLICANT_CHOICE),
+            preference(builder, review)),
+        builder.equal(source, ProgrammeChoiceSource.ADMISSIONS_REASSIGNMENT));
+  }
+
   public static Specification<Application> current(
       CoreCurrentUserProfile profile, UUID unit, UUID programme) {
     var assigned = units(profile);
@@ -155,8 +172,6 @@ public final class FacultySelection {
     conditions.add(
         builder.equal(choice.get("choiceStatus"), ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW));
     conditions.add(
-        builder.equal(choice.get("choiceSource"), ProgrammeChoiceSource.APPLICANT_CHOICE));
-    conditions.add(
         review
             .get("status")
             .in(
@@ -164,7 +179,7 @@ public final class FacultySelection {
                 AcademicReviewStatus.RETURNED,
                 AcademicReviewStatus.CLAIMED,
                 AcademicReviewStatus.RECOMMENDED));
-    conditions.add(preference(builder, review));
+    conditions.add(routed(builder, review));
     if (!all) conditions.add(within(builder, review, assigned));
     if (unit != null) conditions.add(within(builder, review, List.of(unit)));
     if (programme != null) conditions.add(builder.equal(choice.get("programmeId"), programme));

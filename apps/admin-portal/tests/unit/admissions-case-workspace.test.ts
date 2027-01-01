@@ -35,6 +35,12 @@ const stubs = {
   EmhareDecisionCorrections: caseAction("EmhareDecisionCorrections"),
   EmhareChoiceChangeRequest: caseAction("EmhareChoiceChangeRequest"),
   EmhareAssistedApplicationEntry: caseAction("EmhareAssistedApplicationEntry"),
+  EmhareProgrammeAssignment: defineComponent({
+    name: "EmhareProgrammeAssignment",
+    props: ["applicationId"],
+    emits: ["assigned"],
+    template: `<button @click="$emit('assigned')">Assign programme</button>`,
+  }),
   ...campusStubs,
   UTabs: defineComponent({
     props: ["modelValue", "items"],
@@ -404,6 +410,63 @@ describe("admissions case evidence and boundaries", () => {
     expect(wrapper.text()).toContain("Institution Alternative");
     expect(wrapper.text()).toContain("ALT · Alternative Programme");
     expect(wrapper.text()).toContain("ADR-0020");
+  });
+  it("offers programme assignment only when Admissions may assign and refreshes the case", async () => {
+    await render();
+    expect(wrapper.findComponent(stubs.EmhareProgrammeAssignment).exists()).toBe(false);
+    wrapper.unmount();
+
+    enable("ASSIGN_PROGRAMME");
+    await render();
+    const assignment = wrapper.getComponent(stubs.EmhareProgrammeAssignment);
+    expect(assignment.props("applicationId")).toBe(workItem.workspace.application.id);
+    context.request.mockClear();
+    await assignment.trigger("click");
+    await flushPromises();
+    expect(
+      context.request.mock.calls.filter(([path]) => path.startsWith("/api/admissions/work-items/")),
+    ).toHaveLength(1);
+    expect(showSuccess).toHaveBeenCalledWith("Programme assigned");
+  });
+  it("shows the reason and policy for an Admissions programme assignment", async () => {
+    workItem.workspace.application.programmeChoices.push({
+      ...workItem.workspace.application.programmeChoices[0],
+      id: "assigned-choice",
+      programmeCode: "CS",
+      programmeName: "Computer Science",
+      choiceRank: 2,
+      choiceSource: "ADMISSIONS_REASSIGNMENT",
+      choiceStatus: "UNDER_ACADEMIC_REVIEW",
+    });
+    workItem.reassignmentHistory = [
+      {
+        id: "assignment-event",
+        rejectedProgrammeChoiceId: "choice",
+        selectedProgrammeChoiceId: "assigned-choice",
+        outcome: "ADMISSIONS_ASSIGNMENT",
+        evidenceJson: '{"policy":"ADR-0034","reason":"Applicant counselled to change."}',
+        routedByUserId: "admissions-user",
+        routedAt: "2027-01-01T10:00:00Z",
+      },
+      {
+        id: "unreadable-event",
+        rejectedProgrammeChoiceId: "choice",
+        selectedProgrammeChoiceId: null,
+        outcome: "APPLICATION_REJECTED",
+        evidenceJson: "not json",
+        routedByUserId: "admissions-user",
+        routedAt: "2027-01-01T09:00:00Z",
+      },
+    ];
+
+    await render();
+
+    const history = wrapper.get('[aria-labelledby="reassignment-history-heading"]').text();
+    expect(history).toContain("CS · Computer Science");
+    expect(history).toContain("Applicant counselled to change.");
+    expect(history).toContain("Assigned");
+    expect(history).toContain("ADR-0034");
+    expect(history).toContain("No placement");
   });
   it.each(["COMPLETED", "CURRENT"])(
     "uses recorded verification readiness after submission: %s",

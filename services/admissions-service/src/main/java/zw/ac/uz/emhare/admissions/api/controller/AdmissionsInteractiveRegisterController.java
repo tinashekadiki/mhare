@@ -121,6 +121,15 @@ public class AdmissionsInteractiveRegisterController {
     return register.programmes(null, params);
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_PROGRAMME_ASSIGN",
+      name = "Assign a programme to an application",
+      risk = PermissionRisk.ELEVATED)
+  @GetMapping("/lookups/assignableProgrammes")
+  public Result<Programme> assignableProgrammes(@RequestParam Map<String, String> params) {
+    return register.programmes(null, params, true);
+  }
+
   @SelfServiceEndpoint
   @GetMapping("/lookups/startAvailability")
   public AdmissionsInteractiveRegister.Availability availability(

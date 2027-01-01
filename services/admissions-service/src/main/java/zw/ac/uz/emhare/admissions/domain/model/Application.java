@@ -469,6 +469,41 @@ public class Application extends AuditableEntity {
     statusReason = reason;
   }
 
+  /** Stages in which Admissions may assign a programme (ADR-0034). */
+  public boolean permitsProgrammeAssignment() {
+    return switch (status) {
+      case SUBMITTED,
+              PAYMENT_PENDING,
+              UNDER_REVIEW,
+              INCOMPLETE,
+              ELIGIBLE,
+              NOT_ELIGIBLE,
+              UNDER_ACADEMIC_REVIEW,
+              REJECTED ->
+          true;
+      default -> false;
+    };
+  }
+
+  /** Whether an assigned programme can enter faculty selection immediately. */
+  public boolean readyForAssignedProgrammeReview() {
+    return verifiedAt != null
+        && canEnterReview()
+        && switch (status) {
+          case UNDER_REVIEW, ELIGIBLE, NOT_ELIGIBLE, UNDER_ACADEMIC_REVIEW, REJECTED -> true;
+          default -> false;
+        };
+  }
+
+  public void enterAssignedProgrammeReview(String reason) {
+    if (!readyForAssignedProgrammeReview()) {
+      throw new IllegalStateException(
+          "Only a verified application can open faculty selection for an assigned programme.");
+    }
+    status = ApplicationStatus.UNDER_ACADEMIC_REVIEW;
+    statusReason = reason;
+  }
+
   public void recordChoiceDecision(DecisionOutcome decision, String reason) {
     if (status != ApplicationStatus.UNDER_ACADEMIC_REVIEW) {
       throw new IllegalStateException(

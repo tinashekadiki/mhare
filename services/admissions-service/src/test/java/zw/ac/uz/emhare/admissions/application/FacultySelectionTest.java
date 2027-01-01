@@ -79,6 +79,9 @@ class FacultySelectionTest {
     when(review.getApplication()).thenReturn(app);
     when(app.getId()).thenReturn(actor);
     when(review.getChoiceRank()).thenReturn(2);
+    var reviewed = mock(ApplicationProgrammeChoice.class);
+    when(review.getProgrammeChoice()).thenReturn(reviewed);
+    when(reviewed.getChoiceSource()).thenReturn(ProgrammeChoiceSource.APPLICANT_CHOICE);
     var decisions = mock(ProgrammeChoiceDecisionRepository.class);
     var decision = mock(ProgrammeChoiceDecision.class);
     var choice = mock(ApplicationProgrammeChoice.class);
@@ -94,5 +97,18 @@ class FacultySelectionTest {
     when(choice.getChoiceRank()).thenReturn(2, 1);
     assertThat(FacultySelection.priorRejections(review, decisions)).isFalse();
     assertThat(FacultySelection.priorRejections(review, decisions)).isTrue();
+  }
+
+  @Test
+  void anAdmissionsAssignmentIsRoutedWithoutEarlierPreferenceRejections() {
+    var review = mock(AcademicReview.class);
+    var assigned = mock(ApplicationProgrammeChoice.class);
+    when(review.getChoiceRank()).thenReturn(4);
+    when(review.getProgrammeChoice()).thenReturn(assigned);
+    when(assigned.getChoiceSource()).thenReturn(ProgrammeChoiceSource.ADMISSIONS_REASSIGNMENT);
+    var decisions = mock(ProgrammeChoiceDecisionRepository.class);
+
+    assertThat(FacultySelection.priorRejections(review, decisions)).isTrue();
+    org.mockito.Mockito.verifyNoInteractions(decisions);
   }
 }

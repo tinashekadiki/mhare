@@ -204,6 +204,14 @@ public class AdmissionsInteractiveRegister {
       List<ApplicantApplicationWorkspaceService.EntryOptionSnapshot> entryOptions) {}
 
   public Result<Programme> programmes(UUID owner, Map<String, String> params) {
+    return programmes(owner, params, false);
+  }
+
+  /**
+   * Programmes from the application's snapshot. An Admissions assignment (ADR-0034) lists those not
+   * already on the application, in any stage; staff assistance otherwise serves drafts only.
+   */
+  public Result<Programme> programmes(UUID owner, Map<String, String> params, boolean assignment) {
     var args = new HashMap<String, Object>();
     args.put("application", UUID.fromString(params.getOrDefault("applicationId", "")));
     String scope =
@@ -212,6 +220,11 @@ public class AdmissionsInteractiveRegister {
     if (owner != null) {
       scope += " and r.application.applicant.userId=:owner";
       args.put("owner", owner);
+    } else if (assignment) {
+      scope +=
+          " and not exists (select 1 from ApplicationProgrammeChoice c where"
+              + " c.application.id=r.application.id and c.programmeId=r.programmeId and"
+              + " c.deletedAt is null)";
     } else scope += " and r.application.status=DRAFT";
     return page(
         ApplicationProgrammeOptionSnapshot.class,

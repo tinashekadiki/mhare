@@ -325,9 +325,29 @@ public class AdmissionsRollingWorkflowService {
     choiceRepository.saveAndFlush(choice);
   }
 
+  /**
+   * Open faculty selection for an Admissions-assigned programme when the application has cleared
+   * verification (ADR-0034). Otherwise verification clearance opens it through {@link #advance}.
+   */
+  @Transactional
+  public boolean openAssignedProgramme(
+      Application application, ApplicationProgrammeChoice assigned, UUID actorUserId) {
+    if (assigned.getChoiceSource() != ProgrammeChoiceSource.ADMISSIONS_REASSIGNMENT)
+      throw new IllegalArgumentException("Only an assigned programme can be opened this way.");
+    if (!application.readyForAssignedProgrammeReview()) return false;
+    ApplicationStatus previous = application.getStatus();
+    startReview(assigned);
+    application.enterAssignedProgrammeReview(
+        "Faculty selection opened for Admissions-assigned programme "
+            + assigned.getProgrammeCode()
+            + ".");
+    recordStatus(application, previous, actorUserId);
+    return true;
+  }
+
+  /** The lowest-ranked open choice: applicant preferences first, then an Admissions assignment. */
   private ApplicationProgrammeChoice nextPreference(Application application) {
     return choiceRepository.findAllByApplicationIdOrderByChoiceRankAsc(application.getId()).stream()
-        .filter(choice -> choice.getChoiceSource() == ProgrammeChoiceSource.APPLICANT_CHOICE)
         .filter(choice -> choice.getChoiceStatus() != ProgrammeChoiceStatus.REJECTED)
         .findFirst()
         .orElse(null);

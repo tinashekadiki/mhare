@@ -49,7 +49,7 @@ class AdmissionsRollingWorkflowControllerOfferTest {
     var authentication = jwtAuthentication("signed-token");
     var profile = profile(UUID.randomUUID());
     when(core.syncCurrentUser(authentication)).thenReturn(profile);
-    var controller = new AdmissionsRollingWorkflowController(service, null, core, null, null);
+    var controller = new AdmissionsRollingWorkflowController(service, null, core, null, null, null);
     var application = UUID.randomUUID();
     var offer = UUID.randomUUID();
     var document = UUID.randomUUID();
@@ -90,8 +90,8 @@ class AdmissionsRollingWorkflowControllerOfferTest {
             core,
             mock(DirectAdmissionOfferService.class),
             mock(
-                zw.ac.uz.emhare.admissions.application.ApplicationIntakeAcademicYearBackfill
-                    .class));
+                zw.ac.uz.emhare.admissions.application.ApplicationIntakeAcademicYearBackfill.class),
+            null);
     assertSame(result, controller.recheckVerification(authentication, applicationId));
     var order = org.mockito.Mockito.inOrder(workItems, workflow);
     order.verify(workItems).prepareVerification(applicationId, profile);
@@ -108,6 +108,50 @@ class AdmissionsRollingWorkflowControllerOfferTest {
             "ADMISSIONS_RESEARCH_QUALIFICATION_VERIFY");
   }
 
+  @Test
+  void programmeAssignmentActsAsTheAuthenticatedOfficerAndReturnsTheRefreshedCase()
+      throws Exception {
+    var core = mock(CoreIdentityClient.class);
+    var workItems = mock(AdmissionsWorkItemService.class);
+    var assignments =
+        mock(zw.ac.uz.emhare.admissions.application.AdmissionsProgrammeAssignmentService.class);
+    var authentication = jwtAuthentication("signed-token");
+    var profile = profile(UUID.randomUUID());
+    var applicationId = UUID.randomUUID();
+    var programmeId = UUID.randomUUID();
+    var entryOption = UUID.randomUUID();
+    var result =
+        mock(zw.ac.uz.emhare.admissions.application.AdmissionsWorkItemViews.WorkItemCase.class);
+    when(core.syncCurrentUser(authentication)).thenReturn(profile);
+    when(workItems.get(applicationId, profile)).thenReturn(result);
+    var controller =
+        new AdmissionsRollingWorkflowController(workItems, null, core, null, null, assignments);
+    var request =
+        new zw.ac.uz.emhare.admissions.api.model.RollingAdmissionsRequests
+            .ProgrammeAssignmentRequest(
+            programmeId, java.util.List.of(entryOption), "Applicant counselled to change.");
+
+    assertSame(result, controller.assignProgramme(authentication, applicationId, request));
+    verify(assignments)
+        .assign(
+            applicationId,
+            programmeId,
+            java.util.List.of(entryOption),
+            "Applicant counselled to change.",
+            profile.user().id());
+    var permission =
+        AdmissionsRollingWorkflowController.class
+            .getMethod(
+                "assignProgramme",
+                Authentication.class,
+                UUID.class,
+                zw.ac.uz.emhare.admissions.api.model.RollingAdmissionsRequests
+                    .ProgrammeAssignmentRequest.class)
+            .getAnnotation(zw.ac.uz.emhare.common.security.permission.RequiresPermission.class);
+    org.assertj.core.api.Assertions.assertThat(permission.value())
+        .isEqualTo("ADMISSIONS_PROGRAMME_ASSIGN");
+  }
+
   private AdmissionsRollingWorkflowController controller(
       CoreIdentityClient core, DirectAdmissionOfferService offers) {
     return new AdmissionsRollingWorkflowController(
@@ -115,7 +159,8 @@ class AdmissionsRollingWorkflowControllerOfferTest {
         mock(AdmissionsRollingWorkflowService.class),
         core,
         offers,
-        mock(zw.ac.uz.emhare.admissions.application.ApplicationIntakeAcademicYearBackfill.class));
+        mock(zw.ac.uz.emhare.admissions.application.ApplicationIntakeAcademicYearBackfill.class),
+        null);
   }
 
   private JwtAuthenticationToken jwtAuthentication(String tokenValue) {

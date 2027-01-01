@@ -2101,6 +2101,187 @@ class AdmissionsWorkflowTasksPostgresqlTest {
     assertThat(queue(academicProfile(actor, null))).isEmpty();
   }
 
+  @Autowired AdmissionsProgrammeAssignmentService programmeAssignments;
+
+  @Test
+  void admissionsAssignmentSupersedesPreferencesAndRoutesFacultySelectionToIt() throws Exception {
+    RejectionFixture fixture = recommendedRejection(true);
+    Application application = fixture.application();
+    UUID assignedUnit = UUID.randomUUID();
+    UUID assignedProgramme = stubAssignedProgramme(assignedUnit, "ASSIGNED");
+    var previousFaculty = academicProfile(actor, unit);
+    var assignedFaculty = academicProfile(actor, assignedUnit);
+    when(coreIdentity.syncCurrentUser(any())).thenReturn(admissionsProfile());
+    String body = "{\"programmeId\":\"" + assignedProgramme + "\",\"reason\":\"" + REASON + "\"}";
+    String url = "/api/admissions/applications/" + application.getId() + "/programme-assignment";
+    var assigner =
+        new CoreCurrentUserProfile(
+            admissionsProfile().user(),
+            List.of(),
+            List.of(),
+            List.of("ADMISSIONS_APPLICATION_REVIEW", "ADMISSIONS_PROGRAMME_ASSIGN"),
+            true);
+    assertThat(workItems.get(application.getId(), assigner).availableActions())
+        .contains("ASSIGN_PROGRAMME");
+    assertThat(workItems.get(application.getId(), admissionsProfile()).availableActions())
+        .doesNotContain("ASSIGN_PROGRAMME");
+    assertThat(
+            interactive
+                .programmes(null, Map.of("applicationId", application.getId().toString()), true)
+                .items())
+        .isEmpty();
+
+    http.perform(post(url).with(staffJwt()).contentType("application/json").content(body))
+        .andExpect(status().isForbidden());
+    http.perform(
+            post(url)
+                .with(
+                    jwt()
+                        .authorities(
+                            new SimpleGrantedAuthority("PERM_ADMISSIONS_PROGRAMME_ASSIGN")))
+                .contentType("application/json")
+                .content(body))
+        .andExpect(status().isOk());
+    entityManager.flush();
+    entityManager.clear();
+
+    var current = choices.findAllByApplicationIdOrderByChoiceRankAsc(application.getId());
+    assertThat(current)
+        .extracting(ApplicationProgrammeChoice::getChoiceStatus)
+        .containsExactly(
+            ProgrammeChoiceStatus.REJECTED,
+            ProgrammeChoiceStatus.REJECTED,
+            ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
+    ApplicationProgrammeChoice assigned = current.get(2);
+    assertThat(assigned.getChoiceSource()).isEqualTo(ProgrammeChoiceSource.ADMISSIONS_REASSIGNMENT);
+    assertThat(assigned.getChoiceRank()).isEqualTo(3);
+    assertThat(current.get(0).getDecisionReason())
+        .isEqualTo(AdmissionsProgrammeAssignmentService.SUPERSEDED_REASON);
+    assertThat(applications.findById(application.getId()).orElseThrow().getStatus())
+        .isEqualTo(ApplicationStatus.UNDER_ACADEMIC_REVIEW);
+    var event =
+        reassignmentEvents.findAllByApplicationIdOrderByRoutedAtAsc(application.getId()).getFirst();
+    assertThat(event.getOutcome()).isEqualTo(ProgrammeReassignmentOutcome.ADMISSIONS_ASSIGNMENT);
+    assertThat(event.getRejectedProgrammeChoice().getId())
+        .isEqualTo(fixture.rejectedChoice().getId());
+    assertThat(event.getSelectedProgrammeChoice().getId()).isEqualTo(assigned.getId());
+
+    assertThat(
+            workItems
+                .list(null, null, null, null, null, null, null, 0, 10, previousFaculty)
+                .totalElements())
+        .isZero();
+    assertThat(
+            workItems
+                .list(null, null, null, null, null, null, null, 0, 10, assignedFaculty)
+                .content())
+        .singleElement()
+        .satisfies(row -> assertThat(row.programmeCode()).isEqualTo("ASSIGNED"));
+    assertThat(queue(assignedFaculty)).extracting(Application::getId).contains(application.getId());
+    assertThatThrownBy(
+            () ->
+                workflow.decide(
+                    application.getId(), fixture.rejectedChoice().getId(), "ADMIT", REASON, actor))
+        .isInstanceOf(IllegalStateException.class);
+
+    workflow.recommend(
+        application.getId(), assigned.getId(), "RECOMMEND_REJECT", REASON, assignedFaculty);
+    workflow.decide(application.getId(), assigned.getId(), "REJECT", REASON, actor);
+    entityManager.flush();
+    assertThat(applications.findById(application.getId()).orElseThrow().getStatus())
+        .isEqualTo(ApplicationStatus.REJECTED);
+
+    UUID secondProgramme = stubAssignedProgramme(assignedUnit, "SECOND");
+    var second =
+        programmeAssignments.assign(application.getId(), secondProgramme, null, REASON, actor);
+    entityManager.flush();
+    assertThat(second.facultySelectionOpened()).isTrue();
+    assertThat(second.choiceRank()).isEqualTo(4);
+    assertThat(applications.findById(application.getId()).orElseThrow().getStatus())
+        .isEqualTo(ApplicationStatus.UNDER_ACADEMIC_REVIEW);
+    assertThatThrownBy(
+            () ->
+                programmeAssignments.assign(
+                    application.getId(), secondProgramme, null, REASON, actor))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void assignmentBeforeVerificationWaitsAndTheTriggerAllowsOnlyOneOpenRoute() {
+    Application application = application(false, 2);
+    ApplicationProgrammeChoice preference = programmeChoice(application, 1, "PREF", unit);
+    entityManager.flush();
+    application.submit(REASON);
+    entityManager.flush();
+    UUID assignedProgramme = stubAssignedProgramme(unit, "EARLY");
+
+    var result =
+        programmeAssignments.assign(application.getId(), assignedProgramme, null, REASON, actor);
+    entityManager.flush();
+
+    assertThat(result.facultySelectionOpened()).isFalse();
+    assertThat(preference.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.REJECTED);
+    var assigned = choices.findById(result.programmeChoiceId()).orElseThrow();
+    assertThat(assigned.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.PENDING);
+    assertThat(application.getStatus()).isEqualTo(ApplicationStatus.SUBMITTED);
+
+    application.moveToUnderReview(actor, REASON);
+    entityManager.flush();
+    workflow.advance(application.getId(), actor);
+    entityManager.flush();
+    assertThat(assigned.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
+    assertThat(application.getStatus()).isEqualTo(ApplicationStatus.UNDER_ACADEMIC_REVIEW);
+
+    assertThatThrownBy(
+            () -> {
+              entityManager.persist(
+                  ApplicationProgrammeChoice.admissionsReassignment(
+                      application,
+                      new ProgrammeSelectionSnapshot(
+                          UUID.randomUUID(),
+                          UUID.randomUUID(),
+                          "ROGUE",
+                          "Rogue Programme",
+                          "BSc",
+                          unit,
+                          "Unit",
+                          "2026"),
+                      5));
+              entityManager.flush();
+            })
+        .hasStackTraceContaining("Programme choice capture snapshots can only change");
+  }
+
+  /** Stands in for the workspace snapshot check (mocked here) by persisting the real row. */
+  private UUID stubAssignedProgramme(UUID owningUnit, String code) {
+    UUID programmeId = UUID.randomUUID();
+    when(academicSetup.getProgrammeHierarchy(programmeId))
+        .thenReturn(hierarchy(programmeId, owningUnit, code));
+    when(workspace.appendAssignedProgramme(
+            any(),
+            org.mockito.ArgumentMatchers.argThat(
+                selection -> selection != null && programmeId.equals(selection.programmeId())),
+            org.mockito.ArgumentMatchers.anyInt()))
+        .thenAnswer(
+            invocation -> {
+              ApplicationProgrammeChoice choice =
+                  ApplicationProgrammeChoice.admissionsReassignment(
+                      invocation.getArgument(0),
+                      new ProgrammeSelectionSnapshot(
+                          programmeId,
+                          UUID.randomUUID(),
+                          code,
+                          code + " Programme",
+                          "BSc " + code,
+                          owningUnit,
+                          code + " Unit",
+                          "2026"),
+                      invocation.getArgument(2));
+              return choices.saveAndFlush(choice);
+            });
+    return programmeId;
+  }
+
   private List<Application> queue(CoreCurrentUserProfile profile) {
     entityManager.flush();
     return applications
