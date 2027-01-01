@@ -8,7 +8,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -23,12 +22,9 @@ import zw.ac.uz.emhare.common.persistence.AuditableEntity;
  */
 @Audited
 @Entity
-@Table(
-    name = "academic_reviews",
-    uniqueConstraints =
-        @UniqueConstraint(
-            name = "uk_academic_review_application_choice",
-            columnNames = {"application_id", "programme_choice_id"}))
+// One active review per programme: a partial unique index lets a reopened programme be reviewed
+// again.
+@Table(name = "academic_reviews")
 @SQLRestriction("deleted_at IS NULL")
 public class AcademicReview extends AuditableEntity {
   @ManyToOne(fetch = FetchType.LAZY, optional = false)

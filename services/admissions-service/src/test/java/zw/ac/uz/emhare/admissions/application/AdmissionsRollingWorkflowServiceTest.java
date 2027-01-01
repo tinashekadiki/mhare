@@ -71,6 +71,10 @@ class AdmissionsRollingWorkflowServiceTest {
   @Mock private ApplicationDuplicateCheckService duplicateCheckService;
   @Mock private ProgrammeReassignmentService reassignmentService;
 
+  @Mock
+  private zw.ac.uz.emhare.admissions.infrastructure.persistence.ProgrammeReassignmentEventRepository
+      routingEventRepository;
+
   private AdmissionsRollingWorkflowService service;
 
   @BeforeEach
@@ -94,7 +98,8 @@ class AdmissionsRollingWorkflowServiceTest {
             qualificationRepository,
             clearanceRepository,
             outboxService,
-            duplicateCheckService);
+            duplicateCheckService,
+            routingEventRepository);
   }
 
   @Test
@@ -133,6 +138,7 @@ class AdmissionsRollingWorkflowServiceTest {
         .thenAnswer(invocation -> invocation.getArgument(0));
     when(choiceRepository.findAllByApplicationIdOrderByChoiceRankAsc(applicationId))
         .thenReturn(List.of(nextChoice));
+    when(nextChoice.isUndecided()).thenReturn(true);
 
     service.decide(
         applicationId,
@@ -307,7 +313,8 @@ class AdmissionsRollingWorkflowServiceTest {
   void advance_shouldOpenAnAssignedProgrammeOnceVerificationClears() {
     UUID applicationId = UUID.randomUUID();
     Application application = mock(Application.class);
-    ApplicationProgrammeChoice superseded = mock(ApplicationProgrammeChoice.class);
+    ApplicationProgrammeChoice superseded =
+        mock(ApplicationProgrammeChoice.class); // rejected earlier
     ApplicationProgrammeChoice assigned = assignedChoice(application);
     when(applicationRepository.lockActiveApplication(applicationId))
         .thenReturn(Optional.of(application));
@@ -315,8 +322,6 @@ class AdmissionsRollingWorkflowServiceTest {
     when(application.getStatus()).thenReturn(ApplicationStatus.UNDER_REVIEW);
     when(application.permitsEligibilityEvaluation()).thenReturn(true);
     when(application.canEnterReview()).thenReturn(true);
-    when(superseded.getChoiceStatus())
-        .thenReturn(zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceStatus.REJECTED);
     when(choiceRepository.findAllByApplicationIdOrderByChoiceRankAsc(applicationId))
         .thenReturn(List.of(superseded, assigned));
     when(reviewRepository.findByApplicationIdAndProgrammeChoiceIdAndDeletedAtIsNull(any(), any()))
@@ -324,8 +329,9 @@ class AdmissionsRollingWorkflowServiceTest {
 
     service.advance(applicationId, UUID.randomUUID());
 
+    verify(superseded, org.mockito.Mockito.never()).enterAcademicReview();
     verify(assigned).enterAcademicReview();
-    verify(application).enterAcademicReview("Academic review opened for choice 3.");
+    verify(application).enterAcademicReview("Faculty selection opened for 1 programme.");
   }
 
   private static ApplicationProgrammeChoice assignedChoice(Application application) {
@@ -333,6 +339,7 @@ class AdmissionsRollingWorkflowServiceTest {
     org.mockito.Mockito.lenient().when(assigned.getApplication()).thenReturn(application);
     org.mockito.Mockito.lenient().when(assigned.getId()).thenReturn(UUID.randomUUID());
     org.mockito.Mockito.lenient().when(assigned.getChoiceRank()).thenReturn(3);
+    org.mockito.Mockito.lenient().when(assigned.isUndecided()).thenReturn(true);
     org.mockito.Mockito.lenient().when(assigned.getProgrammeCode()).thenReturn("CS01");
     org.mockito.Mockito.lenient()
         .when(assigned.getChoiceStatus())

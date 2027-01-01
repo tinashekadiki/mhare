@@ -899,7 +899,10 @@ describe("admissions workflow decisions through staff actions", () => {
       const form = document.createElement("div");
       form.innerHTML = options.html;
       vi.mocked(Swal.getHtmlContainer).mockReturnValue(form);
-      expect(form.querySelector("legend")?.textContent).toBe("Decision");
+      expect([...form.querySelectorAll("legend")].map((legend) => legend.textContent)).toEqual([
+        "Programme",
+        "Decision",
+      ]);
       expect(form.textContent).toContain("Note (optional)");
       expect(options.preConfirm()).toBe(false);
       expect(Swal.showValidationMessage).toHaveBeenCalledWith("Select a decision.");
@@ -980,13 +983,255 @@ describe("admissions workflow decisions through staff actions", () => {
     workItem.academicReview = null;
     workItem.workspace.application.programmeChoices[0].choiceStatus = "ELIGIBLE";
     await render();
+    vi.mocked(Swal.fire).mockImplementationOnce((async (options: any) => {
+      const form = document.createElement("div");
+      form.innerHTML = options.html;
+      vi.mocked(Swal.getHtmlContainer).mockReturnValue(form);
+      const textarea = form.querySelector<HTMLTextAreaElement>("#workflow-return-reason")!;
+      textarea.value = "short";
+      expect(options.preConfirm()).toBe(false);
+      expect(Swal.showValidationMessage).toHaveBeenCalledWith("Record at least 10 characters.");
+      textarea.value = "  Recheck the verified grades  ";
+      return { isConfirmed: true, value: options.preConfirm() };
+    }) as any);
     await clickButton(wrapper, "Return to academic reviewer");
     expect(writes()[0]).toEqual([
       "/api/admissions/applications/application/choices/choice/academic-recommendation/return",
-      { method: "POST", body: { reason: "Evidence checked and approved" } },
+      { method: "POST", body: { reason: "Recheck the verified grades" } },
     ]);
-    expect(dialog().inputValidator("short")).toContain("10 characters");
-    expect(dialog().inputValidator("Recheck the verified grades")).toBeUndefined();
+  });
+
+  describe("concurrent faculty selection (ADR-0035)", () => {
+    function programmes() {
+      workItem.workspace.application.programmeChoices.push(
+        {
+          ...workItem.workspace.application.programmeChoices[0],
+          id: "second",
+          programmeCode: "ENG",
+          programmeName: "Engineering",
+          owningAcademicUnitName: "Engineering faculty",
+          choiceRank: 2,
+          choiceStatus: "UNDER_ACADEMIC_REVIEW",
+          decisionReason: null,
+        },
+        {
+          ...workItem.workspace.application.programmeChoices[0],
+          id: "third",
+          programmeCode: "LAW",
+          programmeName: "Law",
+          owningAcademicUnitName: "Law faculty",
+          choiceRank: 3,
+          choiceStatus: "REJECTED",
+          decisionReason: "Programme requirements not met on review.",
+        },
+      );
+      workItem.workspace.application.programmeChoices[0].choiceStatus = "UNDER_ACADEMIC_REVIEW";
+      const review = (id: string) => ({
+        id: `review-${id}`,
+        programmeChoiceId: id,
+        status: "OPEN",
+      });
+      workItem.programmeReviews = [
+        {
+          programmeChoiceId: "choice",
+          choiceRank: 1,
+          programmeCode: "BSC",
+          programmeName: "Science",
+          owningAcademicUnitName: "Science faculty",
+          choiceStatus: "UNDER_ACADEMIC_REVIEW",
+          review: review("choice"),
+          recommendation: { recommendation: "RECOMMEND_REJECT" },
+          inScope: true,
+          actions: ["RECORD_ACADEMIC_RECOMMENDATION", "RECORD_ADMISSION_DECISION"],
+        },
+        {
+          programmeChoiceId: "second",
+          choiceRank: 2,
+          programmeCode: "ENG",
+          programmeName: "Engineering",
+          owningAcademicUnitName: "Engineering faculty",
+          choiceStatus: "UNDER_ACADEMIC_REVIEW",
+          review: review("second"),
+          recommendation: { recommendation: "RECOMMEND_ADMIT" },
+          inScope: false,
+          actions: ["RECORD_ADMISSION_DECISION"],
+        },
+        {
+          programmeChoiceId: "third",
+          choiceRank: 3,
+          programmeCode: "LAW",
+          programmeName: "Law",
+          owningAcademicUnitName: "Law faculty",
+          choiceStatus: "REJECTED",
+          review: null,
+          recommendation: null,
+          inScope: true,
+          actions: ["REVERSE_PROGRAMME_REJECTION"],
+        },
+      ];
+    }
+
+    function fillDialog(programme: string | null, code: string) {
+      vi.mocked(Swal.fire).mockImplementationOnce((async (options: any) => {
+        const form = document.createElement("div");
+        form.innerHTML = options.html;
+        vi.mocked(Swal.getHtmlContainer).mockReturnValue(form);
+        (globalThis as any).lastForm = form;
+        if (programme) {
+          expect(options.preConfirm()).toBe(false);
+          expect(Swal.showValidationMessage).toHaveBeenCalledWith("Select a programme.");
+          form.querySelector<HTMLInputElement>(`input[value="${programme}"]`)!.checked = true;
+        }
+        form.querySelector<HTMLInputElement>(`input[value="${code}"]`)!.checked = true;
+        return { isConfirmed: true, value: options.preConfirm() };
+      }) as any);
+    }
+
+    it("greys out another faculty's programme and offers reversal on a rejected one", async () => {
+      programmes();
+      await render();
+      const rows = wrapper
+        .findAll("#programme-choices-heading ~ * article, article")
+        .filter((row) => row.text().includes("Engineering"));
+      expect(rows[0]!.classes()).toContain("opacity-50");
+      expect(rows[0]!.attributes("aria-disabled")).toBe("true");
+      expect(wrapper.text()).toContain("Reviewed by another faculty.");
+      expect(
+        wrapper.findAll("button").filter((b) => b.text() === "Reverse rejection"),
+      ).toHaveLength(1);
+    });
+
+    it("lets the reviewer pick only their own open programme for a recommendation", async () => {
+      programmes();
+      enable("RECORD_ACADEMIC_RECOMMENDATION");
+      await render();
+      fillDialog(null, "RECOMMEND_ADMIT");
+      await clickButton(wrapper, "Record recommendation");
+      const form = (globalThis as any).lastForm as HTMLElement;
+      const own = form.querySelector<HTMLInputElement>('input[value="choice"]')!;
+      const other = form.querySelector<HTMLInputElement>('input[value="second"]')!;
+      expect(own.checked).toBe(true);
+      expect(other.disabled).toBe(true);
+      expect(other.closest("label")!.className).toContain("opacity-50");
+      expect(form.textContent).toContain("Engineering faculty · another faculty");
+      expect(form.querySelector('input[value="third"]')).toBeNull();
+      expect(writes()[0]![0]).toBe(
+        "/api/admissions/applications/application/choices/choice/academic-recommendation",
+      );
+    });
+
+    it("requires choosing the programme for a final decision and uses its recommendation", async () => {
+      programmes();
+      enable("RECORD_ADMISSION_DECISION");
+      await render();
+      fillDialog("second", "ADMIT");
+      await clickButton(wrapper, "Record final decision");
+      expect(writes()[0]).toEqual([
+        "/api/admissions/applications/application/choices/second/decision",
+        {
+          method: "POST",
+          body: { decision: "ADMIT", reason: "Accept the academic recommendation to admit." },
+        },
+      ]);
+      const form = (globalThis as any).lastForm as HTMLElement;
+      // Central Admissions may decide another faculty's programme.
+      expect(form.querySelector<HTMLInputElement>('input[value="second"]')!.disabled).toBe(false);
+    });
+
+    it("shows an own programme awaiting its recommendation as unavailable for the decision", async () => {
+      programmes();
+      workItem.programmeReviews[0].actions = [];
+      enable("RECORD_ADMISSION_DECISION");
+      await render();
+      fillDialog(null, "ADMIT");
+      await clickButton(wrapper, "Record final decision");
+      const form = (globalThis as any).lastForm as HTMLElement;
+      expect(form.textContent).toContain("Not available for this action yet");
+      expect(form.textContent).toContain("Accept the academic recommendation to admit.");
+      expect(writes()[0]![0]).toBe(
+        "/api/admissions/applications/application/choices/second/decision",
+      );
+    });
+
+    it("returns a chosen programme's recommendation", async () => {
+      programmes();
+      workItem.programmeReviews[0].actions = ["RETURN_ACADEMIC_RECOMMENDATION"];
+      workItem.programmeReviews[1].actions = ["RETURN_ACADEMIC_RECOMMENDATION"];
+      enable("RETURN_ACADEMIC_RECOMMENDATION");
+      await render();
+      vi.mocked(Swal.fire).mockImplementationOnce((async (options: any) => {
+        const form = document.createElement("div");
+        form.innerHTML = options.html;
+        vi.mocked(Swal.getHtmlContainer).mockReturnValue(form);
+        expect(options.preConfirm()).toBe(false);
+        expect(Swal.showValidationMessage).toHaveBeenCalledWith("Select a programme.");
+        form.querySelector<HTMLInputElement>('input[value="second"]')!.checked = true;
+        form.querySelector<HTMLTextAreaElement>("textarea")!.value = "Recheck the grades please";
+        return { isConfirmed: true, value: options.preConfirm() };
+      }) as any);
+      await clickButton(wrapper, "Return to academic reviewer");
+      expect(writes()[0]![0]).toBe(
+        "/api/admissions/applications/application/choices/second/academic-recommendation/return",
+      );
+    });
+
+    it("reverses a rejection with a required reason and refreshes the case", async () => {
+      programmes();
+      await render();
+      vi.mocked(Swal.fire).mockImplementationOnce((async (options: any) => {
+        const form = document.createElement("div");
+        form.innerHTML = options.html;
+        vi.mocked(Swal.getHtmlContainer).mockReturnValue(form);
+        expect(form.textContent).toContain("LAW · Law returns to faculty selection");
+        const reason = form.querySelector<HTMLTextAreaElement>("#reversal-reason")!;
+        reason.value = "short";
+        expect(options.preConfirm()).toBe(false);
+        expect(Swal.showValidationMessage).toHaveBeenCalledWith("Record at least 10 characters.");
+        reason.value = "  Senate upheld the appeal.  ";
+        return { isConfirmed: true, value: options.preConfirm() };
+      }) as any);
+      await clickButton(wrapper, "Reverse rejection");
+      expect(writes()[0]).toEqual([
+        "/api/admissions/applications/application/choices/third/rejection-reversal",
+        { method: "POST", body: { reason: "Senate upheld the appeal." } },
+      ]);
+      expect(showSuccess).toHaveBeenCalledWith("Rejection reversed");
+    });
+
+    it("keeps the reversal recoverable when cancelled or refused", async () => {
+      programmes();
+      await render();
+      vi.mocked(Swal.fire).mockResolvedValueOnce({ isConfirmed: false } as any);
+      await clickButton(wrapper, "Reverse rejection");
+      expect(writes()).toHaveLength(0);
+      vi.mocked(Swal.fire).mockResolvedValueOnce({
+        isConfirmed: true,
+        value: "Senate upheld the appeal.",
+      } as any);
+      context.request.mockRejectedValueOnce(new Error("An offer exists"));
+      await clickButton(wrapper, "Reverse rejection");
+      expect(context.showError).toHaveBeenCalledWith("Rejection not reversed", expect.any(String));
+      expect(wrapper.findAll("button").some((b) => b.text() === "Reverse rejection")).toBe(true);
+    });
+
+    it("presents a reversed rejection in the routing history", async () => {
+      workItem.reassignmentHistory = [
+        {
+          id: "reversal",
+          rejectedProgrammeChoiceId: "choice",
+          selectedProgrammeChoiceId: "choice",
+          outcome: "REJECTION_REVERSED",
+          evidenceJson: '{"policy":"ADR-0034","reason":"Senate upheld the appeal."}',
+          routedByUserId: "admissions-user",
+          routedAt: "2026-09-01T10:00:00Z",
+        },
+      ];
+      await render();
+      expect(wrapper.text()).toContain("Rejection Reversed");
+      expect(wrapper.text()).toContain("Reopened");
+      expect(wrapper.text()).toContain("ADR-0035");
+      expect(wrapper.text()).toContain("Senate upheld the appeal.");
+    });
   });
   it.each([true, false])("handles correction to draft confirmed=%s", async (confirmed) => {
     await render();

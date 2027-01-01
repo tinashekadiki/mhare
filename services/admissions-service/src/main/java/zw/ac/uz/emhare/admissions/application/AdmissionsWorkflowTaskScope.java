@@ -87,7 +87,6 @@ final class AdmissionsWorkflowTaskScope {
                 allUnits
                     ? builder.isNotNull(review.get("recommendationAcademicUnitId"))
                     : FacultySelection.within(builder, review, assignedUnits),
-                FacultySelection.routed(builder, review),
                 builder.equal(
                     review.get("programmeChoice").get("choiceStatus"),
                     ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW),

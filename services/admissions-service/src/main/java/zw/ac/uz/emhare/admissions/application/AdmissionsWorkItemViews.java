@@ -44,7 +44,24 @@ public final class AdmissionsWorkItemViews {
       List<AuditEventView> auditHistory,
       List<ProgrammeReassignmentView> reassignmentHistory,
       List<String> blockers,
-      List<String> availableActions) {}
+      List<String> availableActions,
+      List<ProgrammeReviewView> programmeReviews) {}
+
+  /**
+   * One programme on the case with its faculty review. {@code inScope} is false for programmes in
+   * another faculty, which the portal shows disabled (ADR-0034).
+   */
+  public record ProgrammeReviewView(
+      UUID programmeChoiceId,
+      int choiceRank,
+      String programmeCode,
+      String programmeName,
+      String owningAcademicUnitName,
+      String choiceStatus,
+      AcademicReviewView review,
+      AcademicRecommendationView recommendation,
+      boolean inScope,
+      List<String> actions) {}
 
   public record AcademicReviewView(
       UUID id,

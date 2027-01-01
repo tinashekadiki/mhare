@@ -76,7 +76,8 @@ class AdmissionsProgrammeAssignmentDomainTest {
 
   @ParameterizedTest
   @EnumSource(ProgrammeChoiceStatus.class)
-  void onlyUndecidedChoicesAreSuperseded(ProgrammeChoiceStatus status) {
+  void admissionClosesEveryUndecidedProgrammeAndLeavesDecidedOnesAlone(
+      ProgrammeChoiceStatus status) {
     ApplicationProgrammeChoice choice = choice(status);
     boolean undecided =
         EnumSet.of(
@@ -89,12 +90,25 @@ class AdmissionsProgrammeAssignmentDomainTest {
             .contains(status);
 
     assertThat(choice.isUndecided()).isEqualTo(undecided);
-    if (undecided) {
-      choice.supersedeByAdmissionsAssignment("Superseded");
-      assertThat(choice.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.REJECTED);
-      assertThat(choice.getDecisionReason()).isEqualTo("Superseded");
+    choice.closeAfterHigherRankAdmission("Closed");
+    assertThat(choice.getChoiceStatus())
+        .isEqualTo(undecided ? ProgrammeChoiceStatus.REJECTED : status);
+  }
+
+  @ParameterizedTest
+  @EnumSource(ProgrammeChoiceStatus.class)
+  void onlyARejectedProgrammeCanBeReopenedByReversal(ProgrammeChoiceStatus status) {
+    ApplicationProgrammeChoice choice = choice(status);
+    ReflectionTestUtils.setField(choice, "decisionReason", "Rejected earlier");
+
+    if (status == ProgrammeChoiceStatus.REJECTED) {
+      choice.reopenAfterRejectionReversal("Senate approved the appeal.");
+      assertThat(choice.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
+      assertThat(choice.getDecisionReason()).isNull();
+      assertThat(choice.getEvaluationSummary())
+          .isEqualTo("Rejection reversed: Senate approved the appeal.");
     } else {
-      assertThatThrownBy(() -> choice.supersedeByAdmissionsAssignment("Superseded"))
+      assertThatThrownBy(() -> choice.reopenAfterRejectionReversal("Appeal"))
           .isInstanceOf(IllegalStateException.class);
       assertThat(choice.getChoiceStatus()).isEqualTo(status);
     }

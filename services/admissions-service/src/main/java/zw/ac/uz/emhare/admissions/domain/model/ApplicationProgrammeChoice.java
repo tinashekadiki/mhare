@@ -203,12 +203,9 @@ public class ApplicationProgrammeChoice extends AuditableEntity {
     decisionReason = reason;
   }
 
+  /** Close an undecided programme because another programme on the application was admitted. */
   public void closeAfterHigherRankAdmission(String reason) {
-    if (choiceStatus == ProgrammeChoiceStatus.ELIGIBLE
-        || choiceStatus == ProgrammeChoiceStatus.CONDITIONALLY_ELIGIBLE
-        || choiceStatus == ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW
-        || choiceStatus == ProgrammeChoiceStatus.REQUIRES_REVIEW
-        || choiceStatus == ProgrammeChoiceStatus.PENDING) {
+    if (isUndecided()) {
       choiceStatus = ProgrammeChoiceStatus.REJECTED;
       decisionReason = reason;
     }
@@ -227,13 +224,14 @@ public class ApplicationProgrammeChoice extends AuditableEntity {
     };
   }
 
-  /** Close an undecided choice replaced by an Admissions programme assignment (ADR-0034). */
-  public void supersedeByAdmissionsAssignment(String reason) {
-    if (!isUndecided()) {
-      throw new IllegalStateException("Only an undecided programme choice can be superseded.");
+  /** Reopen a rejected programme for a fresh faculty decision (ADR-0034 reversal). */
+  public void reopenAfterRejectionReversal(String reason) {
+    if (choiceStatus != ProgrammeChoiceStatus.REJECTED) {
+      throw new IllegalStateException("Only a rejected programme can be reopened.");
     }
-    choiceStatus = ProgrammeChoiceStatus.REJECTED;
-    decisionReason = reason;
+    choiceStatus = ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW;
+    decisionReason = null;
+    evaluationSummary = "Rejection reversed: " + reason;
   }
 
   public void markOffered(String reason) {

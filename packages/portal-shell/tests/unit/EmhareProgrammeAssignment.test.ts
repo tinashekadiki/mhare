@@ -73,9 +73,9 @@ describe("programme assignment", () => {
     await fill(view);
     expect(submit(view).attributes("disabled")).toBeDefined();
     const [day, evening] = view.findAll('input[type="checkbox"]');
-    await day.setValue(true);
-    await evening.setValue(true);
-    await evening.setValue(false);
+    await day!.setValue(true);
+    await evening!.setValue(true);
+    await evening!.setValue(false);
     expect(submit(view).attributes("disabled")).toBeUndefined();
     confirmAction.mockResolvedValue(true);
     request.mockResolvedValue({});

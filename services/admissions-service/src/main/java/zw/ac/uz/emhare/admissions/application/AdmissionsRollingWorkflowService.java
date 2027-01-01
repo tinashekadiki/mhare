@@ -2,8 +2,10 @@ package zw.ac.uz.emhare.admissions.application;
 
 import jakarta.transaction.Transactional;
 import java.time.Clock;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -27,6 +29,8 @@ import zw.ac.uz.emhare.admissions.domain.model.OfferStatusEvent;
 import zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceDecision;
 import zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceSource;
 import zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceStatus;
+import zw.ac.uz.emhare.admissions.domain.model.ProgrammeReassignmentEvent;
+import zw.ac.uz.emhare.admissions.domain.model.ProgrammeReassignmentOutcome;
 import zw.ac.uz.emhare.admissions.domain.model.QualificationResultStatus;
 import zw.ac.uz.emhare.admissions.domain.model.RecommendationOutcome;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.AcademicRecommendationRepository;
@@ -40,11 +44,15 @@ import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationSectionR
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationStatusEventRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.OfferStatusEventRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ProgrammeChoiceDecisionRepository;
+import zw.ac.uz.emhare.admissions.infrastructure.persistence.ProgrammeReassignmentEventRepository;
 import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient;
 import zw.ac.uz.emhare.admissions.integration.AdmissionsIntegrationOutboxService;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreCurrentUserProfile;
 
-/** Idempotent applicant-level admissions orchestration required by ADR-0014. @author Tinashe K */
+/**
+ * Idempotent applicant-level admissions orchestration (ADR-0014, ADR-0032 and ADR-0034: every
+ * undecided programme is in faculty selection at once). @author Tinashe K
+ */
 @Service
 public class AdmissionsRollingWorkflowService {
   private final ApplicationRepository applicationRepository;
@@ -65,6 +73,7 @@ public class AdmissionsRollingWorkflowService {
   private final ApplicationClearanceRepository clearanceRepository;
   private final AdmissionsIntegrationOutboxService outboxService;
   private final ApplicationDuplicateCheckService duplicateCheckService;
+  private final ProgrammeReassignmentEventRepository routingEventRepository;
 
   public AdmissionsRollingWorkflowService(
       ApplicationRepository applicationRepository,
@@ -84,7 +93,8 @@ public class AdmissionsRollingWorkflowService {
       ApplicantQualificationSittingRepository qualificationRepository,
       ApplicationClearanceRepository clearanceRepository,
       AdmissionsIntegrationOutboxService outboxService,
-      ApplicationDuplicateCheckService duplicateCheckService) {
+      ApplicationDuplicateCheckService duplicateCheckService,
+      ProgrammeReassignmentEventRepository routingEventRepository) {
     this.applicationRepository = applicationRepository;
     this.choiceRepository = choiceRepository;
     this.reviewRepository = reviewRepository;
@@ -103,6 +113,7 @@ public class AdmissionsRollingWorkflowService {
     this.clearanceRepository = clearanceRepository;
     this.outboxService = outboxService;
     this.duplicateCheckService = duplicateCheckService;
+    this.routingEventRepository = routingEventRepository;
   }
 
   @Transactional
@@ -133,7 +144,7 @@ public class AdmissionsRollingWorkflowService {
       }
     }
     if (application.permitsEligibilityEvaluation() && application.canEnterReview()) {
-      openFirstPreference(application, actorUserId);
+      openUndecidedChoices(application, actorUserId);
     }
   }
 
@@ -177,8 +188,7 @@ public class AdmissionsRollingWorkflowService {
                         "Academic review is not open for this programme choice."));
     requireAcademicUnitScope(profile, review);
     UUID actorUserId = profile.user().id();
-    if (!review.canRecordRecommendation(actorUserId)
-        || !FacultySelection.priorRejections(review, decisionRepository)) {
+    if (!review.canRecordRecommendation(actorUserId)) {
       throw new IllegalStateException(
           "This academic review is no longer available for your recommendation.");
     }
@@ -243,8 +253,6 @@ public class AdmissionsRollingWorkflowService {
                 () ->
                     new IllegalStateException(
                         "An academic recommendation is required before the final decision."));
-    if (!FacultySelection.priorRejections(review, decisionRepository))
-      throw new IllegalStateException("A higher preference is still undecided.");
     DecisionOutcome decision = parseEnum(DecisionOutcome.class, decisionCode, "admission decision");
     if (matches(recommendation.getRecommendation(), decision)) {
       recommendation.approve(actorUserId, reason, clock.instant());
@@ -269,7 +277,7 @@ public class AdmissionsRollingWorkflowService {
     ApplicationStatus previousApplicationStatus = application.getStatus();
     if (decision == DecisionOutcome.ADMIT) {
       application.recordChoiceDecision(decision, reason);
-      closeLowerChoices(application, choice);
+      closeOtherChoices(application, choice);
       AdmissionOffer offer =
           offerRepository.saveAndFlush(
               new AdmissionOffer(
@@ -289,19 +297,88 @@ public class AdmissionsRollingWorkflowService {
       return AdmissionOfferSummary.from(offer, List.of(), null);
     }
 
-    ApplicationProgrammeChoice next = nextPreference(application);
-    if (next != null) {
+    List<ApplicationProgrammeChoice> undecided = undecidedChoices(application);
+    if (!undecided.isEmpty()) {
+      undecided.stream()
+          .filter(open -> open.getChoiceStatus() != ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW)
+          .forEach(this::startReview);
       application.continueAfterChoiceRejection(
-          "Continuing with choice " + next.getChoiceRank() + ".");
-      startReview(next);
+          undecided.size()
+              + (undecided.size() == 1 ? " programme remains" : " programmes remain")
+              + " in faculty selection.");
     } else {
-      application.rejectAfterAllChoices("All applicant programme choices were rejected.");
+      application.rejectAfterAllChoices("All programmes on the application were rejected.");
     }
     recordStatus(application, previousApplicationStatus, actorUserId);
     return null;
   }
 
-  private void openFirstPreference(Application application, UUID actorUserId) {
+  /**
+   * Reverse a programme rejection (ADR-0034). The programme returns to faculty selection for a
+   * fresh recommendation and decision; the earlier decision stays in history.
+   */
+  @Transactional
+  public void reverseRejection(UUID applicationId, UUID choiceId, String reason, UUID actorUserId) {
+    String reversalReason = required(reason);
+    Application application = application(applicationId);
+    ApplicationProgrammeChoice choice = choice(application, choiceId);
+    if (choice.isDeleted() || choice.getChoiceStatus() != ProgrammeChoiceStatus.REJECTED)
+      throw new IllegalArgumentException("Only a rejected programme can be reopened.");
+    if (!offerRepository
+        .findAllByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(applicationId)
+        .isEmpty())
+      throw new IllegalStateException("A rejection cannot be reversed after an offer exists.");
+    if (!application.permitsRejectionReversal())
+      throw new IllegalStateException(
+          "A rejection can only be reversed during faculty selection or after final rejection.");
+    var priorDecision =
+        decisionRepository
+            .findAllByApplicationIdAndDeletedAtIsNullOrderByDecidedAtDesc(applicationId)
+            .stream()
+            .filter(decision -> decision.getProgrammeChoice().getId().equals(choiceId))
+            .findFirst();
+    priorDecision.ifPresent(
+        decision -> {
+          decision.markDeleted(actorUserId);
+          decisionRepository.saveAndFlush(decision);
+        });
+    reviewRepository
+        .findByApplicationIdAndProgrammeChoiceIdAndDeletedAtIsNull(applicationId, choiceId)
+        .ifPresent(
+            review -> {
+              if (review.getStatus() != AcademicReviewStatus.COMPLETED
+                  && review.getStatus() != AcademicReviewStatus.CANCELLED)
+                review.cancel(clock.instant());
+              review.markDeleted(actorUserId);
+              reviewRepository.saveAndFlush(review);
+            });
+    choice.reopenAfterRejectionReversal(reversalReason);
+    createAcademicReview(choice);
+    choiceRepository.saveAndFlush(choice);
+    ApplicationStatus previous = application.getStatus();
+    application.enterAssignedProgrammeReview(
+        "Rejection of " + choice.getProgrammeCode() + " reversed: " + reversalReason);
+    recordStatus(application, previous, actorUserId);
+    Map<String, Object> evidence = new LinkedHashMap<>();
+    evidence.put("policy", "ADR-0034");
+    evidence.put("reason", reversalReason);
+    evidence.put("programmeId", choice.getProgrammeId());
+    evidence.put("programmeCode", choice.getProgrammeCode());
+    evidence.put("reversedDecisionId", priorDecision.map(d -> d.getId()).orElse(null));
+    evidence.put("applicationStatusBefore", previous.name());
+    routingEventRepository.save(
+        new ProgrammeReassignmentEvent(
+            application,
+            choice,
+            choice,
+            ProgrammeReassignmentOutcome.REJECTION_REVERSED,
+            json(evidence),
+            actorUserId,
+            clock.instant()));
+  }
+
+  /** Open every undecided programme on a verified application for faculty selection at once. */
+  private void openUndecidedChoices(Application application, UUID actorUserId) {
     if (reviewRepository
         .findAllByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(application.getId())
         .stream()
@@ -309,13 +386,17 @@ public class AdmissionsRollingWorkflowService {
             review ->
                 review.getStatus() != AcademicReviewStatus.COMPLETED
                     && review.getStatus() != AcademicReviewStatus.CANCELLED)) return;
-    var next = nextPreference(application);
-    if (next == null)
-      throw new IllegalStateException("No applicant choice is available for review.");
-    startReview(next);
+    List<ApplicationProgrammeChoice> undecided = undecidedChoices(application);
+    if (undecided.isEmpty())
+      throw new IllegalStateException("No programme is available for review.");
+    undecided.stream()
+        .filter(open -> open.getChoiceStatus() != ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW)
+        .forEach(this::startReview);
     var previous = application.getStatus();
     application.enterAcademicReview(
-        "Academic review opened for choice " + next.getChoiceRank() + ".");
+        "Faculty selection opened for "
+            + undecided.size()
+            + (undecided.size() == 1 ? " programme." : " programmes."));
     recordStatus(application, previous, actorUserId);
   }
 
@@ -345,12 +426,11 @@ public class AdmissionsRollingWorkflowService {
     return true;
   }
 
-  /** The lowest-ranked open choice: applicant preferences first, then an Admissions assignment. */
-  private ApplicationProgrammeChoice nextPreference(Application application) {
+  private List<ApplicationProgrammeChoice> undecidedChoices(Application application) {
     return choiceRepository.findAllByApplicationIdOrderByChoiceRankAsc(application.getId()).stream()
-        .filter(choice -> choice.getChoiceStatus() != ProgrammeChoiceStatus.REJECTED)
-        .findFirst()
-        .orElse(null);
+        .filter(choice -> !choice.isDeleted())
+        .filter(ApplicationProgrammeChoice::isUndecided)
+        .toList();
   }
 
   private AcademicReview createAcademicReview(ApplicationProgrammeChoice choice) {
@@ -377,17 +457,30 @@ public class AdmissionsRollingWorkflowService {
             });
   }
 
-  private void closeLowerChoices(
+  /** An admission closes every other undecided programme and cancels its open review. */
+  private void closeOtherChoices(
       Application application, ApplicationProgrammeChoice admittedChoice) {
-    List<ApplicationProgrammeChoice> lowerChoices =
-        choiceRepository.findAllByApplicationIdOrderByChoiceRankAsc(application.getId()).stream()
-            .filter(choice -> choice.getChoiceRank() > admittedChoice.getChoiceRank())
+    List<ApplicationProgrammeChoice> others =
+        undecidedChoices(application).stream()
+            .filter(choice -> !choice.getId().equals(admittedChoice.getId()))
             .toList();
-    lowerChoices.forEach(
-        choice ->
-            choice.closeAfterHigherRankAdmission(
-                "Closed because a higher-preference programme choice was admitted."));
-    choiceRepository.saveAll(lowerChoices);
+    String reason = "Closed because " + admittedChoice.getProgrammeCode() + " was admitted.";
+    for (ApplicationProgrammeChoice other : others) {
+      reviewRepository
+          .findByApplicationIdAndProgrammeChoiceIdAndDeletedAtIsNull(
+              application.getId(), other.getId())
+          .filter(
+              review ->
+                  review.getStatus() != AcademicReviewStatus.COMPLETED
+                      && review.getStatus() != AcademicReviewStatus.CANCELLED)
+          .ifPresent(
+              review -> {
+                review.cancel(clock.instant());
+                reviewRepository.save(review);
+              });
+      other.closeAfterHigherRankAdmission(reason);
+    }
+    choiceRepository.saveAll(others);
   }
 
   private void recordStatus(Application application, ApplicationStatus previous, UUID actorUserId) {

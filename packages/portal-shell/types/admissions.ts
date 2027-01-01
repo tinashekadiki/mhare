@@ -855,8 +855,23 @@ export type AdmissionsOfferPublication = {
   current: boolean;
   supersededAt: string | null;
 };
+/** One programme on an admissions case with its faculty review (ADR-0035). */
+export type AdmissionsProgrammeReview = {
+  programmeChoiceId: string;
+  choiceRank: number;
+  programmeCode: string;
+  programmeName: string;
+  owningAcademicUnitName: string;
+  choiceStatus: string;
+  review: AdmissionsWorkItemCase["academicReview"];
+  recommendation: AdmissionsWorkItemCase["academicRecommendation"];
+  /** False for another faculty's programme, which the portal shows disabled. */
+  inScope: boolean;
+  actions: string[];
+};
 export type AdmissionsWorkItemCase = {
   workspace: ApplicantApplicationWorkspace;
+  programmeReviews?: AdmissionsProgrammeReview[];
   academicReview: {
     id: string;
     programmeChoiceId: string;
@@ -902,7 +917,8 @@ export type AdmissionsWorkItemCase = {
       | "LOWER_PREFERENCE"
       | "INSTITUTION_ALTERNATIVE"
       | "APPLICATION_REJECTED"
-      | "ADMISSIONS_ASSIGNMENT";
+      | "ADMISSIONS_ASSIGNMENT"
+      | "REJECTION_REVERSED";
     evidenceJson: string;
     routedByUserId: string;
     routedAt: string;

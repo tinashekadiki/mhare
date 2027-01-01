@@ -2081,7 +2081,7 @@ class AdmissionsWorkflowTasksPostgresqlTest {
   }
 
   @Test
-  void eachRejectionOpensExactlyOnePendingChoiceAndMovesTheSelectionSheet() throws Exception {
+  void everyPreferenceIsOpenAtOnceAndTheLastRejectionEndsSelection() throws Exception {
     var applicant = application(false, 3);
     var preferences = new java.util.ArrayList<ApplicationProgrammeChoice>();
     for (int rank = 1; rank <= 3; rank++) {
@@ -2111,13 +2111,13 @@ class AdmissionsWorkflowTasksPostgresqlTest {
     workflow.advance(applicant.getId(), actor);
     var staff = academicProfile(actor, unit);
     when(coreIdentity.syncCurrentUser(any())).thenReturn(staff);
-    for (var choice : preferences) {
+    assertThat(preferences)
+        .allMatch(c -> c.getChoiceStatus() == ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
+    // ADR-0035: rank is advisory, so the programmes are decided out of order.
+    for (var choice : List.of(preferences.get(2), preferences.get(0), preferences.get(1))) {
       var rank = choice.getChoiceRank();
       var list = workItems.list(null, null, null, null, null, null, null, 0, 10, staff);
       assertThat(list.totalElements()).isEqualTo(1);
-      assertThat(list.content().getFirst().choiceRank()).isEqualTo(rank);
-      assertThat(preferences.stream().skip(rank))
-          .allMatch(c -> c.getChoiceStatus() == ProgrammeChoiceStatus.PENDING);
       var content =
           http.perform(
                   post("/api/admissions/work-items/selection/pdf")
@@ -2130,17 +2130,11 @@ class AdmissionsWorkflowTasksPostgresqlTest {
       try (var pdf = org.apache.pdfbox.Loader.loadPDF(content)) {
         var text = new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);
         assertThat(text).contains("Computing " + rank);
-        if (rank > 1) assertThat(text).contains("rejected");
       }
       workflow.recommend(applicant.getId(), choice.getId(), "RECOMMEND_REJECT", REASON, staff);
-      assertThat(
-              workItems
-                  .list(null, null, null, null, null, null, null, 0, 10, staff)
-                  .content()
-                  .getFirst()
-                  .choiceRank())
-          .isEqualTo(rank);
       workflow.decide(applicant.getId(), choice.getId(), "REJECT", REASON, actor);
+      if (rank != 2)
+        assertThat(applicant.getStatus()).isEqualTo(ApplicationStatus.UNDER_ACADEMIC_REVIEW);
     }
     assertThat(applicant.getStatus()).isEqualTo(ApplicationStatus.REJECTED);
     assertThat(workItems.list(null, null, null, null, null, null, null, 0, 10, staff).content())
@@ -2284,16 +2278,55 @@ class AdmissionsWorkflowTasksPostgresqlTest {
   @Autowired AdmissionsProgrammeAssignmentService programmeAssignments;
 
   @Test
-  void admissionsAssignmentSupersedesPreferencesAndRoutesFacultySelectionToIt() throws Exception {
-    RejectionFixture fixture = recommendedRejection(true);
-    Application application = fixture.application();
+  void everyProgrammeIsReviewedAtOnceAndAssignmentReversalAndAdmissionFollowADR0034()
+      throws Exception {
+    UUID otherUnit = UUID.randomUUID();
     UUID assignedUnit = UUID.randomUUID();
+    Application application = application(false, 3);
+    ApplicationProgrammeChoice own = programmeChoice(application, 1, "OWN", unit);
+    ApplicationProgrammeChoice other = programmeChoice(application, 2, "OTHER", otherUnit);
+    for (var choice : List.of(own, other))
+      when(academicSetup.getProgrammeHierarchy(choice.getProgrammeId()))
+          .thenReturn(
+              hierarchy(
+                  choice.getProgrammeId(),
+                  choice.getOwningAcademicUnitId(),
+                  choice.getProgrammeCode()));
+    entityManager.flush();
+    application.submit(REASON);
+    application.moveToUnderReview(actor, REASON);
+    entityManager.flush();
+    workflow.advance(application.getId(), actor);
+    entityManager.flush();
+
+    assertThat(own.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
+    assertThat(other.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
+    var ownFaculty = academicProfile(actor, unit);
+    assertThat(
+            workItems.list(null, null, null, null, null, null, null, 0, 10, ownFaculty).content())
+        .singleElement()
+        .satisfies(row -> assertThat(row.applicationId()).isEqualTo(application.getId()));
+    var facultyCase = workItems.get(application.getId(), ownFaculty);
+    assertThat(facultyCase.programmeReviews())
+        .extracting(
+            AdmissionsWorkItemViews.ProgrammeReviewView::programmeCode,
+            AdmissionsWorkItemViews.ProgrammeReviewView::inScope)
+        .containsExactly(
+            org.assertj.core.groups.Tuple.tuple("OWN", true),
+            org.assertj.core.groups.Tuple.tuple("OTHER", false));
+    assertThat(facultyCase.programmeReviews().get(0).actions())
+        .containsExactly("RECORD_ACADEMIC_RECOMMENDATION");
+    assertThat(facultyCase.programmeReviews().get(1).actions()).isEmpty();
+    assertThatThrownBy(
+            () ->
+                workflow.recommend(
+                    application.getId(), other.getId(), "RECOMMEND_ADMIT", REASON, ownFaculty))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+
     UUID assignedProgramme = stubAssignedProgramme(assignedUnit, "ASSIGNED");
-    var previousFaculty = academicProfile(actor, unit);
-    var assignedFaculty = academicProfile(actor, assignedUnit);
     when(coreIdentity.syncCurrentUser(any())).thenReturn(admissionsProfile());
-    String body = "{\"programmeId\":\"" + assignedProgramme + "\",\"reason\":\"" + REASON + "\"}";
     String url = "/api/admissions/applications/" + application.getId() + "/programme-assignment";
+    String body = "{\"programmeId\":\"" + assignedProgramme + "\",\"reason\":\"" + REASON + "\"}";
     var assigner =
         new CoreCurrentUserProfile(
             admissionsProfile().user(),
@@ -2303,14 +2336,11 @@ class AdmissionsWorkflowTasksPostgresqlTest {
             true);
     assertThat(workItems.get(application.getId(), assigner).availableActions())
         .contains("ASSIGN_PROGRAMME");
-    assertThat(workItems.get(application.getId(), admissionsProfile()).availableActions())
-        .doesNotContain("ASSIGN_PROGRAMME");
     assertThat(
             interactive
                 .programmes(null, Map.of("applicationId", application.getId().toString()), true)
                 .items())
         .isEmpty();
-
     http.perform(post(url).with(staffJwt()).contentType("application/json").content(body))
         .andExpect(status().isForbidden());
     http.perform(
@@ -2323,73 +2353,180 @@ class AdmissionsWorkflowTasksPostgresqlTest {
                 .content(body))
         .andExpect(status().isOk());
     entityManager.flush();
-    entityManager.clear();
 
     var current = choices.findAllByApplicationIdOrderByChoiceRankAsc(application.getId());
     assertThat(current)
         .extracting(ApplicationProgrammeChoice::getChoiceStatus)
-        .containsExactly(
-            ProgrammeChoiceStatus.REJECTED,
-            ProgrammeChoiceStatus.REJECTED,
-            ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
+        .containsOnly(ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW)
+        .hasSize(3);
     ApplicationProgrammeChoice assigned = current.get(2);
     assertThat(assigned.getChoiceSource()).isEqualTo(ProgrammeChoiceSource.ADMISSIONS_REASSIGNMENT);
-    assertThat(assigned.getChoiceRank()).isEqualTo(3);
-    assertThat(current.get(0).getDecisionReason())
-        .isEqualTo(AdmissionsProgrammeAssignmentService.SUPERSEDED_REASON);
-    assertThat(applications.findById(application.getId()).orElseThrow().getStatus())
-        .isEqualTo(ApplicationStatus.UNDER_ACADEMIC_REVIEW);
-    var event =
-        reassignmentEvents.findAllByApplicationIdOrderByRoutedAtAsc(application.getId()).getFirst();
-    assertThat(event.getOutcome()).isEqualTo(ProgrammeReassignmentOutcome.ADMISSIONS_ASSIGNMENT);
-    assertThat(event.getRejectedProgrammeChoice().getId())
-        .isEqualTo(fixture.rejectedChoice().getId());
-    assertThat(event.getSelectedProgrammeChoice().getId()).isEqualTo(assigned.getId());
-
+    assertThat(
+            reassignmentEvents
+                .findAllByApplicationIdOrderByRoutedAtAsc(application.getId())
+                .getFirst()
+                .getOutcome())
+        .isEqualTo(ProgrammeReassignmentOutcome.ADMISSIONS_ASSIGNMENT);
     assertThat(
             workItems
-                .list(null, null, null, null, null, null, null, 0, 10, previousFaculty)
+                .list(
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    0,
+                    10,
+                    academicProfile(actor, assignedUnit))
                 .totalElements())
-        .isZero();
+        .isEqualTo(1);
+
+    workflow.recommend(application.getId(), own.getId(), "RECOMMEND_REJECT", REASON, ownFaculty);
+    workflow.decide(application.getId(), own.getId(), "REJECT", REASON, actor);
+    entityManager.flush();
+    assertThat(own.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.REJECTED);
+    assertThat(application.getStatus()).isEqualTo(ApplicationStatus.UNDER_ACADEMIC_REVIEW);
+    assertThat(
+            workItems.list(null, null, null, null, null, null, null, 0, 10, ownFaculty).content())
+        .isEmpty();
+
+    String reversal =
+        "/api/admissions/applications/"
+            + application.getId()
+            + "/choices/"
+            + own.getId()
+            + "/rejection-reversal";
+    String reversalBody = "{\"reason\":\"Senate upheld the applicant appeal.\"}";
+    http.perform(
+            post(reversal).with(staffJwt()).contentType("application/json").content(reversalBody))
+        .andExpect(status().isForbidden());
+    var reverser =
+        new CoreCurrentUserProfile(
+            admissionsProfile().user(),
+            List.of(),
+            List.of(),
+            List.of("ADMISSIONS_APPLICATION_REVIEW", "ADMISSIONS_DECISION_REVERSE"),
+            true);
+    assertThat(
+            workItems.get(application.getId(), reverser).programmeReviews().stream()
+                .filter(programme -> programme.programmeChoiceId().equals(own.getId()))
+                .findFirst()
+                .orElseThrow()
+                .actions())
+        .containsExactly("REVERSE_PROGRAMME_REJECTION");
+    http.perform(
+            post(reversal)
+                .with(
+                    jwt()
+                        .authorities(
+                            new SimpleGrantedAuthority("PERM_ADMISSIONS_DECISION_REVERSE")))
+                .contentType("application/json")
+                .content(reversalBody))
+        .andExpect(status().isOk());
+    entityManager.flush();
+    entityManager.clear();
+
+    var reopened = choices.findById(own.getId()).orElseThrow();
+    assertThat(reopened.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
+    assertThat(
+            reassignmentEvents
+                .findAllByApplicationIdOrderByRoutedAtAsc(application.getId())
+                .getLast()
+                .getOutcome())
+        .isEqualTo(ProgrammeReassignmentOutcome.REJECTION_REVERSED);
+    assertThat(
+            usageDatabase
+                .sql(
+                    "select count(*) from programme_choice_decisions where programme_choice_id=?"
+                        + " and deleted_at is not null")
+                .param(own.getId())
+                .query(Long.class)
+                .single())
+        .isEqualTo(1);
+    assertThat(
+            workItems.list(null, null, null, null, null, null, null, 0, 10, ownFaculty).content())
+        .hasSize(1);
+
+    workflow.recommend(application.getId(), own.getId(), "RECOMMEND_ADMIT", REASON, ownFaculty);
+    workflow.decide(application.getId(), own.getId(), "ADMIT", REASON, actor);
+    entityManager.flush();
+    entityManager.clear();
+    assertThat(choices.findAllByApplicationIdOrderByChoiceRankAsc(application.getId()))
+        .extracting(
+            ApplicationProgrammeChoice::getProgrammeCode,
+            ApplicationProgrammeChoice::getChoiceStatus)
+        .containsExactly(
+            org.assertj.core.groups.Tuple.tuple("OWN", ProgrammeChoiceStatus.ADMITTED),
+            org.assertj.core.groups.Tuple.tuple("OTHER", ProgrammeChoiceStatus.REJECTED),
+            org.assertj.core.groups.Tuple.tuple("ASSIGNED", ProgrammeChoiceStatus.REJECTED));
+    assertThat(applications.findById(application.getId()).orElseThrow().getStatus())
+        .isEqualTo(ApplicationStatus.ADMITTED);
+    assertThatThrownBy(
+            () ->
+                workflow.reverseRejection(
+                    application.getId(), other.getId(), "Reopen after admission", actor))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("offer exists");
+  }
+
+  @Test
+  void theTriggerRefusesReopeningWhileTheRejectionDecisionIsActive() {
+    RejectionFixture fixture = recommendedRejection(false);
+    Application rejectedCase = fixture.application();
+    when(academicSetup.getProgrammeHierarchy(fixture.rejectedChoice().getProgrammeId()))
+        .thenReturn(hierarchy(fixture.rejectedChoice().getProgrammeId(), unit, "FIRST"));
+    workflow.decide(
+        rejectedCase.getId(), fixture.rejectedChoice().getId(), "REJECT", REASON, actor);
+    entityManager.flush();
+    assertThat(rejectedCase.getStatus()).isEqualTo(ApplicationStatus.REJECTED);
+    assertThatThrownBy(
+            () ->
+                usageDatabase
+                    .sql(
+                        "update application_programme_choices set"
+                            + " choice_status='UNDER_ACADEMIC_REVIEW' where id=?")
+                    .param(fixture.rejectedChoice().getId())
+                    .update())
+        .hasStackTraceContaining("Invalid programme choice transition");
+  }
+
+  @Test
+  void reversalReopensAFinallyRejectedApplication() {
+    RejectionFixture fixture = recommendedRejection(false);
+    Application rejectedCase = fixture.application();
+    when(academicSetup.getProgrammeHierarchy(fixture.rejectedChoice().getProgrammeId()))
+        .thenReturn(hierarchy(fixture.rejectedChoice().getProgrammeId(), unit, "FIRST"));
+    workflow.decide(
+        rejectedCase.getId(), fixture.rejectedChoice().getId(), "REJECT", REASON, actor);
+    entityManager.flush();
+
+    workflow.reverseRejection(
+        rejectedCase.getId(), fixture.rejectedChoice().getId(), "Appeal upheld by Senate.", actor);
+    entityManager.flush();
+
+    assertThat(rejectedCase.getStatus()).isEqualTo(ApplicationStatus.UNDER_ACADEMIC_REVIEW);
+    assertThat(fixture.rejectedChoice().getChoiceStatus())
+        .isEqualTo(ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
     assertThat(
             workItems
-                .list(null, null, null, null, null, null, null, 0, 10, assignedFaculty)
-                .content())
-        .singleElement()
-        .satisfies(row -> assertThat(row.programmeCode()).isEqualTo("ASSIGNED"));
-    assertThat(queue(assignedFaculty)).extracting(Application::getId).contains(application.getId());
+                .list(null, null, null, null, null, null, null, 0, 10, academicProfile(actor, unit))
+                .totalElements())
+        .isEqualTo(1);
     assertThatThrownBy(
             () ->
-                workflow.decide(
-                    application.getId(), fixture.rejectedChoice().getId(), "ADMIT", REASON, actor))
-        .isInstanceOf(IllegalStateException.class);
-
-    workflow.recommend(
-        application.getId(), assigned.getId(), "RECOMMEND_REJECT", REASON, assignedFaculty);
-    workflow.decide(application.getId(), assigned.getId(), "REJECT", REASON, actor);
-    entityManager.flush();
-    assertThat(applications.findById(application.getId()).orElseThrow().getStatus())
-        .isEqualTo(ApplicationStatus.REJECTED);
-
-    UUID secondProgramme = stubAssignedProgramme(assignedUnit, "SECOND");
-    var second =
-        programmeAssignments.assign(application.getId(), secondProgramme, null, REASON, actor);
-    entityManager.flush();
-    assertThat(second.facultySelectionOpened()).isTrue();
-    assertThat(second.choiceRank()).isEqualTo(4);
-    assertThat(applications.findById(application.getId()).orElseThrow().getStatus())
-        .isEqualTo(ApplicationStatus.UNDER_ACADEMIC_REVIEW);
-    assertThatThrownBy(
-            () ->
-                programmeAssignments.assign(
-                    application.getId(), secondProgramme, null, REASON, actor))
+                workflow.reverseRejection(
+                    rejectedCase.getId(), fixture.rejectedChoice().getId(), "Twice over", actor))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
-  void assignmentBeforeVerificationWaitsAndTheTriggerAllowsOnlyOneOpenRoute() {
+  void assignmentBeforeVerificationWaitsAndThenOpensWithThePreferences() {
     Application application = application(false, 2);
     ApplicationProgrammeChoice preference = programmeChoice(application, 1, "PREF", unit);
+    when(academicSetup.getProgrammeHierarchy(preference.getProgrammeId()))
+        .thenReturn(hierarchy(preference.getProgrammeId(), unit, "PREF"));
     entityManager.flush();
     application.submit(REASON);
     entityManager.flush();
@@ -2400,36 +2537,17 @@ class AdmissionsWorkflowTasksPostgresqlTest {
     entityManager.flush();
 
     assertThat(result.facultySelectionOpened()).isFalse();
-    assertThat(preference.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.REJECTED);
+    assertThat(preference.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.ELIGIBLE);
     var assigned = choices.findById(result.programmeChoiceId()).orElseThrow();
     assertThat(assigned.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.PENDING);
-    assertThat(application.getStatus()).isEqualTo(ApplicationStatus.SUBMITTED);
 
     application.moveToUnderReview(actor, REASON);
     entityManager.flush();
     workflow.advance(application.getId(), actor);
     entityManager.flush();
     assertThat(assigned.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
+    assertThat(preference.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
     assertThat(application.getStatus()).isEqualTo(ApplicationStatus.UNDER_ACADEMIC_REVIEW);
-
-    assertThatThrownBy(
-            () -> {
-              entityManager.persist(
-                  ApplicationProgrammeChoice.admissionsReassignment(
-                      application,
-                      new ProgrammeSelectionSnapshot(
-                          UUID.randomUUID(),
-                          UUID.randomUUID(),
-                          "ROGUE",
-                          "Rogue Programme",
-                          "BSc",
-                          unit,
-                          "Unit",
-                          "2026"),
-                      5));
-              entityManager.flush();
-            })
-        .hasStackTraceContaining("Programme choice capture snapshots can only change");
   }
 
   /** Stands in for the workspace snapshot check (mocked here) by persisting the real row. */

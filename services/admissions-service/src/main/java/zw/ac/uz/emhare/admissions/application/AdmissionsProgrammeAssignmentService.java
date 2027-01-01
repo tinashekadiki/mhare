@@ -2,7 +2,6 @@ package zw.ac.uz.emhare.admissions.application;
 
 import jakarta.transaction.Transactional;
 import java.time.Clock;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -11,30 +10,24 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
-import zw.ac.uz.emhare.admissions.domain.model.AcademicReviewStatus;
 import zw.ac.uz.emhare.admissions.domain.model.Application;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationProgrammeChoice;
 import zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceSelection;
-import zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceStatus;
 import zw.ac.uz.emhare.admissions.domain.model.ProgrammeReassignmentEvent;
 import zw.ac.uz.emhare.admissions.domain.model.ProgrammeReassignmentOutcome;
-import zw.ac.uz.emhare.admissions.infrastructure.persistence.AcademicReviewRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.AdmissionOfferRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationProgrammeChoiceRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ProgrammeReassignmentEventRepository;
 
 /**
- * Admissions assigns a programme as the application's only open route (ADR-0034). The applicant's
- * undecided preferences are superseded, not rewritten. @author Tinashe K
+ * Admissions adds a programme to an application (ADR-0034). The applicant's other programmes stay
+ * open and the assigned programme joins faculty selection alongside them. @author Tinashe K
  */
 @Service
 public class AdmissionsProgrammeAssignmentService {
-  static final String SUPERSEDED_REASON = "Superseded by Admissions programme assignment.";
-
   private final ApplicationRepository applicationRepository;
   private final ApplicationProgrammeChoiceRepository choiceRepository;
-  private final AcademicReviewRepository reviewRepository;
   private final AdmissionOfferRepository offerRepository;
   private final ProgrammeReassignmentEventRepository eventRepository;
   private final ApplicantApplicationWorkspaceService workspaceService;
@@ -45,7 +38,6 @@ public class AdmissionsProgrammeAssignmentService {
   public AdmissionsProgrammeAssignmentService(
       ApplicationRepository applicationRepository,
       ApplicationProgrammeChoiceRepository choiceRepository,
-      AcademicReviewRepository reviewRepository,
       AdmissionOfferRepository offerRepository,
       ProgrammeReassignmentEventRepository eventRepository,
       ApplicantApplicationWorkspaceService workspaceService,
@@ -54,7 +46,6 @@ public class AdmissionsProgrammeAssignmentService {
       Clock clock) {
     this.applicationRepository = applicationRepository;
     this.choiceRepository = choiceRepository;
-    this.reviewRepository = reviewRepository;
     this.offerRepository = offerRepository;
     this.eventRepository = eventRepository;
     this.workspaceService = workspaceService;
@@ -93,29 +84,9 @@ public class AdmissionsProgrammeAssignmentService {
       throw new IllegalArgumentException("This programme is already on the application.");
     }
     if (choices.isEmpty()) {
-      throw new IllegalStateException("The application has no programme choice to replace.");
+      throw new IllegalStateException("The application has no programme choice.");
     }
-    ApplicationProgrammeChoice replaced = replacedChoice(choices);
-
-    reviewRepository
-        .findAllByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(applicationId)
-        .stream()
-        .filter(
-            review ->
-                review.getStatus() != AcademicReviewStatus.COMPLETED
-                    && review.getStatus() != AcademicReviewStatus.CANCELLED)
-        .forEach(
-            review -> {
-              review.cancel(clock.instant());
-              reviewRepository.save(review);
-            });
-    List<ApplicationProgrammeChoice> superseded = new ArrayList<>();
-    for (ApplicationProgrammeChoice choice : choices) {
-      if (!choice.isUndecided()) continue;
-      choice.supersedeByAdmissionsAssignment(SUPERSEDED_REASON);
-      superseded.add(choice);
-    }
-    choiceRepository.saveAllAndFlush(superseded);
+    ApplicationProgrammeChoice reference = referenceChoice(choices);
 
     int nextRank =
         choices.stream().mapToInt(ApplicationProgrammeChoice::getChoiceRank).max().orElse(0) + 1;
@@ -132,17 +103,13 @@ public class AdmissionsProgrammeAssignmentService {
     evidence.put("policy", "ADR-0034");
     evidence.put("reason", assignmentReason);
     evidence.put("applicationStatus", application.getStatus().name());
-    evidence.put("replacedProgrammeId", replaced.getProgrammeId());
-    evidence.put("replacedChoiceRank", replaced.getChoiceRank());
+    evidence.put("referenceProgrammeId", reference.getProgrammeId());
+    evidence.put("referenceChoiceRank", reference.getChoiceRank());
     evidence.put(
-        "supersededChoices",
-        superseded.stream()
-            .map(
-                choice ->
-                    Map.of(
-                        "programmeChoiceId", choice.getId(),
-                        "programmeId", choice.getProgrammeId(),
-                        "choiceRank", choice.getChoiceRank()))
+        "openProgrammeIds",
+        choices.stream()
+            .filter(ApplicationProgrammeChoice::isUndecided)
+            .map(ApplicationProgrammeChoice::getProgrammeId)
             .toList());
     evidence.put("assignedProgrammeId", assigned.getProgrammeId());
     evidence.put("assignedProgrammeCode", assigned.getProgrammeCode());
@@ -151,7 +118,7 @@ public class AdmissionsProgrammeAssignmentService {
     eventRepository.save(
         new ProgrammeReassignmentEvent(
             application,
-            replaced,
+            reference,
             assigned,
             ProgrammeReassignmentOutcome.ADMISSIONS_ASSIGNMENT,
             json(evidence),
@@ -160,23 +127,16 @@ public class AdmissionsProgrammeAssignmentService {
     return new AssignmentResult(assigned.getId(), assigned.getChoiceRank(), reviewOpened);
   }
 
-  /** The choice the assignment replaces: the one under review, else the latest recorded choice. */
-  private ApplicationProgrammeChoice replacedChoice(List<ApplicationProgrammeChoice> choices) {
+  /** The event's reference choice: the highest-ranked open programme, else the latest recorded. */
+  private ApplicationProgrammeChoice referenceChoice(List<ApplicationProgrammeChoice> choices) {
     return choices.stream()
-        .filter(choice -> choice.getChoiceStatus() == ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW)
-        .findFirst()
+        .filter(ApplicationProgrammeChoice::isUndecided)
+        .min(Comparator.comparingInt(ApplicationProgrammeChoice::getChoiceRank))
         .orElseGet(
             () ->
                 choices.stream()
-                    .filter(ApplicationProgrammeChoice::isUndecided)
-                    .min(Comparator.comparingInt(ApplicationProgrammeChoice::getChoiceRank))
-                    .orElseGet(
-                        () ->
-                            choices.stream()
-                                .max(
-                                    Comparator.comparingInt(
-                                        ApplicationProgrammeChoice::getChoiceRank))
-                                .orElseThrow()));
+                    .max(Comparator.comparingInt(ApplicationProgrammeChoice::getChoiceRank))
+                    .orElseThrow());
   }
 
   private static String requiredReason(String reason) {

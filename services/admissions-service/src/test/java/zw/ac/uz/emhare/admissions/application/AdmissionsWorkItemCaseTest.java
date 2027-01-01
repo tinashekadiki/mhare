@@ -697,8 +697,15 @@ class AdmissionsWorkItemCaseTest {
   }
 
   private void givenReview(AcademicReview review) {
-    when(reviews.findFirstByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(
-            application.getId()))
+    lenient()
+        .when(
+            reviews.findAllByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(
+                application.getId()))
+        .thenReturn(List.of(review));
+    lenient()
+        .when(
+            reviews.findByApplicationIdAndProgrammeChoiceIdAndDeletedAtIsNull(
+                application.getId(), review.getProgrammeChoice().getId()))
         .thenReturn(Optional.of(review));
   }
 

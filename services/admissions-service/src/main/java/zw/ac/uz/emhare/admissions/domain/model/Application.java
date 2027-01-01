@@ -495,10 +495,17 @@ public class Application extends AuditableEntity {
         };
   }
 
+  /** A programme rejection can be reversed during faculty selection or after final rejection. */
+  public boolean permitsRejectionReversal() {
+    return readyForAssignedProgrammeReview()
+        && (status == ApplicationStatus.UNDER_ACADEMIC_REVIEW
+            || status == ApplicationStatus.REJECTED);
+  }
+
   public void enterAssignedProgrammeReview(String reason) {
     if (!readyForAssignedProgrammeReview()) {
       throw new IllegalStateException(
-          "Only a verified application can open faculty selection for an assigned programme.");
+          "Only a verified application can reopen faculty selection for a programme.");
     }
     status = ApplicationStatus.UNDER_ACADEMIC_REVIEW;
     statusReason = reason;

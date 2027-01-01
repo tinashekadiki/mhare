@@ -197,9 +197,58 @@ class AdmissionsWorkItemServiceTest {
       AcademicReview review,
       AcademicRecommendation recommendation,
       CoreCurrentUserProfile profile) {
+    ApplicationProgrammeChoice choice =
+        review == null || review.getProgrammeChoice() == null
+            ? mock(ApplicationProgrammeChoice.class)
+            : review.getProgrammeChoice();
     return (List<String>)
         ReflectionTestUtils.invokeMethod(
-            service, "availableActions", application, review, recommendation, null, profile);
+            service, "choiceActions", application, choice, review, recommendation, null, profile);
+  }
+
+  @Test
+  void choiceActions_offerReversalOnlyForARejectedProgrammeBeforeAnOffer() {
+    Application application = mock(Application.class);
+    ApplicationProgrammeChoice choice = mock(ApplicationProgrammeChoice.class);
+    when(application.permitsRejectionReversal()).thenReturn(true, false);
+    when(choice.getChoiceStatus())
+        .thenReturn(
+            zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceStatus.REJECTED,
+            zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceStatus.REJECTED,
+            zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceStatus.REJECTED,
+            zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
+    var reverser =
+        new CoreCurrentUserProfile(
+            activeUser(), List.of(), List.of(), List.of("ADMISSIONS_DECISION_REVERSE"), true);
+
+    assertThat(choiceActions(application, choice, null, reverser))
+        .containsExactly("REVERSE_PROGRAMME_REJECTION");
+    assertThat(choiceActions(application, choice, null, reverser)).isEmpty();
+    assertThat(
+            (List<?>)
+                ReflectionTestUtils.invokeMethod(
+                    service,
+                    "choiceActions",
+                    application,
+                    choice,
+                    null,
+                    null,
+                    mock(zw.ac.uz.emhare.admissions.domain.model.AdmissionOffer.class),
+                    reverser))
+        .isEmpty();
+    assertThat(choiceActions(application, choice, null, reverser)).isEmpty();
+    assertThat(choiceActions(application, choice, null, noAccessProfile())).isEmpty();
+  }
+
+  @SuppressWarnings("unchecked")
+  private List<String> choiceActions(
+      Application application,
+      ApplicationProgrammeChoice choice,
+      AcademicRecommendation recommendation,
+      CoreCurrentUserProfile profile) {
+    return (List<String>)
+        ReflectionTestUtils.invokeMethod(
+            service, "choiceActions", application, choice, null, recommendation, null, profile);
   }
 
   @SuppressWarnings("unchecked")

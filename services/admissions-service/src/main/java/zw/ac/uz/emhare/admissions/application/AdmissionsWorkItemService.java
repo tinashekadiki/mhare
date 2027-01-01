@@ -335,6 +335,7 @@ public class AdmissionsWorkItemService {
                         event.getRoutedByUserId(),
                         event.getRoutedAt()))
             .toList();
+    List<ProgrammeReviewView> programmeReviews = programmeReviews(application, offer, profile);
     return new WorkItemCase(
         profile.hasCapability("ADMISSIONS_APPLICATION_REVIEW")
             ? workspaceService.staffWorkspace(applicationId)
@@ -351,7 +352,8 @@ public class AdmissionsWorkItemService {
         audit,
         reassignments,
         caseBlockers(application, offer),
-        availableActions(application, review, recommendation, offer, profile));
+        availableActions(application, programmeReviews, offer, profile),
+        programmeReviews);
   }
 
   private WorkItemRow row(Application application) {
@@ -433,27 +435,14 @@ public class AdmissionsWorkItemService {
 
   private List<String> availableActions(
       Application application,
-      AcademicReview review,
-      AcademicRecommendation recommendation,
+      List<ProgrammeReviewView> programmeReviews,
       AdmissionOffer offer,
       CoreCurrentUserProfile profile) {
     List<String> actions = new ArrayList<>();
-    if (review != null
-        && isAcademicReviewer(profile, review)
-        && review.canRecordRecommendation(profile.user().id())
-        && (recommendation == null
-            || recommendation.getReviewStatus() == AcademicRecommendationReviewStatus.RETURNED)) {
-      actions.add("RECORD_ACADEMIC_RECOMMENDATION");
-    }
-    if (profile.hasEffectivePermission("ADMISSIONS_DECISION_MAKE")
-        && review != null
-        && recommendation != null
-        && recommendation.getReviewStatus() == AcademicRecommendationReviewStatus.PENDING
-        && !decisionRepository.existsByProgrammeChoiceIdAndDeletedAtIsNull(
-            review.getProgrammeChoice().getId())) {
-      actions.add("RECORD_ADMISSION_DECISION");
-      actions.add("RETURN_ACADEMIC_RECOMMENDATION");
-    }
+    programmeReviews.stream()
+        .flatMap(programme -> programme.actions().stream())
+        .distinct()
+        .forEach(actions::add);
     if (profile.hasEffectivePermission("ADMISSIONS_PROGRAMME_ASSIGN")
         && offer == null
         && application.permitsProgrammeAssignment()) {
@@ -482,29 +471,111 @@ public class AdmissionsWorkItemService {
         applicationRepository
             .findById(applicationId)
             .orElseThrow(() -> new IllegalArgumentException("Application not found."));
-    AcademicReview review =
-        reviewRepository
-            .findFirstByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(applicationId)
-            .orElse(null);
-    requireCaseScope(profile, application, review);
+    List<AcademicReview> reviews =
+        reviewRepository.findAllByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(
+            applicationId);
+    AcademicReview review = requireCaseScope(profile, application, reviews);
     return new ReadableCase(application, review);
   }
 
   public record ReadableCase(Application application, AcademicReview review) {}
 
-  private void requireCaseScope(
-      CoreCurrentUserProfile profile, Application application, AcademicReview review) {
-    if (FacultySelection.central(profile)) return;
+  /**
+   * Central and research readers see every case; faculty staff see a case while one of its
+   * programmes is open for review in their units (ADR-0034). Returns the review to present first.
+   */
+  private AcademicReview requireCaseScope(
+      CoreCurrentUserProfile profile, Application application, List<AcademicReview> reviews) {
+    AcademicReview latest = reviews.isEmpty() ? null : reviews.getFirst();
+    if (FacultySelection.central(profile)) return latest;
     if (application.isResearchCase() && profile.hasCapability("ADMISSIONS_RESEARCH_CASE_READ"))
-      return;
-    if (review == null
-        || review.getStatus() == AcademicReviewStatus.COMPLETED
-        || review.getStatus() == AcademicReviewStatus.CANCELLED
-        || application.getStatus() != ApplicationStatus.UNDER_ACADEMIC_REVIEW
-        || !isAcademicReviewer(profile, review)
-        || !FacultySelection.priorRejections(review, decisionRepository)) {
-      throw new AccessDeniedException("The application is outside the assigned academic unit.");
+      return latest;
+    if (application.getStatus() == ApplicationStatus.UNDER_ACADEMIC_REVIEW) {
+      for (AcademicReview review : reviews) {
+        if (isOpen(review) && isAcademicReviewer(profile, review)) return review;
+      }
     }
+    throw new AccessDeniedException("The application is outside the assigned academic unit.");
+  }
+
+  private static boolean isOpen(AcademicReview review) {
+    return review.getStatus() != AcademicReviewStatus.COMPLETED
+        && review.getStatus() != AcademicReviewStatus.CANCELLED;
+  }
+
+  /** Each programme on the case with its review, latest recommendation and the caller's actions. */
+  private List<ProgrammeReviewView> programmeReviews(
+      Application application, AdmissionOffer offer, CoreCurrentUserProfile profile) {
+    boolean central = FacultySelection.central(profile);
+    List<ProgrammeReviewView> views = new ArrayList<>();
+    for (ApplicationProgrammeChoice choice :
+        choiceRepository.findAllByApplicationIdOrderByChoiceRankAsc(application.getId())) {
+      if (choice.isDeleted()) continue;
+      AcademicReview review =
+          reviewRepository
+              .findByApplicationIdAndProgrammeChoiceIdAndDeletedAtIsNull(
+                  application.getId(), choice.getId())
+              .orElse(null);
+      AcademicRecommendation recommendation =
+          review == null
+              ? null
+              : recommendationRepository
+                  .findAllByAcademicReviewIdAndDeletedAtIsNullOrderByRecommendationSequenceDesc(
+                      review.getId())
+                  .stream()
+                  .findFirst()
+                  .orElse(null);
+      boolean reviewer = review != null && isAcademicReviewer(profile, review);
+      List<String> actions =
+          choiceActions(application, choice, review, recommendation, offer, profile);
+      views.add(
+          new ProgrammeReviewView(
+              choice.getId(),
+              choice.getChoiceRank(),
+              choice.getProgrammeCode(),
+              choice.getProgrammeName(),
+              choice.getOwningAcademicUnitName(),
+              choice.getChoiceStatus().name(),
+              reviewView(review),
+              recommendationView(recommendation),
+              central || reviewer,
+              actions));
+    }
+    return List.copyOf(views);
+  }
+
+  /** What the caller may do on one programme: recommend, decide, return or reverse a rejection. */
+  private List<String> choiceActions(
+      Application application,
+      ApplicationProgrammeChoice choice,
+      AcademicReview review,
+      AcademicRecommendation recommendation,
+      AdmissionOffer offer,
+      CoreCurrentUserProfile profile) {
+    List<String> actions = new ArrayList<>();
+    if (review != null
+        && isAcademicReviewer(profile, review)
+        && review.canRecordRecommendation(profile.user().id())
+        && (recommendation == null
+            || recommendation.getReviewStatus() == AcademicRecommendationReviewStatus.RETURNED)) {
+      actions.add("RECORD_ACADEMIC_RECOMMENDATION");
+    }
+    if (profile.hasEffectivePermission("ADMISSIONS_DECISION_MAKE")
+        && review != null
+        && isOpen(review)
+        && recommendation != null
+        && recommendation.getReviewStatus() == AcademicRecommendationReviewStatus.PENDING
+        && !decisionRepository.existsByProgrammeChoiceIdAndDeletedAtIsNull(choice.getId())) {
+      actions.add("RECORD_ADMISSION_DECISION");
+      actions.add("RETURN_ACADEMIC_RECOMMENDATION");
+    }
+    if (profile.hasEffectivePermission("ADMISSIONS_DECISION_REVERSE")
+        && choice.getChoiceStatus() == ProgrammeChoiceStatus.REJECTED
+        && offer == null
+        && application.permitsRejectionReversal()) {
+      actions.add("REVERSE_PROGRAMME_REJECTION");
+    }
+    return List.copyOf(actions);
   }
 
   private boolean isAcademicReviewer(CoreCurrentUserProfile profile, AcademicReview review) {

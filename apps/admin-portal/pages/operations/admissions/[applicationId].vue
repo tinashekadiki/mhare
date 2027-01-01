@@ -369,6 +369,79 @@ const currentChoiceId = computed(
     "",
 );
 const can = (action: string) => workItem.value?.availableActions.includes(action) ?? false;
+const programmeReviews = computed(() => workItem.value?.programmeReviews ?? []);
+
+function programmeReview(choiceId: string) {
+  return programmeReviews.value.find((programme) => programme.programmeChoiceId === choiceId);
+}
+
+const canReverse = (choiceId: string) =>
+  programmeReview(choiceId)?.actions.includes("REVERSE_PROGRAMME_REJECTION") ?? false;
+
+/** Another faculty's programme, shown greyed out to faculty staff (ADR-0035). */
+const outOfScope = (choiceId: string) => programmeReview(choiceId)?.inScope === false;
+
+type ProgrammeOption = { id: string; label: string; enabled: boolean; note: string };
+
+/**
+ * Programmes a recommendation, decision or return can apply to. Open programmes the caller
+ * cannot act on are listed but disabled, so the reviewer sees the other faculties' programmes.
+ */
+function programmeOptions(action: string): ProgrammeOption[] {
+  const open = programmeReviews.value.filter(
+    (programme) =>
+      programme.actions.includes(action) ||
+      (programme.choiceStatus === "UNDER_ACADEMIC_REVIEW" && programme.review),
+  );
+  if (!open.length && currentChoiceId.value) {
+    return [
+      {
+        id: currentChoiceId.value,
+        label: programmeChoiceLabel(currentChoiceId.value),
+        enabled: true,
+        note: "",
+      },
+    ];
+  }
+  return open.map((programme) => {
+    const enabled = programme.actions.includes(action);
+    return {
+      id: programme.programmeChoiceId,
+      label: `${programme.choiceRank}. ${programme.programmeCode} · ${programme.programmeName}`,
+      enabled,
+      note: enabled
+        ? programme.owningAcademicUnitName
+        : programme.inScope
+          ? "Not available for this action yet"
+          : `${programme.owningAcademicUnitName} · another faculty`,
+    };
+  });
+}
+
+function programmePickerHtml(programmes: ProgrammeOption[]) {
+  const enabled = programmes.filter((programme) => programme.enabled);
+  return `
+    <fieldset class="mb-4">
+      <legend class="mb-1 font-semibold">Programme</legend>
+      ${programmes
+        .map(
+          (programme) => `
+        <label class="flex items-start gap-3 py-2 ${programme.enabled ? "cursor-pointer" : "cursor-not-allowed opacity-50"}">
+          <input type="radio" name="workflow-programme" class="mt-1 size-4 shrink-0 accent-uzazure-600" value="${escapeHtml(programme.id)}"${programme.enabled ? "" : " disabled"}${enabled.length === 1 && programme.enabled ? " checked" : ""} />
+          <span><strong class="block font-medium">${escapeHtml(programme.label)}</strong>
+            <span class="block text-sm">${escapeHtml(programme.note)}</span>
+          </span>
+        </label>`,
+        )
+        .join("")}
+    </fieldset>`;
+}
+
+function selectedProgramme(form: HTMLElement) {
+  return (
+    form.querySelector<HTMLInputElement>('input[name="workflow-programme"]:checked')?.value ?? ""
+  );
+}
 const reassignmentHistory = computed(() => workItem.value?.reassignmentHistory ?? []);
 
 async function programmeAssigned() {
@@ -405,25 +478,32 @@ async function runWorkflowAction(path: string, body?: Record<string, unknown>) {
 
 async function recordWorkflowDecision(
   title: string,
-  choiceId: string,
+  action: string,
   endpoint: string,
   field: "recommendation" | "decision",
-  options: { code: string; label: string; reason: string }[],
+  options: { code: string; label: string; reason: string | ((choiceId: string) => string) }[],
 ) {
+  const programmes = programmeOptions(action);
+  const reasonFor = (option: (typeof options)[number], choiceId: string) =>
+    typeof option.reason === "function" ? option.reason(choiceId) : option.reason;
+  // With one actionable programme its basis is shown; otherwise the generic basis is.
+  const enabledProgrammes = programmes.filter((programme) => programme.enabled);
+  const onlyProgramme = enabledProgrammes.length === 1 ? enabledProgrammes[0]!.id : "";
+  const hint = (option: (typeof options)[number]) => reasonFor(option, onlyProgramme);
   const result = await Swal.fire({
     title,
     html: `
       <div class="text-left text-base">
-        <p class="mb-4 text-sm">${escapeHtml(programmeChoiceLabel(choiceId))}</p>
+        ${programmePickerHtml(programmes)}
         <fieldset>
           <legend class="mb-1 font-semibold">Decision</legend>
           ${options
             .map(
-              ({ code, label, reason }) => `
+              (option) => `
             <label class="flex cursor-pointer items-start gap-3 py-2">
-              <input type="radio" name="workflow-decision" class="mt-1 size-4 shrink-0 accent-uzazure-600" value="${code}" />
-              <span><strong class="block font-medium">${escapeHtml(label)}</strong>
-                <span class="block text-sm">${escapeHtml(reason)}</span>
+              <input type="radio" name="workflow-decision" class="mt-1 size-4 shrink-0 accent-uzazure-600" value="${option.code}" />
+              <span><strong class="block font-medium">${escapeHtml(option.label)}</strong>
+                <span class="block text-sm">${escapeHtml(hint(option))}</span>
               </span>
             </label>`,
             )
@@ -439,6 +519,11 @@ async function recordWorkflowDecision(
     confirmButtonColor: "var(--color-uzazure-600)",
     preConfirm: () => {
       const form = Swal.getHtmlContainer()!;
+      const choiceId = selectedProgramme(form);
+      if (!choiceId) {
+        Swal.showValidationMessage("Select a programme.");
+        return false;
+      }
       const code = form.querySelector<HTMLInputElement>(
         'input[name="workflow-decision"]:checked',
       )?.value;
@@ -448,24 +533,28 @@ async function recordWorkflowDecision(
         return false;
       }
       const note = form.querySelector<HTMLTextAreaElement>("#workflow-note")!.value.trim();
+      const reason = reasonFor(selected, choiceId);
       return {
-        [field]: selected.code,
-        // Preserve the API's minimum reason length without requiring a minimum note length.
-        reason: !note ? selected.reason : note.length < 10 ? `${selected.reason} ${note}` : note,
+        choiceId,
+        body: {
+          [field]: selected.code,
+          // Preserve the API's minimum reason length without requiring a minimum note length.
+          reason: !note ? reason : note.length < 10 ? `${reason} ${note}` : note,
+        },
       };
     },
   });
   if (!result.isConfirmed) return;
   await runWorkflowAction(
-    `/api/admissions/applications/${applicationId.value}/choices/${choiceId}/${endpoint}`,
-    result.value,
+    `/api/admissions/applications/${applicationId.value}/choices/${result.value.choiceId}/${endpoint}`,
+    result.value.body,
   );
 }
 
 async function recordRecommendation() {
   await recordWorkflowDecision(
     "Academic recommendation",
-    currentChoiceId.value,
+    "RECORD_ACADEMIC_RECOMMENDATION",
     "academic-recommendation",
     "recommendation",
     [
@@ -486,44 +575,105 @@ async function recordRecommendation() {
 async function returnRecommendation() {
   const result = await Swal.fire({
     title: "Return academic recommendation",
-    text: "The academic reviewer will receive this choice again with your reason.",
-    input: "textarea",
-    inputLabel: "What must be reconsidered?",
-    inputPlaceholder: "Give the reviewer a clear, actionable reason.",
+    html: `
+      <div class="text-left text-base">
+        <p class="mb-3 text-sm">The academic reviewer will receive this programme again with your reason.</p>
+        ${programmePickerHtml(programmeOptions("RETURN_ACADEMIC_RECOMMENDATION"))}
+        <label for="workflow-return-reason" class="mb-1 block font-medium">What must be reconsidered?</label>
+        <textarea id="workflow-return-reason" rows="3" maxlength="1000" placeholder="Give the reviewer a clear, actionable reason." class="block w-full rounded-md border border-current/30 p-2"></textarea>
+      </div>`,
     showCancelButton: true,
+    focusConfirm: false,
     confirmButtonText: "Return to reviewer",
     confirmButtonColor: "#b7791f",
-    inputValidator: (value) =>
-      value.trim().length >= 10 ? undefined : "Record at least 10 characters.",
+    preConfirm: () => {
+      const form = Swal.getHtmlContainer()!;
+      const choiceId = selectedProgramme(form);
+      if (!choiceId) {
+        Swal.showValidationMessage("Select a programme.");
+        return false;
+      }
+      const reason = form
+        .querySelector<HTMLTextAreaElement>("#workflow-return-reason")!
+        .value.trim();
+      if (reason.length < 10) {
+        Swal.showValidationMessage("Record at least 10 characters.");
+        return false;
+      }
+      return { choiceId, reason };
+    },
   });
   if (!result.isConfirmed) return;
   await runWorkflowAction(
-    `/api/admissions/applications/${applicationId.value}/choices/${currentChoiceId.value}/academic-recommendation/return`,
-    { reason: result.value.trim() },
+    `/api/admissions/applications/${applicationId.value}/choices/${result.value.choiceId}/academic-recommendation/return`,
+    { reason: result.value.reason },
   );
 }
 
+/** Reopen a rejected programme for a fresh recommendation and decision (ADR-0035). */
+async function reverseRejection(choiceId: string) {
+  const result = await Swal.fire({
+    title: "Reverse rejection",
+    html: `
+      <div class="text-left text-base">
+        <p class="mb-3 text-sm">${escapeHtml(programmeChoiceLabel(choiceId))} returns to faculty selection for a new recommendation and final decision. The original rejection stays in the audit history.</p>
+        <label for="reversal-reason" class="mb-1 block font-medium">Reason for reversal</label>
+        <textarea id="reversal-reason" rows="3" maxlength="1000" placeholder="For example, the Senate upheld the applicant's appeal." class="block w-full rounded-md border border-current/30 p-2"></textarea>
+      </div>`,
+    showCancelButton: true,
+    focusConfirm: false,
+    confirmButtonText: "Reverse rejection",
+    confirmButtonColor: "#b7791f",
+    preConfirm: () => {
+      const reason = Swal.getHtmlContainer()!
+        .querySelector<HTMLTextAreaElement>("#reversal-reason")!
+        .value.trim();
+      if (reason.length < 10) {
+        Swal.showValidationMessage("Record at least 10 characters.");
+        return false;
+      }
+      return reason;
+    },
+  });
+  if (!result.isConfirmed) return;
+  workflowActionLoading.value = true;
+  try {
+    await api.request(
+      `/api/admissions/applications/${applicationId.value}/choices/${choiceId}/rejection-reversal`,
+      { method: "POST", body: { reason: result.value } },
+    );
+    await loadApplication({ background: true });
+    await showSuccess("Rejection reversed");
+  } catch (error) {
+    await showError("Rejection not reversed", api.errorMessage(error));
+  } finally {
+    workflowActionLoading.value = false;
+  }
+}
+
 async function recordDecision() {
-  const recommendation = workItem.value?.academicRecommendation?.recommendation;
+  const recommendationFor = (choiceId: string) =>
+    programmeReview(choiceId)?.recommendation?.recommendation ??
+    workItem.value?.academicRecommendation?.recommendation;
   await recordWorkflowDecision(
     "Final admission decision",
-    currentChoiceId.value,
+    "RECORD_ADMISSION_DECISION",
     "decision",
     "decision",
     [
       {
         code: "ADMIT",
         label: "Admit",
-        reason:
-          recommendation === "RECOMMEND_ADMIT"
+        reason: (choiceId) =>
+          choiceId && recommendationFor(choiceId) === "RECOMMEND_ADMIT"
             ? "Accept the academic recommendation to admit."
             : "Programme requirements met on review.",
       },
       {
         code: "REJECT",
-        label: "Reject this choice",
-        reason:
-          recommendation === "RECOMMEND_REJECT"
+        label: "Reject this programme",
+        reason: (choiceId) =>
+          choiceId && recommendationFor(choiceId) === "RECOMMEND_REJECT"
             ? "Accept the academic recommendation to reject."
             : "Programme requirements not met on review.",
       },
@@ -2028,6 +2178,8 @@ function formatDateTime(value: string | null | undefined) {
                           v-for="choice in application.programmeChoices"
                           :key="choice.id"
                           class="grid gap-3 rounded-lg border border-muted p-2 sm:grid-cols-[auto_1fr_auto] sm:items-center"
+                          :class="{ 'opacity-50': outOfScope(choice.id) }"
+                          :aria-disabled="outOfScope(choice.id) || undefined"
                         >
                           <span
                             class="flex size-9 items-center justify-center rounded-lg bg-primary/10 font-semibold text-primary"
@@ -2054,11 +2206,26 @@ function formatDateTime(value: string | null | undefined) {
                             <p v-if="choice.decisionReason" class="mt-1 text-sm text-error">
                               {{ choice.decisionReason }}
                             </p>
+                            <p v-if="outOfScope(choice.id)" class="mt-1 text-sm text-muted">
+                              Reviewed by another faculty.
+                            </p>
                           </div>
-                          <EmhareStatusPill
-                            :label="formatStatus(choice.choiceStatus)"
-                            :tone="applicationStatusTone(choice.choiceStatus)"
-                          />
+                          <div class="flex flex-col items-end gap-2">
+                            <EmhareStatusPill
+                              :label="formatStatus(choice.choiceStatus)"
+                              :tone="applicationStatusTone(choice.choiceStatus)"
+                            />
+                            <UButton
+                              v-if="canReverse(choice.id)"
+                              label="Reverse rejection"
+                              icon="i-lucide-rotate-ccw"
+                              size="sm"
+                              color="warning"
+                              variant="outline"
+                              :loading="workflowActionLoading"
+                              @click="reverseRejection(choice.id)"
+                            />
+                          </div>
                         </article>
                       </div>
                       <EmhareFeedbackState
@@ -2085,7 +2252,8 @@ function formatDateTime(value: string | null | undefined) {
                         </h2>
                       </div>
                       <p class="mt-1 text-sm text-muted">
-                        Routing after an approved rejection and programmes assigned by Admissions.
+                        Routing after an approved rejection, programmes assigned by Admissions and
+                        reversed rejections.
                       </p>
                       <div class="mt-3 space-y-3">
                         <article
@@ -2111,14 +2279,20 @@ function formatDateTime(value: string | null | undefined) {
                                   ? 'No placement'
                                   : event.outcome === 'ADMISSIONS_ASSIGNMENT'
                                     ? 'Assigned'
-                                    : 'Routed'
+                                    : event.outcome === 'REJECTION_REVERSED'
+                                      ? 'Reopened'
+                                      : 'Routed'
                               "
                               :tone="event.outcome === 'APPLICATION_REJECTED' ? 'error' : 'success'"
                             />
                           </div>
                           <p class="mt-3 text-xs text-muted">
                             {{
-                              event.outcome === "ADMISSIONS_ASSIGNMENT" ? "ADR-0034" : "ADR-0020"
+                              event.outcome === "ADMISSIONS_ASSIGNMENT"
+                                ? "ADR-0034"
+                                : event.outcome === "REJECTION_REVERSED"
+                                  ? "ADR-0035"
+                                  : "ADR-0020"
                             }}
                             · {{ formatDateTime(event.routedAt) }} · actor
                             {{ event.routedByUserId }}

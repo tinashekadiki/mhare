@@ -36,7 +36,6 @@ class AdmissionsProgrammeAssignmentServiceTest {
 
   @Mock private ApplicationRepository applications;
   @Mock private ApplicationProgrammeChoiceRepository choices;
-  @Mock private AcademicReviewRepository reviews;
   @Mock private AdmissionOfferRepository offers;
   @Mock private ProgrammeReassignmentEventRepository events;
   @Mock private ApplicantApplicationWorkspaceService workspace;
@@ -54,7 +53,6 @@ class AdmissionsProgrammeAssignmentServiceTest {
         new AdmissionsProgrammeAssignmentService(
             applications,
             choices,
-            reviews,
             offers,
             events,
             workspace,
@@ -74,16 +72,12 @@ class AdmissionsProgrammeAssignmentServiceTest {
   }
 
   @Test
-  void assignmentSupersedesOpenRouteCancelsReviewAndOpensFacultySelection() {
+  void assignmentLeavesOtherProgrammesOpenAndOpensFacultySelectionForTheNewOne() {
     ApplicationProgrammeChoice first = choice(1, ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
     ApplicationProgrammeChoice second = choice(2, ProgrammeChoiceStatus.PENDING);
     ApplicationProgrammeChoice rejected = choice(3, ProgrammeChoiceStatus.REJECTED);
     when(choices.findAllByApplicationIdOrderByChoiceRankAsc(applicationId))
         .thenReturn(List.of(first, second, rejected));
-    AcademicReview openReview = review(AcademicReviewStatus.CLAIMED);
-    AcademicReview completed = review(AcademicReviewStatus.COMPLETED);
-    when(reviews.findAllByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(applicationId))
-        .thenReturn(List.of(openReview, completed));
     ApplicationProgrammeChoice assigned = assignedChoice(4);
     UUID entryOption = UUID.randomUUID();
     when(workspace.appendAssignedProgramme(
@@ -99,13 +93,9 @@ class AdmissionsProgrammeAssignmentServiceTest {
     assertThat(result.programmeChoiceId()).isEqualTo(assigned.getId());
     assertThat(result.choiceRank()).isEqualTo(4);
     assertThat(result.facultySelectionOpened()).isTrue();
-    assertThat(first.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.REJECTED);
-    assertThat(second.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.REJECTED);
-    assertThat(first.getDecisionReason())
-        .isEqualTo(AdmissionsProgrammeAssignmentService.SUPERSEDED_REASON);
-    verify(openReview).cancel(NOW);
-    verify(completed, never()).cancel(any());
-    verify(choices).saveAllAndFlush(List.of(first, second));
+    assertThat(first.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
+    assertThat(second.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.PENDING);
+    verify(choices, never()).saveAllAndFlush(any());
 
     ArgumentCaptor<ProgrammeReassignmentEvent> event =
         ArgumentCaptor.forClass(ProgrammeReassignmentEvent.class);
@@ -119,19 +109,17 @@ class AdmissionsProgrammeAssignmentServiceTest {
         .contains("\"policy\":\"ADR-0034\"")
         .contains("\"reason\":\"" + REASON + "\"")
         .contains("\"facultySelectionOpened\":true")
-        .contains(second.getId().toString())
-        .doesNotContain(rejected.getId().toString());
+        .contains(second.getProgrammeId().toString())
+        .doesNotContain(rejected.getProgrammeId().toString());
   }
 
   @Test
-  void rejectedApplicationRecordsTheLastChoiceAsReplacedAndWaitsWhenReviewCannotOpen() {
+  void rejectedApplicationReferencesTheLastChoiceAndWaitsWhenReviewCannotOpen() {
     ApplicationProgrammeChoice first = choice(1, ProgrammeChoiceStatus.REJECTED);
     ApplicationProgrammeChoice second = choice(2, ProgrammeChoiceStatus.REJECTED);
     when(application.getStatus()).thenReturn(ApplicationStatus.REJECTED);
     when(choices.findAllByApplicationIdOrderByChoiceRankAsc(applicationId))
         .thenReturn(List.of(first, second));
-    when(reviews.findAllByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(applicationId))
-        .thenReturn(List.of());
     ApplicationProgrammeChoice assigned = assignedChoice(3);
     when(workspace.appendAssignedProgramme(
             eq(application), eq(new ProgrammeChoiceSelection(newProgramme, List.of())), eq(3)))
@@ -144,17 +132,15 @@ class AdmissionsProgrammeAssignmentServiceTest {
         ArgumentCaptor.forClass(ProgrammeReassignmentEvent.class);
     verify(events).save(event.capture());
     assertThat(event.getValue().getRejectedProgrammeChoice()).isSameAs(second);
-    assertThat(event.getValue().getEvidenceJson()).contains("\"supersededChoices\":[]");
+    assertThat(event.getValue().getEvidenceJson()).contains("\"openProgrammeIds\":[]");
   }
 
   @Test
-  void preVerificationAssignmentReplacesTheHighestUndecidedPreference() {
+  void theHighestRankedOpenProgrammeIsTheReference() {
     ApplicationProgrammeChoice first = choice(1, ProgrammeChoiceStatus.PENDING);
     ApplicationProgrammeChoice second = choice(2, ProgrammeChoiceStatus.INELIGIBLE);
     when(choices.findAllByApplicationIdOrderByChoiceRankAsc(applicationId))
         .thenReturn(List.of(second, first));
-    when(reviews.findAllByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(applicationId))
-        .thenReturn(List.of());
     ApplicationProgrammeChoice assigned = assignedChoice(3);
     when(workspace.appendAssignedProgramme(any(), any(), eq(3))).thenReturn(assigned);
 
@@ -164,7 +150,7 @@ class AdmissionsProgrammeAssignmentServiceTest {
         ArgumentCaptor.forClass(ProgrammeReassignmentEvent.class);
     verify(events).save(event.capture());
     assertThat(event.getValue().getRejectedProgrammeChoice()).isSameAs(first);
-    assertThat(second.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.REJECTED);
+    assertThat(second.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.INELIGIBLE);
   }
 
   @Test
@@ -244,12 +230,6 @@ class AdmissionsProgrammeAssignmentServiceTest {
         ApplicationProgrammeChoice.admissionsReassignment(application, snapshot(), rank);
     ReflectionTestUtils.setField(choice, "id", UUID.randomUUID());
     return choice;
-  }
-
-  private static AcademicReview review(AcademicReviewStatus status) {
-    AcademicReview review = mock(AcademicReview.class);
-    when(review.getStatus()).thenReturn(status);
-    return review;
   }
 
   private static ProgrammeSelectionSnapshot snapshot() {

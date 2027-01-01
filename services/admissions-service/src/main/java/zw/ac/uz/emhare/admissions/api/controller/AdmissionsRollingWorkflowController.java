@@ -236,6 +236,22 @@ public class AdmissionsRollingWorkflowController {
   }
 
   @RequiresPermission(
+      value = "ADMISSIONS_DECISION_REVERSE",
+      name = "Reverse a programme rejection",
+      risk = PermissionRisk.CRITICAL)
+  @PostMapping("/applications/{applicationId}/choices/{choiceId}/rejection-reversal")
+  public WorkItemCase reverseRejection(
+      Authentication authentication,
+      @PathVariable("applicationId") UUID applicationId,
+      @PathVariable("choiceId") UUID choiceId,
+      @Valid @RequestBody RejectionReversalRequest request) {
+    var profile = coreIdentityClient.syncCurrentUser(authentication);
+    workflowService.reverseRejection(
+        applicationId, choiceId, request.reason(), profile.user().id());
+    return workItemService.get(applicationId, profile);
+  }
+
+  @RequiresPermission(
       value = "ADMISSIONS_PROGRAMME_ASSIGN",
       name = "Assign a programme to an application",
       risk = PermissionRisk.ELEVATED)

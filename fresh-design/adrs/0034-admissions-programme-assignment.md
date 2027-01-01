@@ -4,7 +4,7 @@ Author: Tinashe K
 
 Editors: Tinashe D
 
-Status: Accepted. Extends [ADR-0032](0032-faculty-selection.md).
+Status: Accepted. Extends [ADR-0032](0032-faculty-selection.md). Points 3, 4 and 6 are amended by [ADR-0035](0035-concurrent-faculty-selection-and-rejection-reversal.md): an assignment now leaves the other programmes open.
 
 ## Context
 
@@ -30,6 +30,7 @@ Admissions staff holding `ADMISSIONS_PROGRAMME_ASSIGN` may assign a programme to
 
 ## Revision history
 
-| Version | Date       | Changed by | Changes           |
-| ------- | ---------- | ---------- | ----------------- |
-| 1.0     | 2027-01-01 | Tinashe D  | Initial decision. |
+| Version | Date       | Changed by | Changes                                          |
+| ------- | ---------- | ---------- | ------------------------------------------------ |
+| 1.0     | 2027-01-01 | Tinashe D  | Initial decision.                                |
+| 1.1     | 2027-01-01 | Tinashe D  | Marked points 3, 4 and 6 as amended by ADR-0035. |

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Author: Tinashe K
-// ADR-0034: Admissions assigns a programme as the application's only open route.
+// ADR-0034/ADR-0035: Admissions adds a programme; the applicant's other programmes stay open.
 type EntryOption = { id: string; code: string; name: string };
 type AssignableProgramme = {
   id: string;
@@ -60,7 +60,7 @@ async function assign() {
   try {
     const confirmed = await confirmAction({
       title: "Assign this programme?",
-      text: `${programme.value.code} · ${programme.value.name}. Undecided choices close and faculty selection moves to this programme.`,
+      text: `${programme.value.code} · ${programme.value.name}. The other programmes stay open and faculty selection opens for this programme alongside them.`,
       confirmButtonText: "Assign programme",
     });
     if (!confirmed) return;

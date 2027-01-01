@@ -58,6 +58,11 @@ class AdmissionsRollingGovernanceTest {
   @Mock private ApplicationClearanceRepository clearances;
   @Mock private AdmissionsIntegrationOutboxService outbox;
   @Mock private ApplicationDuplicateCheckService duplicates;
+
+  @Mock
+  private zw.ac.uz.emhare.admissions.infrastructure.persistence.ProgrammeReassignmentEventRepository
+      routingEvents;
+
   @Mock private ProgrammeReassignmentService reassignments;
   private AdmissionsRollingWorkflowService service;
   private final UUID actor = UUID.randomUUID();
@@ -87,7 +92,8 @@ class AdmissionsRollingGovernanceTest {
             qualifications,
             clearances,
             outbox,
-            duplicates);
+            duplicates,
+            routingEvents);
     type = identified(new ApplicationType("UNDERGRAD", "Undergraduate", false, false));
     application = newApplication(false);
     programmeChoices = new ArrayList<>();
@@ -113,13 +119,16 @@ class AdmissionsRollingGovernanceTest {
     application.submit(REASON);
     hierarchy(choice(null));
     var second = choice(null);
+    hierarchy(second);
     readyEvidence();
     service.advance(application.getId(), actor);
     service.advance(application.getId(), actor);
     assertThat(application.getStatus()).isEqualTo(ApplicationStatus.UNDER_ACADEMIC_REVIEW);
-    assertThat(second.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.PENDING);
+    assertThat(second.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
+    assertThat(application.getStatusReason())
+        .isEqualTo("Faculty selection opened for 2 programmes.");
     verifyNoInteractions(requirements, eligibility, evaluations, reassignments);
-    verify(reviews).saveAndFlush(any());
+    verify(reviews, org.mockito.Mockito.times(2)).saveAndFlush(any());
     ArgumentCaptor<ApplicationClearance> capture =
         ArgumentCaptor.forClass(ApplicationClearance.class);
     verify(clearances).save(capture.capture());
@@ -172,7 +181,7 @@ class AdmissionsRollingGovernanceTest {
   void advancePreservesExistingClearanceWhileIgnoringOptionalIncompleteSections() {
     application.submit(REASON);
     hierarchy(choice(null));
-    var second = choice(null);
+    hierarchy(choice(null));
     readyEvidence();
     when(sections.findAllByApplicationIdAndDeletedAtIsNullOrderBySortOrderAsc(application.getId()))
         .thenReturn(List.of(section(false, false), section(true, true)));
@@ -522,35 +531,153 @@ class AdmissionsRollingGovernanceTest {
     underReview();
     assertThatThrownBy(() -> service.advance(application.getId(), actor))
         .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("No applicant choice");
+        .hasMessageContaining("No programme is available");
     verifyNoInteractions(academic);
   }
 
   @Test
-  void prematureSecondChoiceBlocksBothRecommendationAndFinalDecision() {
-    choice(null);
+  void aLowerPreferenceIsRecommendedAndDecidedWhileTheFirstIsStillOpen() {
+    var first = choice(null);
     var second = choice(null);
     underReview();
+    application.applyEvaluationOutcome(true, true, REASON);
     application.enterAcademicReview(REASON);
+    first.enterAcademicReview();
     second.enterAcademicReview();
-    assertThatThrownBy(second::enterAcademicReview).isInstanceOf(IllegalStateException.class);
     var review = review(second);
     lookupReview(second, review);
     var staff = profile(actor, unit, "ACTIVE", "ACADEMIC_UNIT_STAFF");
+    service.recommend(application.getId(), second.getId(), "RECOMMEND_ADMIT", REASON, staff);
+    assertThat(review.getStatus()).isEqualTo(AcademicReviewStatus.RECOMMENDED);
+    pendingRecommendation(review, RecommendationOutcome.RECOMMEND_ADMIT);
+    AcademicReview firstReview = review(first);
+    lookupReview(first, firstReview);
+    when(identifiers.nextOfferNumber(any(String.class))).thenReturn("OFFER-2");
+
+    assertThat(service.decide(application.getId(), second.getId(), "ADMIT", REASON, actor))
+        .isNotNull();
+
+    assertThat(second.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.ADMITTED);
+    assertThat(first.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.REJECTED);
+    assertThat(first.getDecisionReason()).isEqualTo("Closed because BSC was admitted.");
+    assertThat(firstReview.getStatus()).isEqualTo(AcademicReviewStatus.CANCELLED);
+  }
+
+  @Test
+  void rejectionKeepsTheApplicationInSelectionWhileAnotherProgrammeIsOpen() {
+    underReview();
+    application.applyEvaluationOutcome(true, true, REASON);
+    application.enterAcademicReview(REASON);
+    ApplicationProgrammeChoice first = choice(EvaluationStatus.ELIGIBLE);
+    first.enterAcademicReview();
+    ApplicationProgrammeChoice second = choice(EvaluationStatus.ELIGIBLE);
+    second.enterAcademicReview();
+    ApplicationProgrammeChoice third = choice(EvaluationStatus.ELIGIBLE);
+    third.enterAcademicReview();
+    pendingRecommendation(recommendedReview(first), RecommendationOutcome.RECOMMEND_REJECT);
+
+    service.decide(application.getId(), first.getId(), "REJECT", REASON, actor);
+
+    assertThat(application.getStatus()).isEqualTo(ApplicationStatus.UNDER_ACADEMIC_REVIEW);
+    assertThat(application.getStatusReason())
+        .isEqualTo("2 programmes remain in faculty selection.");
+    verifyNoInteractions(academic);
+  }
+
+  @Test
+  void reversalReopensARejectedProgrammeWithAFreshReviewAndAuditsIt() {
+    underReview();
+    application.applyEvaluationOutcome(true, true, REASON);
+    application.enterAcademicReview(REASON);
+    ApplicationProgrammeChoice only = choice(EvaluationStatus.ELIGIBLE);
+    only.enterAcademicReview();
+    AcademicReview old = recommendedReview(only);
+    pendingRecommendation(old, RecommendationOutcome.RECOMMEND_REJECT);
+    service.decide(application.getId(), only.getId(), "REJECT", REASON, actor);
+    assertThat(application.getStatus()).isEqualTo(ApplicationStatus.REJECTED);
+    ArgumentCaptor<ProgrammeChoiceDecision> saved =
+        ArgumentCaptor.forClass(ProgrammeChoiceDecision.class);
+    verify(decisions).saveAndFlush(saved.capture());
+    when(decisions.findAllByApplicationIdAndDeletedAtIsNullOrderByDecidedAtDesc(
+            application.getId()))
+        .thenReturn(List.of(saved.getValue()));
+    when(reviews.findByApplicationIdAndProgrammeChoiceIdAndDeletedAtIsNull(
+            application.getId(), only.getId()))
+        .thenReturn(Optional.of(old), Optional.empty());
+    hierarchy(only);
+
+    service.reverseRejection(
+        application.getId(), only.getId(), "  Appeal upheld by Senate.  ", actor);
+
+    assertThat(only.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
+    assertThat(application.getStatus()).isEqualTo(ApplicationStatus.UNDER_ACADEMIC_REVIEW);
+    assertThat(application.getStatusReason())
+        .isEqualTo("Rejection of BSC reversed: Appeal upheld by Senate.");
+    assertThat(saved.getValue().isDeleted()).isTrue();
+    assertThat(old.isDeleted()).isTrue();
+    ArgumentCaptor<ProgrammeReassignmentEvent> event =
+        ArgumentCaptor.forClass(ProgrammeReassignmentEvent.class);
+    verify(routingEvents).save(event.capture());
+    assertThat(event.getValue().getOutcome())
+        .isEqualTo(ProgrammeReassignmentOutcome.REJECTION_REVERSED);
+    assertThat(event.getValue().getEvidenceJson())
+        .contains("\"reason\":\"Appeal upheld by Senate.\"")
+        .contains("\"applicationStatusBefore\":\"REJECTED\"")
+        .contains(saved.getValue().getId().toString());
+  }
+
+  @Test
+  void reversalWithoutAnActiveDecisionOrReviewStillReopensTheProgramme() {
+    underReview();
+    application.applyEvaluationOutcome(true, true, REASON);
+    application.enterAcademicReview(REASON);
+    ApplicationProgrammeChoice open = choice(EvaluationStatus.ELIGIBLE);
+    open.enterAcademicReview();
+    ApplicationProgrammeChoice closed = choice(EvaluationStatus.ELIGIBLE);
+    closed.closeAfterHigherRankAdmission("Closed");
+    AcademicReview openReview = review(closed);
+    lookupReview(closed, openReview);
+    hierarchy(closed);
+    when(reviews.findByApplicationIdAndProgrammeChoiceIdAndDeletedAtIsNull(
+            application.getId(), closed.getId()))
+        .thenReturn(Optional.of(openReview), Optional.empty());
+
+    service.reverseRejection(application.getId(), closed.getId(), "Capacity was released.", actor);
+
+    assertThat(openReview.getStatus()).isEqualTo(AcademicReviewStatus.CANCELLED);
+    assertThat(closed.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
+    verify(routingEvents).save(any());
+  }
+
+  @Test
+  void reversalIsRefusedForOpenProgrammesOffersAndApplicationsOutsideSelection() {
+    underReview();
+    ApplicationProgrammeChoice open = choice(EvaluationStatus.ELIGIBLE);
+    ApplicationProgrammeChoice rejected = choice(EvaluationStatus.ELIGIBLE);
+    rejected.closeAfterHigherRankAdmission("Closed");
     assertThatThrownBy(
             () ->
-                service.recommend(
-                    application.getId(), second.getId(), "RECOMMEND_ADMIT", REASON, staff))
-        .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("no longer available");
-    review.claim(actor, NOW, 0);
-    review.markRecommended(actor, 0);
-    pendingRecommendation(review, RecommendationOutcome.RECOMMEND_ADMIT);
+                service.reverseRejection(application.getId(), open.getId(), "Reopen it now", actor))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("Only a rejected programme");
     assertThatThrownBy(
-            () -> service.decide(application.getId(), second.getId(), "ADMIT", REASON, actor))
+            () ->
+                service.reverseRejection(
+                    application.getId(), rejected.getId(), "Reopen it now", actor))
         .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("higher preference");
-    verify(decisions, never()).saveAndFlush(any());
+        .hasMessageContaining("during faculty selection");
+    assertThatThrownBy(
+            () -> service.reverseRejection(application.getId(), rejected.getId(), " ", actor))
+        .isInstanceOf(IllegalArgumentException.class);
+    when(offers.findAllByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(application.getId()))
+        .thenReturn(List.of(org.mockito.Mockito.mock(AdmissionOffer.class)));
+    assertThatThrownBy(
+            () ->
+                service.reverseRejection(
+                    application.getId(), rejected.getId(), "Reopen it now", actor))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("offer exists");
+    verifyNoInteractions(routingEvents);
   }
 
   private void underReview() {

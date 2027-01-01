@@ -9,7 +9,8 @@ import zw.ac.uz.emhare.admissions.domain.model.*;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreCurrentUserProfile;
 
 /**
- * One verified, still undecided preference. Paths are captured root first by Academic
+ * A verified, still undecided programme in faculty selection. Every undecided programme on an
+ * application is reviewed at once (ADR-0034); paths are captured root first by Academic
  * Setup. @author Tinashe K
  */
 public final class FacultySelection {
@@ -64,30 +65,6 @@ public final class FacultySelection {
     return path(review).stream().anyMatch(unit -> profile.canReviewAcademicUnit(unit.id()));
   }
 
-  static boolean priorRejections(
-      AcademicReview review,
-      zw.ac.uz.emhare.admissions.infrastructure.persistence.ProgrammeChoiceDecisionRepository
-          decisions) {
-    if (review.getChoiceRank() <= 1) return true;
-    // ADR-0034: an Admissions assignment is itself the routing decision and supersedes all
-    // undecided applicant preferences, so earlier ranks need no recorded rejection.
-    if (review.getProgrammeChoice().getChoiceSource()
-        == ProgrammeChoiceSource.ADMISSIONS_REASSIGNMENT) return true;
-    return decisions
-            .findAllByApplicationIdAndDeletedAtIsNullOrderByDecidedAtDesc(
-                review.getApplication().getId())
-            .stream()
-            .filter(d -> d.getDecision() == DecisionOutcome.REJECT)
-            .map(ProgrammeChoiceDecision::getProgrammeChoice)
-            .filter(
-                choice ->
-                    choice.getChoiceSource() == ProgrammeChoiceSource.APPLICANT_CHOICE
-                        && choice.getChoiceStatus() == ProgrammeChoiceStatus.REJECTED
-                        && choice.getChoiceRank() < review.getChoiceRank())
-            .count()
-        == review.getChoiceRank() - 1;
-  }
-
   static Predicate within(CriteriaBuilder builder, Path<AcademicReview> review, List<UUID> units) {
     var predicates = new ArrayList<Predicate>();
     predicates.add(review.get("recommendationAcademicUnitId").in(units));
@@ -102,39 +79,6 @@ public final class FacultySelection {
                       builder.literal("[{\"id\":\"" + id + "\"}]"))));
     }
     return builder.or(predicates);
-  }
-
-  static Predicate preference(CriteriaBuilder builder, Path<AcademicReview> review) {
-    // A recorded final rejection is required for every earlier rank. A recommendation alone is
-    // insufficient.
-    return builder.isTrue(
-        ((HibernateCriteriaBuilder) builder)
-            .sql(
-                """
-((select count(*) from application_programme_choices previous
- join programme_choice_decisions d on d.programme_choice_id=previous.id
-  and d.deleted_at is null and d.decision='REJECT'
- where previous.application_id=? and previous.deleted_at is null
-  and previous.choice_source='APPLICANT_CHOICE' and previous.choice_status='REJECTED'
-  and previous.choice_rank < ?) = ? - 1)
-""",
-                Boolean.class,
-                review.get("application").get("id"),
-                review.get("choiceRank"),
-                review.get("choiceRank")));
-  }
-
-  /**
-   * The review's choice is the application's current route: an applicant preference whose earlier
-   * ranks were finally rejected, or an Admissions assignment (ADR-0034).
-   */
-  static Predicate routed(CriteriaBuilder builder, Path<AcademicReview> review) {
-    var source = review.get("programmeChoice").get("choiceSource");
-    return builder.or(
-        builder.and(
-            builder.equal(source, ProgrammeChoiceSource.APPLICANT_CHOICE),
-            preference(builder, review)),
-        builder.equal(source, ProgrammeChoiceSource.ADMISSIONS_REASSIGNMENT));
   }
 
   public static Specification<Application> current(
@@ -179,7 +123,6 @@ public final class FacultySelection {
                 AcademicReviewStatus.RETURNED,
                 AcademicReviewStatus.CLAIMED,
                 AcademicReviewStatus.RECOMMENDED));
-    conditions.add(routed(builder, review));
     if (!all) conditions.add(within(builder, review, assigned));
     if (unit != null) conditions.add(within(builder, review, List.of(unit)));
     if (programme != null) conditions.add(builder.equal(choice.get("programmeId"), programme));
