@@ -24,9 +24,11 @@ public class AdmissionsPipelineReportService {
 
   private final AdmissionsPipelineReportRepository reportRepository;
   private final Clock clock;
+  private final ReportAcademicUnits units;
 
   public AdmissionsPipelineReportService(
-      AdmissionsPipelineReportRepository reportRepository, Clock clock) {
+      AdmissionsPipelineReportRepository reportRepository, Clock clock, ReportAcademicUnits units) {
+    this.units = units;
     this.reportRepository = reportRepository;
     this.clock = clock;
   }
@@ -34,7 +36,15 @@ public class AdmissionsPipelineReportService {
   @Transactional(readOnly = true)
   public AdmissionsPipelineReportRepository.Options options(
       String resource, Map<String, String> params) {
+    if (resource.equals("academicUnits")) return units.options(params);
+    if (resource.equals("programmes") && params.containsKey("academicUnitId"))
+      return reportRepository.options(
+          resource, params, units.scope(UUID.fromString(params.get("academicUnitId"))));
     return reportRepository.options(resource, params);
+  }
+
+  public AdmissionsPipelineReportQuery.AcademicUnitScope unitScope(UUID id) {
+    return units.scope(id);
   }
 
   @Transactional(readOnly = true)
