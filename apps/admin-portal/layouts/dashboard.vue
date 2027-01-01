@@ -100,9 +100,9 @@ const navigationGroups = [
       },
       {
         workspace: "Applications",
-        label: "Accepted students",
+        label: "Outcomes report",
         icon: "i-lucide-user-round-check",
-        to: "/operations/admissions/accepted-students",
+        to: "/operations/admissions/outcomes-report",
       },
       {
         workspace: "Applications",

@@ -283,8 +283,8 @@ describe("useOperationsAccess", () => {
     expect(access.visibleItems("Core and Identity", coreItems)).toHaveLength(3);
     expect(access.visibleItems("Finance", [{ to: "/operations/finance" }])).toHaveLength(1);
   });
-  it("puts accepted students next to selection for Admissions case readers", () => {
-    const tab = "/operations/admissions/accepted-students";
+  it("puts outcomes next to selection for Admissions case readers", () => {
+    const tab = "/operations/admissions/outcomes-report";
     expect(sidebarPaths[sidebarPaths.indexOf("/operations/admissions/faculty-selection") + 1]).toBe(
       tab,
     );

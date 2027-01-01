@@ -269,7 +269,7 @@ test("faculty selection cascades, expands ranked programmes per applicant and do
   expect(downloadIntakes).toEqual(["feb", "aug", null]);
 });
 
-test("Accepted students lists responses separately from faculty selection and downloads the filtered register", async ({
+test("Outcomes report downloads the selected programme decision in each format", async ({
   page,
 }) => {
   const id = "00000000-0000-4000-8000-000000000097";
@@ -291,11 +291,13 @@ test("Accepted students lists responses separately from faculty selection and do
   await page.route("**/api/admissions/work-items?**", (route) =>
     route.fulfill({ json: { content: [], totalElements: 0 } }),
   );
-  const register = "**/api/admissions/work-items/accepted-students";
+  const register = "**/api/admissions/work-items/outcomes";
   await page.route(register + "?**", (route) => {
     const query = new URL(route.request().url()).searchParams;
     expect(query.has("selection")).toBe(false);
-    const filtered = query.get("search") === "R270001A";
+    expect(query.has("choiceRanks")).toBe(false);
+    const filtered = query.get("search") === "APP-97";
+    const rejected = query.get("outcome") === "REJECTED";
     return route.fulfill({
       json: {
         content: [
@@ -303,13 +305,14 @@ test("Accepted students lists responses separately from faculty selection and do
             applicationId: id,
             applicantName: "Test Student",
             applicationNumber: "APP-97",
-            registrationNumber: "R270001A",
+            registrationNumber: rejected ? null : "R270001A",
             intakeCode: "AUG2027",
             applicationTypeName: "Undergraduate",
             programmeCode: "HCS",
             programmeName: "Computer Science",
-            acceptedAt: "2027-01-01",
-            outcome: "ACCEPTED",
+            programmes: "HCS · Computer Science",
+            outcomeDate: "2027-01-01",
+            outcome: rejected ? "REJECTED" : "CONVERTED",
           },
         ],
         totalElements: filtered ? 1 : 36,
@@ -321,18 +324,25 @@ test("Accepted students lists responses separately from faculty selection and do
       json: { items: [{ id: "sci", name: "Science", hasChildren: false }], totalElements: 1 },
     }),
   );
-  await page.route(register + "/pdf?**", (route) => {
-    const url = new URL(route.request().url());
-    expect(route.request().method()).toBe("POST");
-    expect(Object.fromEntries(url.searchParams)).toEqual({
-      academicUnitId: "sci",
-      search: "R270001A",
+  await page.route(register + "/programmes?**", (route) =>
+    route.fulfill({ json: { items: [{ id: "hcs", name: "HCS" }], totalElements: 1 } }),
+  );
+  for (const extension of ["pdf", "xlsx", "csv"]) {
+    await page.route(register + "/" + extension + "?**", (route) => {
+      const url = new URL(route.request().url());
+      expect(route.request().method()).toBe("POST");
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        academicUnitId: "sci",
+        programmeId: "hcs",
+        outcome: "REJECTED",
+        search: "APP-97",
+      });
+      return route.fulfill({ contentType: "application/octet-stream", body: "fixture" });
     });
-    return route.fulfill({ contentType: "application/pdf", body: "%PDF-1.4" });
-  });
+  }
   await page.goto("/operations/admissions");
-  await page.getByRole("link", { name: "Accepted students", exact: true }).click();
-  await expect(page).toHaveURL(/admissions\/accepted-students\/?$/);
+  await page.getByRole("link", { name: "Outcomes report", exact: true }).click();
+  await expect(page).toHaveURL(/admissions\/outcomes-report\/?$/);
   await expect(page.getByText("R270001A", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "APP-97" })).toHaveAttribute(
     "href",
@@ -344,9 +354,25 @@ test("Accepted students lists responses separately from faculty selection and do
   await expect(page.getByRole("option", { name: "Science", exact: true })).toBeHidden();
   const search = page.getByLabel("Search applicant cases");
   await search.click();
-  await search.fill("R270001A");
-  await expect(page.getByText("1 student", { exact: true })).toBeVisible();
-  const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download accepted students" }).click();
-  expect((await download).suggestedFilename()).toBe("accepted-students.pdf");
+  await search.fill("APP-97");
+  await expect(page.getByText("1 application", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Choices", { exact: true })).toHaveCount(0);
+  await page.getByLabel("Programme", { exact: true }).first().click();
+  await page.getByRole("option", { name: "HCS", exact: true }).click();
+  await page.getByLabel("Outcome", { exact: true }).click();
+  await page.getByRole("option", { name: "Rejected", exact: true }).click();
+  await expect(page.getByRole("row").filter({ hasText: "APP-97" })).toContainText("Rejected");
+  for (const [label, extension] of [
+    ["CSV", "csv"],
+    ["Excel", "xlsx"],
+    ["PDF", "pdf"],
+  ] as const) {
+    await page.getByLabel("Download format", { exact: true }).click();
+    await page.getByRole("option", { name: label, exact: true }).click();
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download outcomes" }).click();
+    expect((await download).suggestedFilename()).toBe("outcomes-report." + extension);
+  }
+  await page.goto("/operations/admissions/accepted-students");
+  await expect(page).toHaveURL(/admissions\/outcomes-report\/?$/);
 });

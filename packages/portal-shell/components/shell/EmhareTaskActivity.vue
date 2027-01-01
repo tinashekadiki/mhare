@@ -159,9 +159,9 @@ const badgeTone = {
           </div>
           <div v-if="job.exportPath" class="mt-2 flex gap-2">
             <UButton
-              v-for="format in ['PDF', 'XLSX'] as const"
+              v-for="format in ['CSV', 'XLSX', 'PDF'] as const"
               :key="format"
-              :label="format === 'PDF' ? 'Export PDF' : 'Export Excel'"
+              :label="'Export ' + (format === 'XLSX' ? 'Excel' : format)"
               :aria-label="'Export ' + job.title + ' as ' + format"
               :disabled="!!pending"
               :loading="pending === job.id"

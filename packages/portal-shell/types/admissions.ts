@@ -806,7 +806,7 @@ export type AdmissionsWorkItemRow = {
   lastActivityAt: string;
 };
 
-export type AcceptedStudentRow = Pick<
+export type AdmissionsOutcomeRow = Pick<
   AdmissionsWorkItemRow,
   | "applicationId"
   | "applicantName"
@@ -817,10 +817,11 @@ export type AcceptedStudentRow = Pick<
   | "intakeCode"
   | "applicationTypeName"
 > & {
-  acceptedAt: string | null;
+  programmes: string;
+  outcomeDate: string | null;
   registrationNumber: string | null;
   academicUnit: string;
-  outcome: "ACCEPTED" | "CONVERTED";
+  outcome: "ACCEPTED" | "CONVERTED" | "REJECTED";
 };
 
 export type AdmissionsWorkItemPage = {

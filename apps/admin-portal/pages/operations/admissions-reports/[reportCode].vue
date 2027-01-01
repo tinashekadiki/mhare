@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import {
+  admissionsDownloadFormats,
+  type AdmissionsDownloadFormat,
+} from "@emhare/portal-shell/utils/admissions-downloads";
 import { notifyTasksChanged } from "@emhare/portal-shell/utils/task-events";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import { watch, onBeforeUnmount } from "vue";
@@ -17,7 +21,15 @@ const route = useRoute();
 const toast = useToast();
 const ALL_FILTER_OPTION_VALUE = "__ALL__";
 const loading = ref(true);
-type ExportFormat = "xlsx" | "pdf" | "register";
+type ExportFormat = AdmissionsDownloadFormat | `register-${AdmissionsDownloadFormat}`;
+const registerFormat = ref<AdmissionsDownloadFormat>("pdf");
+function extension(format: ExportFormat) {
+  return format.replace(/^register-/, "");
+}
+function formatLabel(format: ExportFormat) {
+  const suffix = extension(format);
+  return suffix === "xlsx" ? "Excel" : suffix.toUpperCase();
+}
 const exportingFormat = ref<ExportFormat | null>(null);
 const errorMessage = ref("");
 const exportErrorMessage = ref("");
@@ -58,12 +70,11 @@ const canExport = computed(
     auth.hasPermission("ADMISSIONS_APPLICATION_REVIEW") ||
     auth.hasPermission("ADMISSIONS_REPORT_EXPORT"),
 );
-const availableExportFormats = computed(
-  () =>
-    (canExport.value && reportCode.value !== "OFFER_LETTERS"
-      ? (report.value?.definition.formats ?? [])
-      : []
-    ).filter((format) => format === "XLSX" || format === "PDF") as Array<"XLSX" | "PDF">,
+const availableExportFormats = computed(() =>
+  (canExport.value && reportCode.value !== "OFFER_LETTERS"
+    ? (report.value?.definition.formats ?? [])
+    : []
+  ).filter((format) => format === "XLSX" || format === "PDF" || format === "CSV"),
 );
 const maximumChartValue = computed(() =>
   Math.max(1, ...(report.value?.chart.map((point) => point.value) ?? [1])),
@@ -193,12 +204,15 @@ async function resumeReport() {
     snapshot.value = completed.id;
     await loadReport();
     if (openingLink || detached) return;
+    if (saved.format === "register") saved.format = "register-pdf";
     if (
       saved.exportId &&
       canExport.value &&
       (saved.format === "pdf" ||
         saved.format === "xlsx" ||
-        (saved.format === "register" && canDownloadRegister.value))
+        saved.format === "csv" ||
+        (["register-pdf", "register-xlsx", "register-csv"].includes(saved.format) &&
+          canDownloadRegister.value))
     )
       await exportReport(saved.format, saved.exportId);
     else sessionStorage.removeItem(storageKey());
@@ -294,7 +308,11 @@ async function loadReport() {
 }
 
 async function exportReport(format: ExportFormat, resumeId?: string) {
-  if (!report.value || !canExport.value || (format === "register" && !canDownloadRegister.value))
+  if (
+    !report.value ||
+    !canExport.value ||
+    (format.startsWith("register-") && !canDownloadRegister.value)
+  )
     return;
   openingLink = false;
   preparedExport.value = undefined;
@@ -309,8 +327,8 @@ async function exportReport(format: ExportFormat, resumeId?: string) {
     const task = resumeId
       ? await api.request<ReportJob>(jobsPath.value + "/" + encodeURIComponent(resumeId))
       : await api.request<ReportJob>(
-          format === "register"
-            ? "/api/admissions/reports/detailed-export/jobs?format=pdf" +
+          format.startsWith("register-")
+            ? `/api/admissions/reports/detailed-export/jobs?format=${extension(format)}` +
                 (appliedFilters ? "&" + appliedFilters : "")
             : `${jobsPath.value}/${snapshot.value}/exports?format=${format}`,
           { method: "POST" },
@@ -352,7 +370,7 @@ async function downloadPrepared() {
     downloadBlob(reportBlob, exportFileName(reportCode.value, format));
     toast.add({
       title: "Report download started",
-      description: `${format === "xlsx" ? "Excel workbook" : "PDF"} export is being downloaded.`,
+      description: `${formatLabel(format)} export is being downloaded.`,
       color: "success",
       icon: "i-lucide-download",
     });
@@ -382,7 +400,8 @@ function exportFileName(code: AdmissionsReportDefinition["code"], format: Export
     .toISOString()
     .replace(/[-:]/g, "")
     .replace(/\.\d{3}Z$/, "Z");
-  if (format === "register") return `admissions-application-register-${timestamp}.pdf`;
+  if (format.startsWith("register-"))
+    return `admissions-application-register-${timestamp}.${extension(format)}`;
   return `${code.toLowerCase().replaceAll("_", "-")}-${timestamp}.${format}`;
 }
 
@@ -401,11 +420,11 @@ function clearFilters() {
   void refreshReport();
 }
 
-function exportLabel(format: "XLSX" | "PDF") {
-  return format === "XLSX" ? "Export Excel workbook" : "Export PDF";
+function exportLabel(format: "XLSX" | "PDF" | "CSV") {
+  return format === "XLSX" ? "Export Excel workbook" : "Export " + format;
 }
 
-function exportIcon(format: "XLSX" | "PDF") {
+function exportIcon(format: "XLSX" | "PDF" | "CSV") {
   return format === "XLSX" ? "i-lucide-file-spreadsheet" : "i-lucide-file-down";
 }
 </script>
@@ -426,7 +445,7 @@ function exportIcon(format: "XLSX" | "PDF") {
         <template #right>
           <UButton
             v-if="preparedExport && canExport"
-            :label="'Download prepared ' + preparedExport.format.toUpperCase()"
+            :label="'Download prepared ' + formatLabel(preparedExport.format)"
             icon="i-lucide-download"
             :disabled="Boolean(exportingFormat)"
             @click="downloadPrepared"
@@ -440,8 +459,12 @@ function exportIcon(format: "XLSX" | "PDF") {
             :variant="format === 'PDF' ? 'solid' : 'soft'"
             :loading="exportingFormat === format.toLowerCase()"
             :disabled="loading || Boolean(exportingFormat) || !snapshot || !report?.rows.length"
-            @click="exportReport(format.toLowerCase() as 'xlsx' | 'pdf')"
+            @click="exportReport(format.toLowerCase() as AdmissionsDownloadFormat)"
           />
+        </template>
+      </UDashboardNavbar>
+      <UDashboardToolbar>
+        <template #left>
           <UButton
             label="Refresh"
             icon="i-lucide-refresh-cw"
@@ -451,25 +474,27 @@ function exportIcon(format: "XLSX" | "PDF") {
             @click="refreshReport"
             :disabled="Boolean(exportingFormat)"
           />
-        </template>
-      </UDashboardNavbar>
-      <UDashboardToolbar v-if="report">
-        <template #left>
-          <span class="text-sm text-muted">{{ report.definition.formats.join(" · ") }}</span>
           <span v-if="availableExportFormats.length" class="text-xs text-muted"
-            >Exports include the full report for the applied filters. Up to 5,000 rows for PDF or
-            50,000 for Excel, with a 16 MiB file limit. Results expire after 30 minutes.</span
+            >PDF up to 5,000 rows. CSV and Excel up to 50,000. Files up to 16 MiB expire after 30
+            minutes.</span
           >
         </template>
         <template #right>
+          <USelect
+            v-if="canDownloadRegister"
+            v-model="registerFormat"
+            :items="admissionsDownloadFormats"
+            aria-label="Detailed register format"
+            class="w-28"
+          />
           <UButton
             v-if="canDownloadRegister"
-            label="Detailed register PDF"
+            :label="'Detailed register ' + formatLabel(registerFormat)"
             icon="i-lucide-file-down"
             variant="outline"
-            :loading="exportingFormat === 'register'"
+            :loading="exportingFormat?.startsWith('register-')"
             :disabled="loading || Boolean(exportingFormat) || !snapshot"
-            @click="exportReport('register')"
+            @click="exportReport(`register-${registerFormat}`)"
           />
         </template>
       </UDashboardToolbar>
@@ -481,7 +506,7 @@ function exportIcon(format: "XLSX" | "PDF") {
           :state="jobState"
           :title="
             exportingFormat
-              ? 'Preparing ' + exportingFormat.toUpperCase() + ' export'
+              ? 'Preparing ' + formatLabel(exportingFormat) + ' export'
               : 'Preparing admissions report'
           "
           :detail="jobDetail"

@@ -194,7 +194,7 @@ export function useTaskActivity() {
     void refresh();
   });
 
-  async function perform(task: BackgroundTask, format?: "PDF" | "XLSX") {
+  async function perform(task: BackgroundTask, format?: "PDF" | "XLSX" | "CSV") {
     if (pending.value) return;
     pending.value = task.id;
     try {

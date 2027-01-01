@@ -1,22 +1,27 @@
 <script setup lang="ts">
 // Author: Tinashe K
+import {
+  admissionsDownloadFormats,
+  type AdmissionsDownloadFormat,
+} from "@emhare/portal-shell/utils/admissions-downloads";
+import EmhareInfoTip from "@emhare/portal-shell/components/actions/EmhareInfoTip.vue";
 import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import { columnParameters, type ColumnQuery } from "@emhare/portal-shell/utils/table-records";
 import { notifyTasksChanged } from "@emhare/portal-shell/utils/task-events";
 import type {
-  AcceptedStudentRow,
+  AdmissionsOutcomeRow,
   AdmissionsWorkItemRow,
 } from "@emhare/portal-shell/types/admissions";
 
 defineOptions({ name: "EmhareAdmissionsWorkItems" });
-const { selection = false, accepted = false } = defineProps<{
+const { selection = false, outcomes = false } = defineProps<{
   selection?: boolean;
-  accepted?: boolean;
+  outcomes?: boolean;
 }>();
-const specialisedList = selection || accepted;
-const title = accepted ? "Accepted students" : selection ? "Faculty selection" : "Admissions";
-const listLabel = accepted ? "Accepted students" : "Selection list";
+const specialisedList = selection || outcomes;
+const title = outcomes ? "Outcomes report" : selection ? "Faculty selection" : "Admissions";
+const listLabel = outcomes ? "Outcomes report" : "Selection list";
 const route = useRoute();
 const api = useEmhareApi();
 const auth = useEmhareAuth();
@@ -24,7 +29,7 @@ const intakeId = ref("ALL");
 function intakeLabel(intake: { name?: string; code: string }) {
   return intake.name?.trim() || intake.code;
 }
-type RegisterRow = AdmissionsWorkItemRow | AcceptedStudentRow;
+type RegisterRow = AdmissionsWorkItemRow | AdmissionsOutcomeRow;
 const rows = ref<RegisterRow[]>([]);
 const expandedChoices = ref(new Set<string>());
 function visibleProgrammes(row: AdmissionsWorkItemRow) {
@@ -56,11 +61,11 @@ const stage = ref(
 if (stage.value === "ELIGIBILITY") stage.value = "VERIFICATION";
 const outcome = ref("");
 const workItems = "/api/admissions/work-items";
-const listResource = accepted ? workItems + "/accepted-students" : workItems;
-const selectionResource = accepted ? listResource : workItems + "/selection";
+const listResource = outcomes ? workItems + "/outcomes" : workItems;
+const selectionResource = outcomes ? listResource : workItems + "/selection";
 const canDownload = computed(
   () =>
-    !accepted ||
+    !outcomes ||
     auth.hasPermission("ADMISSIONS_APPLICATION_REVIEW") ||
     auth.hasPermission("ADMISSIONS_REPORT_EXPORT"),
 );
@@ -72,13 +77,19 @@ const unitLevels = computed(
 );
 const academicUnitId = computed(() => units.value.at(-1)?.id);
 const downloading = ref(false);
+const downloadFormat = ref<AdmissionsDownloadFormat>("pdf");
+const outcomeOptions = [
+  { label: "All outcomes", value: "ALL" },
+  { label: "Accepted", value: "ACCEPTED" },
+  { label: "Rejected", value: "REJECTED" },
+];
 function selectUnit(index: number, unit?: UnitOption) {
   units.value = units.value.slice(0, index);
   if (unit) units.value.push(unit);
   programmeId.value = "";
 }
 type ChoiceOption = { value: number; label: string; applications: number };
-/** Preference ranks present in the current selection list; they filter the list and the PDF. */
+/** Preference ranks present in the current selection list; they filter the list and the downloads. */
 const choiceOptions = ref<ChoiceOption[]>([]);
 const choiceRanks = ref<number[]>([]);
 const choiceItems = computed(() =>
@@ -137,7 +148,8 @@ async function downloadSelection() {
   downloading.value = true;
   try {
     let fileName = "";
-    const file = await api.request<Blob>(selectionResource + "/pdf?" + filters(), {
+    const format = downloadFormat.value;
+    const file = await api.request<Blob>(selectionResource + "/" + format + "?" + filters(), {
       method: "POST",
       responseType: "blob",
       retry: 0,
@@ -147,7 +159,7 @@ async function downloadSelection() {
     });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(file);
-    link.download = fileName || (accepted ? "accepted-students.pdf" : "faculty-selection.pdf");
+    link.download = fileName || (outcomes ? "outcomes-report." : "faculty-selection.") + format;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   } catch (error) {
@@ -297,7 +309,15 @@ function tone(value: string) {
         <template #summary>
           <span role="status" class="whitespace-nowrap text-sm text-muted">
             {{ total }}
-            {{ accepted ? (total === 1 ? "student" : "students") : total === 1 ? "case" : "cases" }}
+            {{
+              outcomes
+                ? total === 1
+                  ? "application"
+                  : "applications"
+                : total === 1
+                  ? "case"
+                  : "cases"
+            }}
           </span>
         </template>
         <UInput
@@ -305,7 +325,7 @@ function tone(value: string) {
           icon="i-lucide-search"
           aria-label="Search applicant cases"
           :placeholder="
-            accepted
+            outcomes
               ? 'Name, application or registration number…'
               : 'Name, application number, email…'
           "
@@ -380,7 +400,7 @@ function tone(value: string) {
           <div
             role="group"
             :aria-label="listLabel + ' download'"
-            class="flex w-full flex-col gap-2 sm:ml-auto sm:w-auto sm:flex-row sm:items-center"
+            class="flex w-full flex-col gap-2 sm:ml-auto sm:w-auto sm:flex-row sm:flex-wrap sm:items-center"
           >
             <EmhareRemoteSelect
               v-model="intakeId"
@@ -402,9 +422,29 @@ function tone(value: string) {
               :disabled="!choiceItems.length"
               class="w-full sm:w-44"
             />
+            <USelect
+              v-else
+              :model-value="outcome || 'ALL'"
+              :items="outcomeOptions"
+              aria-label="Outcome"
+              class="w-full sm:w-40"
+              @update:model-value="outcome = $event === 'ALL' ? '' : $event"
+            />
+            <EmhareInfoTip
+              v-if="outcomes"
+              label="How outcomes are counted"
+              text="Select a programme to see its decision. All programmes shows the overall application outcome. Accepted includes converted students."
+            />
+            <USelect
+              v-if="canDownload"
+              v-model="downloadFormat"
+              :items="admissionsDownloadFormats"
+              aria-label="Download format"
+              class="w-full sm:w-28"
+            />
             <UButton
               v-if="canDownload"
-              :label="accepted ? 'Download accepted students' : 'Download selection list'"
+              :label="outcomes ? 'Download outcomes' : 'Download selection list'"
               icon="i-lucide-file-down"
               color="primary"
               variant="outline"
@@ -414,7 +454,7 @@ function tone(value: string) {
             />
           </div>
           <span v-if="canDownload && total > 5000" class="text-sm text-warning"
-            >Narrow the list to 5,000 applications per PDF.</span
+            >Narrow the list to 5,000 applications per download.</span
           >
         </div>
         <UAlert
@@ -440,13 +480,13 @@ function tone(value: string) {
                 : []),
               { accessorKey: 'applicantName', header: 'Applicant' },
               { accessorKey: 'applicationNumber', header: 'Application number' },
-              ...(accepted
+              ...(outcomes
                 ? [{ accessorKey: 'registrationNumber', header: 'Registration number' }]
                 : []),
               { accessorKey: 'intakeCode', header: 'Intake / type' },
               { accessorKey: 'programmeName', header: 'Programme' },
-              ...(accepted
-                ? [{ accessorKey: 'acceptedAt', header: 'Accepted on' }]
+              ...(outcomes
+                ? [{ accessorKey: 'outcomeDate', header: 'Outcome date' }]
                 : [
                     { accessorKey: 'points', header: 'Points' },
                     { accessorKey: 'paymentState', header: 'Payment' },
@@ -492,17 +532,19 @@ function tone(value: string) {
             <template #registrationNumber-cell="{ row: { original: row } }">
               <span class="font-mono">{{ row.registrationNumber ?? "—" }}</span>
             </template>
-            <template #acceptedAt-cell="{ row: { original: row } }">
-              <span class="whitespace-nowrap">{{ row.acceptedAt ?? "—" }}</span>
+            <template #outcomeDate-cell="{ row: { original: row } }">
+              <span class="whitespace-nowrap">{{ row.outcomeDate ?? "—" }}</span>
             </template>
             <template #intakeCode-cell="{ row: { original: row } }">
               <p>{{ row.intakeCode }}</p>
               <p class="text-xs text-muted">{{ row.applicationTypeName }}</p>
             </template>
             <template #programmeName-cell="{ row: { original: row } }">
+              <div v-if="outcomes" class="whitespace-pre-line text-sm">{{ row.programmes }}</div>
               <div
+                v-else
                 v-for="(choice, index) in visibleProgrammes(row)"
-                :key="choice.choiceRank ?? 'programme'"
+                :key="choice.choiceRank ?? index"
                 class="mt-1 first:mt-0"
               >
                 <div class="flex items-center gap-1">

@@ -317,9 +317,9 @@
   {
     "audience": "staff",
     "topic": "admissions",
-    "process": "accepted-students",
-    "path": "/operations/admissions/accepted-students",
-    "detailRoutes": []
+    "process": "outcomes-report",
+    "path": "/operations/admissions/outcomes-report",
+    "detailRoutes": ["/operations/admissions/accepted-students"]
   },
   {
     "audience": "staff",

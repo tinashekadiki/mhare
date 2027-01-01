@@ -78,7 +78,7 @@ describe("Admissions operational report page", () => {
         family: "Application demand",
         title: "Programme and academic-unit demand",
         description: "Compare Programme demand and outcomes.",
-        formats: ["SCREEN", "BAR_CHART", "XLSX", "PDF"],
+        formats: ["SCREEN", "BAR_CHART", "CSV", "XLSX", "PDF"],
         variants: ["Programme application report"],
       },
       generatedAt: "2026-08-14T09:00:00Z",
@@ -113,7 +113,11 @@ describe("Admissions operational report page", () => {
           UButton: ButtonStub,
           UAlert: AlertStub,
           UBadge: DefaultSlotStub,
-          USelect: FilterSelectStub,
+          USelect: {
+            props: ["modelValue", "items"],
+            emits: ["update:modelValue"],
+            template: "<select />",
+          },
           USelectMenu: FilterSelectStub,
           EmhareRemoteSelect: FilterSelectStub,
           USkeleton: SkeletonStub,
@@ -191,6 +195,7 @@ describe("Admissions operational report page", () => {
   });
 
   it.each([
+    ["Export CSV", "csv"],
     ["Export Excel workbook", "xlsx"],
     ["Export PDF", "pdf"],
   ])("downloads %s using the active filters", async (label, format) => {
@@ -301,29 +306,38 @@ describe("Admissions operational report page", () => {
     );
   });
 
-  it("downloads the detailed register for the selected intake with review access", async () => {
-    vi.stubGlobal("useRoute", () => ({ params: { reportCode: "applicant-registers" } }));
-    const ReportPage = (await import("../../pages/operations/admissions-reports/[reportCode].vue"))
-      .default;
-    const wrapper = mountReportPage(ReportPage);
-    await flushPromises();
-    wrapper.findAllComponents(FilterSelectStub)[0]!.vm.$emit("update:modelValue", "intake-1");
-    await nextTick();
-    await wrapper
-      .findAll("button")
-      .find((button) => button.text() === "Detailed register PDF")!
-      .trigger("click");
-    await flushPromises();
-    expect(request).toHaveBeenCalledWith(
-      "/api/admissions/reports/detailed-export/jobs?format=pdf&intakeId=intake-1",
-      { method: "POST" },
-    );
-    expect(request).toHaveBeenLastCalledWith(
-      "/api/admissions/reports/APPLICANT_REGISTERS/jobs/report/file",
-      { responseType: "blob" },
-    );
-    expect(anchorClick).toHaveBeenCalledOnce();
-  });
+  it.each([
+    ["PDF", "pdf"],
+    ["Excel", "xlsx"],
+    ["CSV", "csv"],
+  ])(
+    "downloads the detailed register as %s for the selected intake with review access",
+    async (label, format) => {
+      vi.stubGlobal("useRoute", () => ({ params: { reportCode: "applicant-registers" } }));
+      const ReportPage = (
+        await import("../../pages/operations/admissions-reports/[reportCode].vue")
+      ).default;
+      const wrapper = mountReportPage(ReportPage);
+      await flushPromises();
+      wrapper.findAllComponents(FilterSelectStub)[0]!.vm.$emit("update:modelValue", "intake-1");
+      (wrapper.vm as any).registerFormat = format;
+      await nextTick();
+      await wrapper
+        .findAll("button")
+        .find((button) => button.text() === "Detailed register " + label)!
+        .trigger("click");
+      await flushPromises();
+      expect(request).toHaveBeenCalledWith(
+        `/api/admissions/reports/detailed-export/jobs?format=${format}&intakeId=intake-1`,
+        { method: "POST" },
+      );
+      expect(request).toHaveBeenLastCalledWith(
+        "/api/admissions/reports/APPLICANT_REGISTERS/jobs/report/file",
+        { responseType: "blob" },
+      );
+      expect(anchorClick).toHaveBeenCalledOnce();
+    },
+  );
 
   it("keeps detailed application data restricted to reviewers", async () => {
     vi.stubGlobal("useRoute", () => ({ params: { reportCode: "applicant-registers" } }));

@@ -81,6 +81,9 @@ const pageAccessByNavigationPath: Record<string, PageAccessRule> = {
   "/operations/admissions/accepted-students": {
     permissions: ["ADMISSIONS_CASE_READ", "ADMISSIONS_APPLICATION_REVIEW"],
   },
+  "/operations/admissions/outcomes-report": {
+    permissions: ["ADMISSIONS_CASE_READ", "ADMISSIONS_APPLICATION_REVIEW"],
+  },
   "/operations/admissions-defaults": { permissions: ["ADMISSIONS_SETUP_MANAGE"] },
   "/operations/application-types": { permissions: ["ADMISSIONS_SETUP_MANAGE"] },
   "/operations/programme-requirements": { permissions: ["ADMISSIONS_SETUP_MANAGE"] },

@@ -546,7 +546,7 @@ it.each([
   ["ADMISSIONS_CASE_READ", false],
   ["ADMISSIONS_REPORT_EXPORT", true],
 ] as const)(
-  "shows accepted students with scoped downloads for %s",
+  "shows final outcomes with scoped downloads for %s",
   async (permission, exportAllowed) => {
     const api = operationalContext();
     vi.stubGlobal("useRoute", () => ({ query: { stage: "verification" } }));
@@ -561,7 +561,7 @@ it.each([
           applicantName: "Student Example",
           registrationNumber: "R270001A",
           outcome: "ACCEPTED",
-          acceptedAt: "2027-01-01",
+          outcomeDate: "2027-01-01",
           programmeName: "Computing",
           intakeCode: "AUG2027",
         },
@@ -571,12 +571,21 @@ it.each([
           applicantName: "Second Example",
           registrationNumber: null,
           outcome: "CONVERTED",
-          acceptedAt: null,
+          outcomeDate: null,
+        },
+        {
+          applicationId: "three",
+          applicationNumber: "A-03",
+          outcome: "REJECTED",
+          programmeCode: "BIO\nCHEM",
+          programmeName: "Biology\nChemistry",
+          programmes: "BIO · Biology\nCHEM · Chemistry",
+          outcomeDate: "2027-01-01",
         },
       ],
       totalElements: 45,
     });
-    const tab = (await import("../../pages/operations/admissions/accepted-students.vue")).default;
+    const tab = (await import("../../pages/operations/admissions/outcomes-report.vue")).default;
     const wrapper = mount(tab, {
       global: { stubs: { ...operationalStubs, EmhareRemoteSelect: true, EmhareInfoTip: true } },
     });
@@ -584,15 +593,23 @@ it.each([
     try {
       await flushPromises();
       const vm = wrapper.getComponent(WorkList).vm as any;
-      const base = "/api/admissions/work-items/accepted-students";
+      const base = "/api/admissions/work-items/outcomes";
       expect(api.request.mock.calls.at(-1)![0]).toBe(base + "?page=0&size=25");
       expect(wrapper.text()).toContain("R270001A");
-      expect(wrapper.text()).toContain("45 students");
+      expect(wrapper.text()).toContain("45 applications");
+      expect(wrapper.text()).toContain("Biology");
+      expect(wrapper.text()).toContain("Chemistry");
+      expect(wrapper.find('[aria-label="Choices"]').exists()).toBe(false);
+      await wrapper.get('[aria-label="Outcome"]').setValue("ACCEPTED");
+      expect(vm.filters().get("outcome")).toBe("ACCEPTED");
+      await wrapper.get('[aria-label="Outcome"]').setValue("ALL");
+      expect(vm.filters().has("outcome")).toBe(false);
+      await flushPromises();
       vm.total = 1;
       await flushPromises();
-      expect(wrapper.text()).toContain("1 student");
+      expect(wrapper.text()).toContain("1 application");
       expect(wrapper.text()).toContain("A-02");
-      expect(wrapper.text().includes("Download accepted students")).toBe(exportAllowed);
+      expect(wrapper.text().includes("Download outcomes")).toBe(exportAllowed);
       expect(wrapper.find('[aria-label="Stage"]').exists()).toBe(false);
       expect(wrapper.text()).not.toContain("Print offer letters");
       expect(
@@ -604,14 +621,20 @@ it.each([
         vm.intakeId = "aug";
         vm.page = 1;
         await flushPromises();
-        api.request.mockResolvedValueOnce(new Blob(["pdf"]));
+        await wrapper.get('[aria-label="Outcome"]').setValue("REJECTED");
+        await flushPromises();
+        expect(vm.page).toBe(0);
+        expect(vm.filters().has("choiceRanks")).toBe(false);
+        await wrapper.get('[aria-label="Download format"]').setValue("xlsx");
+        api.request.mockResolvedValueOnce(new Blob(["xlsx"]));
         await vm.downloadSelection();
         const url = new URL(api.request.mock.calls.at(-1)![0], "https://test");
-        expect(url.pathname).toBe(base + "/pdf");
+        expect(url.pathname).toBe(base + "/xlsx");
         expect(Object.fromEntries(url.searchParams)).toEqual({
           academicUnitId: "science",
           programmeId: "cs",
           intakeId: "aug",
+          outcome: "REJECTED",
         });
         expect(click).toHaveBeenCalledOnce();
         api.request.mockRejectedValueOnce(Error());
