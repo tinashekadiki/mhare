@@ -28,7 +28,7 @@ final class ReportPage implements AutoCloseable {
           .withZone(ReportHeader.HARARE);
   final PDFont regular = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
   final PDFont bold = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
-  private final PDFont serif = new PDType1Font(Standard14Fonts.FontName.TIMES_BOLD);
+  private static final Color BRAND_DIVIDER = new Color(0xACB4C3);
   private final PDDocument document;
   private final ReportHeader header;
   private final ReportSignatureRows signatureRows;
@@ -85,31 +85,18 @@ final class ReportPage implements AutoCloseable {
     stream = new PDPageContentStream(document, page);
     float top = size == PDRectangle.A4 ? 32 : 24;
     float side = continued ? 35 : 51;
-    // The portal asset includes a caption. Use the crest above it and typeset the name once.
-    float scale = side / 200;
-    stream.saveGraphicsState();
-    stream.addRect(LEFT - 1, size.getHeight() - top - side - 1, side + 2, side + 2);
-    stream.clip();
-    stream.drawImage(
-        crest, LEFT - 69 * scale, size.getHeight() - top - 259 * scale, 338 * scale, 301 * scale);
-    stream.restoreGraphicsState();
-    float start = LEFT + side + 13;
-    float first = top + (continued ? 10 : 16);
-    stream.setCharacterSpacing(1);
-    text("UNIVERSITY OF ZIMBABWE", start, first, serif, continued ? 10 : 12, NAVY);
-    stream.setCharacterSpacing(0);
-    aligned(header.period().label(), right, first, bold, 8, MUTED);
-    float titleSize = continued ? 16 : 19;
-    float baseline = top + (continued ? 31 : 41);
-    String period = header.period().value();
-    float periodBaseline = baseline;
-    float titleWidth = right - start - Math.max(110, measure(period, bold, 11.5f) + 16);
-    for (String line : wrap(header.title(), bold, titleSize, titleWidth)) {
-      text(line, start, baseline, bold, titleSize, INK);
+    float logoEnd = drawHeaderLogos(top + side / 2, continued ? .45f : .62f);
+    float titleSize = continued ? 16 : 18;
+    float baseline = top + (continued ? 14 : 22);
+    for (String line : wrap(header.title(), bold, titleSize, right - logoEnd - 16)) {
+      aligned(line, right, baseline, bold, titleSize, INK);
       baseline += titleSize + 2;
     }
-    aligned(period, right, periodBaseline, bold, 11.5f, NAVY);
-    y = Math.max(top + side + 11, baseline - titleSize + 12);
+    var period = header.period();
+    float valueWidth = measure(period.value(), bold, 11.5f);
+    aligned(period.label(), right - valueWidth - 8, baseline, bold, 8, MUTED);
+    aligned(period.value(), right, baseline, bold, 11.5f, NAVY);
+    y = Math.max(top + side + 11, baseline + 12);
     rule(LEFT, y, LEFT + side, y, GOLD, 2);
     rule(LEFT + side, y, right, y, NAVY, 1.25f);
     if (continued) aligned("Continued", right, y + 18, bold, 9, MUTED);
@@ -121,6 +108,36 @@ final class ReportPage implements AutoCloseable {
     contentStart = y;
     if (y + 100 > bottom)
       throw new IllegalArgumentException("Report heading exceeds printable area");
+  }
+
+  // Scale the public masthead as a unit, including its gaps and divider.
+  private float drawHeaderLogos(float center, float scale) throws IOException {
+    float wordmarkHeight = 54 * scale;
+    float wordmarkWidth = wordmarkHeight * wordmark.getWidth() / wordmark.getHeight();
+    float divider = LEFT + wordmarkWidth + 15 * scale;
+    float crestLeft = divider + 16 * scale;
+    float crestHeight = 88 * scale;
+    float crestWidth = crestHeight * crest.getWidth() / crest.getHeight();
+    float centerY = size.getHeight() - center;
+    stream.drawImage(wordmark, LEFT, centerY - wordmarkHeight / 2, wordmarkWidth, wordmarkHeight);
+    rule(divider, center - 25 * scale, divider, center + 25 * scale, BRAND_DIVIDER, scale);
+
+    // Replace just the raster caption with searchable text in the same position.
+    stream.saveGraphicsState();
+    stream.addRect(crestLeft, centerY - crestHeight * .33f, crestWidth, crestHeight);
+    stream.clip();
+    stream.drawImage(crest, crestLeft, centerY - crestHeight / 2, crestWidth, crestHeight);
+    stream.restoreGraphicsState();
+    String caption = "UNIVERSITY OF ZIMBABWE";
+    float captionSize = crestWidth * .79f / measure(caption, bold, 1);
+    text(
+        caption,
+        crestLeft + crestWidth * .105f,
+        center + crestHeight * .4f,
+        bold,
+        captionSize,
+        Color.BLACK);
+    return crestLeft + crestWidth;
   }
 
   void fields(List<Field> fields, float end) throws IOException {

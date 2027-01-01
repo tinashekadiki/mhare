@@ -6,6 +6,12 @@ import java.io.ByteArrayOutputStream;
 import java.time.*;
 import java.util.*;
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.contentstream.operator.Operator;
+import org.apache.pdfbox.cos.COSName;
+import org.apache.pdfbox.cos.COSNumber;
+import org.apache.pdfbox.pdfparser.PDFStreamParser;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,6 +61,7 @@ class ReportPdfTest {
           assertThat(page.getMediaBox().getWidth() > page.getMediaBox().getHeight())
               .isEqualTo(layout == Orientation.LANDSCAPE);
           assertThat(page.getResources().getXObjectNames()).hasSize(2);
+          assertReportLogos(page);
           var reader = new PDFTextStripper();
           reader.setStartPage(i);
           reader.setEndPage(i);
@@ -75,6 +82,36 @@ class ReportPdfTest {
         }
       }
     }
+  }
+
+  private static void assertReportLogos(PDPage page) throws Exception {
+    var tokens = new PDFStreamParser(page).parse();
+    var images = new ArrayList<PDImageXObject>();
+    var positions = new ArrayList<List<Float>>();
+    for (int index = 0; index < tokens.size(); index++) {
+      if (!(tokens.get(index) instanceof Operator op)) continue;
+      if (op.getName().equals("cm")) {
+        positions.add(
+            tokens.subList(index - 6, index).stream()
+                .map(value -> ((COSNumber) value).floatValue())
+                .toList());
+      }
+      if (op.getName().equals("Do")) {
+        images.add(
+            (PDImageXObject) page.getResources().getXObject((COSName) tokens.get(index - 1)));
+      }
+    }
+    assertThat(images).as("header wordmark, crest and original footer wordmark").hasSize(3);
+    assertThat(images.getFirst().getCOSObject()).isSameAs(images.getLast().getCOSObject());
+    assertThat(images.getFirst().getWidth()).isGreaterThan(2 * images.getFirst().getHeight());
+    assertThat(images.get(1).getWidth()).isLessThan(2 * images.get(1).getHeight());
+    var wordmark = positions.getFirst();
+    var crest = positions.get(1);
+    assertThat(wordmark.get(4) + wordmark.get(0)).isLessThan(crest.get(4));
+    assertThat(wordmark.get(5) + wordmark.get(3) / 2)
+        .isCloseTo(crest.get(5) + crest.get(3) / 2, within(.01f));
+    assertThat(wordmark.get(3) / crest.get(3)).isCloseTo(54f / 88, within(.001f));
+    assertThat(positions.getLast()).containsExactly(53f, 0f, 0f, 19.2f, 34.5f, 24f);
   }
 
   @Test
