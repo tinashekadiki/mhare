@@ -119,11 +119,15 @@ describe("Staff background tasks", () => {
         total: 4,
         completed: 1,
       };
-      request.mockResolvedValue({
-        items: [run],
-        totalElements: 1,
-        activeCount: state === "RUNNING" ? 1 : 0,
-      });
+      request.mockImplementation((url: string) =>
+        url.startsWith("/api/reports/runs?")
+          ? result()
+          : {
+              items: [run],
+              totalElements: 1,
+              activeCount: state === "RUNNING" ? 1 : 0,
+            },
+      );
       view = render(["ADMISSIONS_APPLICATION_REVIEW"]);
       await open();
       expect(view.text()).toContain("Intake demand");
@@ -132,25 +136,29 @@ describe("Staff background tasks", () => {
       expect(view.text()).toContain(
         state === "SUCCEEDED" ? "Preview" : state === "FAILED" ? "Review failure" : "View progress",
       );
-      expect(
-        request.mock.calls.every(([url]) => url.startsWith("/api/admissions/reports/runs?")),
-      ).toBe(true);
+      expect(new Set(request.mock.calls.map(([url]) => url.split("?")[0]))).toEqual(
+        new Set(["/api/admissions/reports/runs", "/api/reports/runs"]),
+      );
     },
   );
   it("reopens registration snapshot through the same preview", async () => {
-    request.mockResolvedValue({
-      items: [
-        {
-          id: "request",
-          reportType: "ENROLMENT",
-          status: "COMPLETED",
-          requestedAt: job.createdAt,
-          generatedDocumentId: "doc",
-        },
-      ],
-      totalElements: 1,
-      activeCount: 0,
-    });
+    request.mockImplementation((url: string) =>
+      url.startsWith("/api/reports/runs?")
+        ? result()
+        : {
+            items: [
+              {
+                id: "request",
+                reportType: "ENROLMENT",
+                status: "COMPLETED",
+                requestedAt: job.createdAt,
+                generatedDocumentId: "doc",
+              },
+            ],
+            totalElements: 1,
+            activeCount: 0,
+          },
+    );
     view = render(["STUDENT_RECORDS_REPORT_READ"]);
     await open();
     expect(view.get("a").attributes("href")).toBe("request");
@@ -196,6 +204,7 @@ describe("Staff background tasks", () => {
 
   it("pages interleaved histories using bounded server windows without losing records", async () => {
     request.mockImplementation((url: string) => {
+      if (url.startsWith("/api/reports/runs?")) return result();
       const isImport = url.includes("catalogue-imports");
       const page = Number(new URL(url, "https://example.test").searchParams.get("page"));
       const items = Array.from({ length: 10 }, (_, i) => {
@@ -239,13 +248,13 @@ describe("Staff background tasks", () => {
     );
     view = render(["ACADEMIC_SETUP_UNIT_CREATE", "ADMISSIONS_APPLICATION_REVIEW"]);
     await flushPromises();
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledTimes(3);
     request.mockClear();
     await vi.advanceTimersByTimeAsync(4500);
     expect(request).toHaveBeenCalledOnce();
     expect(request.mock.calls[0]?.[0]).toContain("catalogue-imports");
     await open();
-    expect(request).toHaveBeenCalledTimes(3);
+    expect(request).toHaveBeenCalledTimes(4);
   });
   it("recovers active jobs on login, notifies once on transition and follows the scoped result", async () => {
     request.mockResolvedValue(result([job], 1));

@@ -277,6 +277,8 @@ bindWorkflow(
             /></div
         ></UCard>
         <EmharePaginatedTable
+          report="runs"
+          :report-filters="{ ...periodScope, status: statusFilter }"
           :key="JSON.stringify([periodScope, statusFilter])"
           :data="runs"
           :total-records="totalRecords"
@@ -339,6 +341,8 @@ bindWorkflow(
                 @click="toggleEntries(run.id)"
               />
               <EmharePaginatedTable
+                report="entries"
+                :report-filters="{ recordId: expandedRunId }"
                 v-if="expandedRunId === run.id"
                 :key="run.id"
                 :data="entries"

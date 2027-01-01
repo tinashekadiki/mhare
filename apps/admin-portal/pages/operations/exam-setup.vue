@@ -435,6 +435,8 @@ bindWorkflow(
           :record-count="campus.count('venueTypes')"
         >
           <EmharePaginatedTable
+            report="venueTypes"
+            :report-filters="campusScope"
             :data="register.venueTypes"
             :load-page="campus.loadPage"
             :total-records="campus.count('venueTypes')"
@@ -480,6 +482,8 @@ bindWorkflow(
                 { accessorKey: 'code', header: 'Exam session' },
                 { accessorKey: 'status', header: 'Status' },
               ]"
+              report="examSessions"
+              :report-filters="campusScope"
               :data="register.sessions"
               :total-records="campus.count('sessions')"
               :load-page="campus.loadPage"
@@ -512,6 +516,8 @@ bindWorkflow(
                   <EmharePaginatedTable
                     v-if="expanded === session.id"
                     :data="details.items"
+                    report="slots"
+                    :report-filters="{ parentId: expanded }"
                     :load-page="loadDetailPage"
                     :total-records="details.totalElements"
                     :columns="[{ accessorKey: 'code', header: 'Slot' }]"
@@ -554,6 +560,8 @@ bindWorkflow(
                 { accessorKey: 'code', header: 'Venue' },
                 { accessorKey: 'examinationCapacity', header: 'Capacity' },
               ]"
+              report="venues"
+              :report-filters="campusScope"
               :data="register.venues"
               :total-records="campus.count('venues')"
               :load-page="campus.loadPage"
@@ -586,6 +594,8 @@ bindWorkflow(
                   <EmharePaginatedTable
                     v-if="expanded === venue.id"
                     :data="details.items"
+                    report="availability"
+                    :report-filters="{ parentId: expanded }"
                     :load-page="loadDetailPage"
                     :total-records="details.totalElements"
                     :columns="[{ accessorKey: 'availableFrom', header: 'Availability' }]"
@@ -622,6 +632,8 @@ bindWorkflow(
               { accessorKey: 'moduleCode', header: 'Module requirement' },
               { accessorKey: 'status', header: 'Status' },
             ]"
+            report="requirements"
+            :report-filters="campusScope"
             :data="register.requirements"
             :total-records="campus.count('requirements')"
             :load-page="campus.loadPage"

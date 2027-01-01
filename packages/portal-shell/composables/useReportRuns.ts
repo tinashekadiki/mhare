@@ -21,6 +21,7 @@ export function useReportRuns() {
     source: ReportSource,
     code: string,
     filters: Record<string, string | null> = {},
+    onStarted?: (id: string) => void,
   ) {
     if (starting.value) return;
     starting.value = true;
@@ -37,6 +38,7 @@ export function useReportRuns() {
           body: registration ? { ...filters, reportType: code, outputFormat: "PDF" } : filters,
         },
       );
+      onStarted?.(run.id);
       notifyTasksChanged();
       if (!disposed) await navigateTo(reportPreview(source, run.id));
     } catch (error) {

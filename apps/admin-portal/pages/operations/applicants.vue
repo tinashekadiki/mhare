@@ -463,6 +463,12 @@ onMounted(async () => {
 
         <UCard :ui="{ body: 'p-0' }">
           <EmharePaginatedTable
+            report="applicants"
+            :report-filters="{
+              search,
+              category: categoryFilter === 'ALL' ? undefined : categoryFilter,
+              applicationStatus: statusFilter === 'ALL' ? undefined : statusFilter,
+            }"
             record-kind="applicants"
             :data="registerPage?.content ?? []"
             :columns="columns"

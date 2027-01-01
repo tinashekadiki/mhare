@@ -513,6 +513,8 @@ bindWorkflow(
             :data="payments.items"
             :total-records="payments.total"
             :load-page="payments.loadPage"
+            :report="payments.report"
+            :report-filters="payments.reportFilters"
             :columns="[
               { accessorKey: 'paymentNumber', header: 'Payment' },
               { accessorKey: 'payerName', header: 'Payer and provider' },
@@ -686,6 +688,8 @@ bindWorkflow(
           :data="rates.items"
           :total-records="rates.total"
           :load-page="rates.loadPage"
+          :report="rates.report"
+          :report-filters="rates.reportFilters"
           :loading="loading"
           :columns="[
             { accessorKey: 'sourceCurrencyCode', header: 'Currency' },
@@ -735,6 +739,8 @@ bindWorkflow(
           :data="allocations.items"
           :total-records="allocations.total"
           :load-page="allocations.loadPage"
+          :report="allocations.report"
+          :report-filters="allocations.reportFilters"
           :loading="loading"
           :columns="[
             { accessorKey: 'allocationNumber', header: 'Allocation' },

@@ -626,6 +626,10 @@ bindWorkflow(
               <USelect v-model="uploadedStatusFilter" :items="uploadedStatusItems" class="w-52" />
             </template>
             <EmhareDataTable
+              report="uploads"
+              :report-filters="{
+                status: uploadedStatusFilter === 'ALL' ? undefined : uploadedStatusFilter,
+              }"
               record-kind="uploaded-documents"
               record-column="originalFileName"
               :columns="uploadedColumns"
@@ -700,6 +704,11 @@ bindWorkflow(
               <USelect v-model="officialStatusFilter" :items="officialStatusItems" class="w-48" />
             </template>
             <EmhareDataTable
+              report="official"
+              :report-filters="{
+                status: officialStatusFilter === 'ALL' ? undefined : officialStatusFilter,
+                academicPeriodId: academicPeriodContext.selectedAcademicPeriodId.value,
+              }"
               record-kind="official-documents"
               record-column="documentNumber"
               :columns="officialColumns"

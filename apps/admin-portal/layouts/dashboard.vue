@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import EmhareNotificationInbox from "@emhare/portal-shell/components/shell/EmhareNotificationInbox.vue";
+import { provideTableReports } from "@emhare/portal-shell/composables/useTableReports";
 const auth = useEmhareAuth();
+provideTableReports();
 const route = useRoute();
 const { canAccessNavigationGroup, canAccessNavigationItem, visibleItems } = useOperationsAccess();
 

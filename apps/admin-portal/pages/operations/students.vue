@@ -480,6 +480,7 @@ function emptyPage<T>(): PageSummary<T> {
             </div>
             <div class="overflow-x-auto">
               <EmharePaginatedTable
+                report="students"
                 :data="students.content"
                 :columns="[
                   { accessorKey: 'firstName', header: 'Student' },

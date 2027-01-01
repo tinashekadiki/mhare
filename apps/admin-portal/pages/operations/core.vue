@@ -727,7 +727,15 @@ async function archivePage(page: number, size: number, parameters: Record<string
   const result = await api.request<ReferenceArchivePage>(`${path}?${params}`);
   return { ...result, items: result.items.map((row) => ({ ...row, deleted: true })) };
 }
-const archiveTable = computed(() => ({ totalRecords: archiveTotal.value, loadPage: archivePage }));
+const archiveTable = computed(() => ({
+  totalRecords: archiveTotal.value,
+  loadPage: archivePage,
+  report: countryLookupSelected.value ? "countries" : "lookupValues",
+  reportFilters: {
+    deleted: true,
+    lookupSetId: countryLookupSelected.value ? undefined : selectedCategory.value?.id,
+  },
+}));
 const {
   status: referenceStatus,
   rows: deletedReferenceRecords,
@@ -2467,6 +2475,7 @@ bindCompactAction(
               />
             </template>
             <EmhareDataTable
+              report="users"
               record-kind="platform-users"
               record-column="displayName"
               :columns="userColumns"
@@ -2530,6 +2539,7 @@ bindCompactAction(
               ><UButton icon="i-lucide-plus" label="Create country" @click="createCountry"
             /></template>
             <EmhareDataTable
+              report="countries"
               record-kind="countries"
               record-column="name"
               :columns="countryColumns"
@@ -2563,6 +2573,8 @@ bindCompactAction(
                 @click="createLookupValue"
             /></template>
             <EmhareDataTable
+              report="lookupValues"
+              :report-filters="{ lookupSetId: selectedLookupSetId }"
               record-kind="lookup-values"
               record-column="name"
               :columns="lookupValueColumns"
@@ -2621,6 +2633,7 @@ bindCompactAction(
               />
             </template>
             <EmhareDataTable
+              report="examBodies"
               :columns="examBodyColumns"
               :rows="examBodies"
               :total="examBodyTable.total"
@@ -2653,6 +2666,8 @@ bindCompactAction(
               />
             </template>
             <EmhareDataTable
+              report="subjects"
+              :report-filters="{ level: 'O_LEVEL' }"
               record-kind="qualification-subjects"
               record-column="name"
               :columns="qualificationSubjectColumns"
@@ -2718,6 +2733,8 @@ bindCompactAction(
               />
             </template>
             <EmhareDataTable
+              report="subjects"
+              :report-filters="{ level: 'A_LEVEL' }"
               record-kind="qualification-subjects"
               record-column="name"
               :columns="qualificationSubjectColumns"
@@ -2783,6 +2800,8 @@ bindCompactAction(
               />
             </template>
             <EmhareDataTable
+              report="grades"
+              :report-filters="{ level: 'O_LEVEL' }"
               record-kind="qualification-grade-values"
               record-column="grade"
               :columns="qualificationGradeColumns"
@@ -2833,6 +2852,8 @@ bindCompactAction(
               />
             </template>
             <EmhareDataTable
+              report="grades"
+              :report-filters="{ level: 'A_LEVEL' }"
               record-kind="qualification-grade-values"
               record-column="grade"
               :columns="qualificationGradeColumns"
@@ -2899,6 +2920,7 @@ bindCompactAction(
             </dl>
             <EmhareRegisterPanel title="Workflow tasks" :record-count="workflowTable.total">
               <EmhareDataTable
+                :report="workflowTaskEndpoint"
                 record-kind="workflow-tasks"
                 record-column="taskReference"
                 :columns="workflowColumns"
@@ -2988,6 +3010,7 @@ bindCompactAction(
               :record-count="auditTable.total"
             >
               <EmhareDataTable
+                report="auditEvents"
                 record-kind="audit-events"
                 record-column="occurredAt"
                 :columns="auditColumns"
@@ -3013,6 +3036,7 @@ bindCompactAction(
 
             <EmhareRegisterPanel v-else title="Login sessions" :record-count="loginTable.total">
               <EmhareDataTable
+                report="loginEvents"
                 record-kind="login-events"
                 record-column="occurredAt"
                 :columns="loginColumns"
@@ -3700,6 +3724,8 @@ bindCompactAction(
                     />
                   </template>
                   <EmhareDataTable
+                    report="userLoginEvents"
+                    :report-filters="{ userId: userForm.id }"
                     :columns="userLoginColumns"
                     :rows="userLogins as unknown as Record<string, unknown>[]"
                     :total="userLoginTable.total"

@@ -128,6 +128,8 @@ export function useServerRegister<Resource extends keyof RegisterResources>(
     if (sequence && lastRequest !== requestKey()) void refresh();
   });
   const table = computed(() => ({
+    report: criteria.value ? resource : undefined,
+    reportFilters: criteria.value ?? undefined,
     manualPagination: true,
     serverColumns: true,
     page: page.value,

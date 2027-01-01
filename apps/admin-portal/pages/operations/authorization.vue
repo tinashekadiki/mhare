@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareTableReport from "@emhare/portal-shell/components/reports/EmhareTableReport.vue";
 import {
   defaultBindings,
   missingUnit,
@@ -1246,6 +1247,15 @@ function statusColour(status: string) {
           />
         </form>
         <UCard v-if="activeDataset === 'roles'" :ui="{ body: 'p-0' }">
+          <EmhareTableReport
+            resource="governedRoles"
+            :criteria="{
+              summary: true,
+              search: roleRegister.query.search,
+              ...columnParameters(roleQuery),
+            }"
+            :total="roleRegister.total"
+          />
           <div class="flex flex-wrap items-center justify-between gap-3 p-4">
             <UInput
               v-model="roleRegister.query.search"

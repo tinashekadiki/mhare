@@ -395,6 +395,8 @@ function statusColour(status: ProgressionDecisionSummary["status"]) {
               @click="evidence.toggle(decision.id)"
             />
             <EmharePaginatedTable
+              report="decisionResults"
+              :report-filters="{ parentId: evidence.visibleId.value }"
               v-if="evidence.visibleId.value === decision.id"
               :data="evidence.page.value.items"
               :total-records="evidence.page.value.totalElements"

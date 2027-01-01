@@ -80,6 +80,7 @@ onMounted(load);
       <p v-if="errorMessage" role="alert" class="text-sm text-error">{{ errorMessage }}</p>
       <section class="emhare-panel min-w-0 overflow-hidden" aria-label="Delivery channels">
         <EmharePaginatedTable
+          report="channels"
           :columns="columns"
           :data="rows"
           :loading="busy"

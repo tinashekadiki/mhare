@@ -424,6 +424,8 @@ function tone(value: string) {
         />
         <UCard :ui="{ body: 'p-0' }">
           <EmharePaginatedTable
+            :report="specialisedList ? undefined : 'applications'"
+            :report-filters="Object.fromEntries(filters())"
             :data="rows"
             :columns="[
               ...(!specialisedList && auth.hasPermission('ADMISSIONS_INTAKE_MOVE')

@@ -3,7 +3,8 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { it, expect, vi, beforeEach, afterEach } from "vitest";
 import Preview from "../../components/reports/EmhareReportPreview.vue";
 import type { ReportSource } from "../../utils/report-downloads";
-import { effectScope } from "vue";
+import { effectScope, ref } from "vue";
+import { tableReportsKey } from "../../composables/useTableReports";
 import { useReportRuns } from "../../composables/useReportRuns";
 
 const { getDocument } = vi.hoisted(() => ({ getDocument: vi.fn() }));
@@ -55,10 +56,11 @@ afterEach(() => {
   vi.resetAllMocks();
   vi.unstubAllGlobals();
 });
-async function open(source: ReportSource = "reports") {
+async function open(source: ReportSource = "reports", tables?: object) {
   const view = mount(Preview, {
     props: { source, job: "mine" },
     global: {
+      provide: tables ? { [tableReportsKey as symbol]: tables } : {},
       stubs: {
         UDashboardPanel: { template: '<main><slot name="body"/></main>' },
         UDashboardNavbar: true,
@@ -299,4 +301,28 @@ it("aborts a loading document and a delayed file on exit", async () => {
   data.resolve(pdf);
   await pending;
   expect(click).not.toHaveBeenCalled();
+});
+
+it("returns to the source register, with the requester draft when available", async () => {
+  for (const saved of [true, false]) {
+    const draft = {
+      code: "table-payments",
+      home: "/operations/finance-collections?queue=PENDING",
+      filters: { queue: "PENDING" },
+    };
+    const tables = {
+      drafts: new Map(saved ? [["mine", draft]] : []),
+      returning: ref(),
+      catalogue: ref({ "table-payments": { home: "/operations/finance-collections" } }),
+    };
+    request.mockResolvedValueOnce({ ...run, code: draft.code });
+    const { vm, view } = await open("overview", tables);
+    expect(vm.home).toBe(saved ? draft.home : "/operations/finance-collections");
+    await view
+      .findAll("button")
+      .find((b) => b.text() === "Edit filters")!
+      .trigger("click");
+    expect(tables.returning.value).toEqual(saved ? draft : undefined);
+    view.unmount();
+  }
 });

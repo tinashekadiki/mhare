@@ -12,6 +12,10 @@ export function useFinanceRegister<Row extends { id: string }>(
   const api = useEmhareApi();
   const path = "/api/finance/registers/" + resource;
   const state = shallowReactive({
+    report: resource,
+    get reportFilters() {
+      return scope();
+    },
     items: [] as Row[],
     total: 0,
     counts: {} as Record<string, number>,

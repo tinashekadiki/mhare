@@ -57,7 +57,7 @@ const taskActivityOwner = computed(() => {
   )
     return;
   const user = auth.currentUserProfile.value;
-  const sources = permittedTaskSources(auth.hasPermission);
+  const sources = permittedTaskSources(auth.hasPermission, auth.hasPermissionPrefix);
   if (user && sources.length)
     return [user.user.id, ...sources, ...(user.effectivePermissionCodes ?? [])].join("/");
 });

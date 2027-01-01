@@ -345,6 +345,7 @@ onMounted(refresh);
         class="emhare-panel min-w-0 overflow-hidden"
       >
         <EmharePaginatedTable
+          report="paymentMethods"
           :columns="methodColumns"
           :data="methodRows"
           aria-label="Online payment methods"

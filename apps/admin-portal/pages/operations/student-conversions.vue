@@ -177,6 +177,8 @@ function provisioningTone(status: StudentConversionSummary["financeProvisioningS
           </div>
 
           <EmharePaginatedTable
+            report="conversions"
+            :report-filters="{ status: activeFilter === 'ATTENTION' ? 'FAILED' : activeFilter }"
             v-else
             :data="conversions"
             :total-records="totalElements"

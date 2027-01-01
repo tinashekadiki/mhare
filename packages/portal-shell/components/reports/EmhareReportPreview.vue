@@ -15,6 +15,8 @@ import {
 import { notifyTasksChanged } from "../../utils/task-events";
 import type { RegistrationReportRequestSummary } from "../../types/student-records";
 import EmhareReportSteps from "./EmhareReportSteps.vue";
+import { useTableReports } from "../../composables/useTableReports";
+const tables = useTableReports();
 const props = defineProps<{ source: ReportSource; job: string }>();
 const api = useEmhareApi();
 const router = useRouter();
@@ -32,7 +34,18 @@ const page = ref(1),
   canvas = ref<HTMLCanvasElement>();
 const endpoint = reportEndpoints[props.source];
 const path = endpoint + "/" + encodeURIComponent(props.job);
-const home = computed(() => (run.value ? reportHome(props.source, run.value.code) : "/operations"));
+const home = computed(() => {
+  if (!run.value) return "/operations";
+  const code = run.value.code;
+  if (props.source === "overview" && code.startsWith("table-"))
+    return (
+      tables?.drafts.get(props.job)?.home ?? tables?.catalogue.value[code]?.home ?? "/operations"
+    );
+  return reportHome(props.source, code);
+});
+function editFilters() {
+  if (tables) tables.returning.value = tables.drafts.get(props.job);
+}
 const step = computed(() => (ready.value ? 5 : (run.value?.completed ?? 0)));
 const showRows = computed(
   () => props.source === "reports" && /^[A-Z_]+$/.test(run.value?.code ?? ""),
@@ -231,6 +244,7 @@ onBeforeUnmount(() => {
             color="primary"
             variant="ghost"
             label="Edit filters"
+            @click="editFilters"
           />
           <span v-if="run" class="text-xs text-muted"
             >{{

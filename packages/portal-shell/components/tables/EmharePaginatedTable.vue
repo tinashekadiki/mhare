@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import EmhareTableReport from "../reports/EmhareTableReport.vue";
+import type { RegisterParams } from "../../utils/register-page";
 import EmhareListingColumns from "./EmhareListingColumns.vue";
 import { usePortalListing } from "../../utils/listing-columns";
 import { computed, ref, useSlots, watch } from "vue";
@@ -17,6 +19,8 @@ defineOptions({ inheritAttrs: false });
 
 const props = withDefaults(
   defineProps<{
+    report?: string;
+    reportFilters?: RegisterParams;
     data: any[];
     columns?: any[];
     loading?: boolean;
@@ -273,6 +277,13 @@ const pageSizeItems = computed(() =>
 
 <template>
   <div class="min-w-0 overflow-hidden bg-default" data-emhare-paginated-table>
+    <EmhareTableReport
+      v-if="report"
+      :key="report"
+      :resource="report"
+      :criteria="{ ...parameters, ...reportFilters }"
+      :total="totalRecordCount"
+    />
     <div
       v-if="loadPage || choices.length"
       class="flex flex-wrap items-center justify-end gap-2 p-2"

@@ -993,6 +993,12 @@ function formatDate(value: string | null) {
           </div>
           <div class="overflow-auto rounded-lg border border-muted bg-default">
             <EmharePaginatedTable
+              report="requirementSets"
+              :report-filters="{
+                search,
+                academicYearId: academicYearId === 'ALL' ? undefined : academicYearId,
+                status: status === 'ALL' ? undefined : status,
+              }"
               v-model:page="page"
               v-model:page-size="pageSize"
               :columns="columns"

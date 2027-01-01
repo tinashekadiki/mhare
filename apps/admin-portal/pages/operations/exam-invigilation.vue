@@ -487,6 +487,8 @@ function incidentColour(severity: ExamIncidentSeverity) {
               />
               <template v-else>
                 <EmharePaginatedTable
+                  report="attendance"
+                  :report-filters="{ parentId: sessionId }"
                   :data="attendancePage.items"
                   :total-records="attendancePage.totalElements"
                   :load-page="loadAttendance"

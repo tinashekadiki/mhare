@@ -841,6 +841,8 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
             {{ correction ? "No durations to correct." : "No new records to import." }}
           </p>
           <EmharePaginatedTable
+            report="importRows"
+            :report-filters="{ recordId: jobId }"
             :data="sample"
             :load-page="loadSample"
             :total-records="result.sampleCount"

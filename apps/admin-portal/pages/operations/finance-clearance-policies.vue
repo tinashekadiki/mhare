@@ -221,6 +221,8 @@ bindWorkflow(
           :data="policies.items"
           :total-records="policies.total"
           :load-page="policies.loadPage"
+          :report="policies.report"
+          :report-filters="policies.reportFilters"
           :loading="loading"
           :columns="[
             { accessorKey: 'name', header: 'Policy' },

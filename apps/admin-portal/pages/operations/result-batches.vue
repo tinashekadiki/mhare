@@ -234,6 +234,8 @@ bindWorkflow(
               :aria-expanded="evidence.visibleId.value === batch.id"
               @click="evidence.toggle(batch.id)" />
             <EmharePaginatedTable
+              report="batchResults"
+              :report-filters="{ parentId: evidence.visibleId.value }"
               v-if="evidence.visibleId.value === batch.id"
               :data="evidence.page.value.items"
               :total-records="evidence.page.value.totalElements"

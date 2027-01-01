@@ -219,6 +219,8 @@ bindWorkflow(
             :data="notes.items"
             :total-records="notes.total"
             :load-page="notes.loadPage"
+            :report="notes.report"
+            :report-filters="notes.reportFilters"
             :columns="[
               { accessorKey: 'creditNoteNumber', header: 'Credit note' },
               { accessorKey: 'invoiceNumber', header: 'Original invoice' },
@@ -290,6 +292,8 @@ bindWorkflow(
           :data="reversedAllocations.items"
           :total-records="reversedAllocations.total"
           :load-page="reversedAllocations.loadPage"
+          :report="reversedAllocations.report"
+          :report-filters="reversedAllocations.reportFilters"
           :loading="loading"
           :columns="[
             { accessorKey: 'reversalNumber', header: 'Reversal' },
@@ -315,6 +319,8 @@ bindWorkflow(
           :data="reversedPayments.items"
           :total-records="reversedPayments.total"
           :load-page="reversedPayments.loadPage"
+          :report="reversedPayments.report"
+          :report-filters="reversedPayments.reportFilters"
           :loading="loading"
           :columns="[
             { accessorKey: 'paymentNumber', header: 'Payment' },
