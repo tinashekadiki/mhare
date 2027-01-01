@@ -64,9 +64,9 @@ For example, a Registry registration role can combine `STUDENT_RECORDS_REGISTRAT
 
 ## Which roles are used
 
-**Create user** and **Edit profile → Roles → Add Roles** list published roles. Check the permissions before requesting a role. Roles with the same name can carry different permissions.
+**Create user** and **Roles and access → Assignments** both list published roles. This includes the roles supplied with eMhare, such as Admissions Officer, Faculty Administrator and Registry Officer, and roles published by the institution. Inspect the permissions of the published version before choosing a role. Draft and retired roles are unavailable for new assignments.
 
-On **Core Identity → Users → Edit profile → Roles**, **Active roles** lists the roles currently granting permissions and their scopes. **Direct** means the grant belongs to the person. **Group** shows the full Keycloak path. **Manage direct assignments** lists the requests and assignments available for changes. Other grants can remain active after a removal.
+**Core Identity → Legacy access** shows older records for reference. These grants can still contribute permissions. Revoking a published assignment does not remove a separate legacy grant or group membership. Check both before confirming that access has ended. The Assignments tab lists direct requests for the selected user or group. **My profile** includes roles from effective grants, including group membership.
 
 ## Create a user with roles
 
@@ -79,27 +79,28 @@ On **Core Identity → Users → Edit profile → Roles**, **Active roles** list
 
 ## Assign a role to an existing user
 
-1. Open **Core Identity → Users → Edit profile → Roles**.
-2. Check the existing assignments, including active roles. Use **Effective access** to check the permissions each grants.
-3. Select **Add Roles**, choose a published role and complete any required academic units.
-4. Select **Preview** to review permissions and segregation-of-duties warnings.
-5. Select **Save changes**. An authorised checker reviews the request in **Approvals**. A Sysadmin may decide their own request under the audited override.
+1. In **Core Identity → Users**, select **Manage roles** on the person's row. Alternatively, open **Roles and access → Assignments** and select a user. **Edit profile** only changes account details and status.
+2. Check the displayed assignments and their status before requesting another role.
+3. Select a published role and complete its required academic units.
+4. Open **Version and dates** for temporary access or to pin an approved version. The default follows future published versions.
+5. Select **Preview effective access**. Review the capabilities, scopes and any segregation-of-duties warnings.
+6. Select **Request assignment**. An authorised checker reviews the request in **Approvals**. A Sysadmin can decide their own request under the audited override.
 
 After approval, the assignment becomes effective within its scheduled dates. Services refresh their permission caches within 30 seconds. The Keycloak mapping follows asynchronously.
 
 ## Assign a role to a Keycloak group
 
-1. Open **Roles & Permissions → Access settings → Group assignments**.
+1. Open **Assignments** and choose **Keycloak group**.
 2. Enter the full realm group path, for example `/faculties/computer-engineering/admissions`.
 3. Select **Review assignments** to check existing access. Choose the role, version policy, dates and scopes.
 4. Request the assignment and have an authorised checker approve it. A Sysadmin may approve their own assignment request.
-5. Open the member’s **Edit profile → Effective access** and check the group path and scope.
+5. Inspect a group member under **Effective access** after their next login supplies the `groups` claim.
 
 Renaming or moving a Keycloak group changes its full path. Treat that as an access change: create the new group assignment, verify it, then revoke the old path.
 
 ## Inspect, troubleshoot, and revoke
 
-Open **Edit profile → Effective access** to inspect active permissions. **Granted through** identifies the role and its source. The same permission can appear through both direct and group grants. Search by permission, role, source, group path or scope. Check any conflict warnings above the table.
+Use **Effective access** to answer “Why can this user do this?” It lists the exact role, capability, scope type, scope identifier, conflict warning, and permission epoch used by the application.
 
 Use **Keycloak sync** for projection operations:
 
@@ -110,7 +111,7 @@ Use **Keycloak sync** for projection operations:
 
 Select **Sync to Keycloak** to send every permission, role, published role's permissions and active assignment to Keycloak again, for example after Keycloak was restored or a role was deleted there by hand. Access in eMhare does not change.
 
-To remove a direct assignment, select **Remove** under **Edit profile → Roles**, then **Save changes**. After approval, reopen the profile and check **Effective access** for any remaining grants.
+To remove access, load the principal's assignments, select **Request revocation**, and have an authorised checker approve it. A Sysadmin may decide their own revocation request. Core ends application access and advances the permission epoch in the approval transaction, then queues removal of the Keycloak client role.
 
 ## Operational checks
 
