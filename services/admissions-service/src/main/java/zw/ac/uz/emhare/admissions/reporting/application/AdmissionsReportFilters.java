@@ -14,6 +14,13 @@ final class AdmissionsReportFilters {
       AdmissionsPipelineReportQuery scope, AdmissionsPipelineReportRepository repository) {
     var fields = new ArrayList<Field>();
     add(fields, repository, "intakes", "Intake", scope.intakeId());
+    if (scope.academicUnit() != null)
+      fields.add(new Field("Academic unit", scope.academicUnit().name()));
+    if (scope.applicationStatus() != null) {
+      var status = scope.applicationStatus().name().toLowerCase(Locale.ROOT).replace('_', ' ');
+      fields.add(
+          new Field("Status", Character.toUpperCase(status.charAt(0)) + status.substring(1)));
+    }
     add(fields, repository, "programmes", "Programme", scope.programmeId());
     add(fields, repository, "applicationTypes", "Route", scope.applicationTypeId());
     if (scope.categoryCode() != null) fields.add(new Field("Category", scope.categoryCode()));

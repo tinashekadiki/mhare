@@ -23,6 +23,11 @@ import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.Progr
 @HttpExchange(accept = "application/json")
 public interface AcademicSetupHttpService {
 
+  record ReportUnit(UUID id, UUID parentId, String code, String name) {}
+
+  @GetExchange("/api/academic/lookups/academicUnits?size=100")
+  LookupPage<ReportUnit> reportUnits(@RequestParam("page") int page);
+
   record RouteSelection(
       Set<UUID> programmeLevelIds,
       Set<UUID> programmeTypeIds,

@@ -23,13 +23,29 @@ const errorMessage = ref("");
 const exportErrorMessage = ref("");
 const report = ref<AdmissionsOperationalReport | null>(null);
 
-const filters = ref({
+const initialFilters = {
   intakeId: ALL_FILTER_OPTION_VALUE,
   programmeId: ALL_FILTER_OPTION_VALUE,
   applicationTypeId: ALL_FILTER_OPTION_VALUE,
   categoryCode: ALL_FILTER_OPTION_VALUE,
   genderCode: ALL_FILTER_OPTION_VALUE,
-});
+  applicationStatus: ALL_FILTER_OPTION_VALUE,
+};
+const filters = ref({ ...initialFilters });
+type ReportUnit = { id: string; hasChildren: boolean };
+const units = ref<ReportUnit[]>([]);
+const academicUnitId = computed(() => units.value.at(-1)?.id);
+const unitLevels = computed(
+  () => units.value.length + (units.value.at(-1)?.hasChildren === false ? 0 : 1),
+);
+function selectUnit(index: number, unit?: ReportUnit) {
+  units.value = units.value.slice(0, index);
+  if (unit) units.value.push(unit);
+  filters.value.programmeId = ALL_FILTER_OPTION_VALUE;
+}
+function statusLabel(row: { name: string }) {
+  return row.name;
+}
 
 const reportCode = computed(
   () =>
@@ -65,7 +81,11 @@ type ReportJob = {
   state: string;
   detail?: string;
   format?: string | null;
-  filters?: Partial<typeof filters.value> | null;
+  filters?:
+    | (Partial<typeof filters.value> & {
+        academicUnit?: { path: string[]; hasChildren: boolean } | null;
+      })
+    | null;
 };
 const linkedJob = route.query?.job;
 let openingLink = linkedJob !== undefined;
@@ -160,6 +180,12 @@ async function resumeReport() {
     if (!completed || detached) return;
     unknownFilters.value = openingLink && !completed.filters;
     if (completed.filters) {
+      const unit = completed.filters.academicUnit;
+      if (unit)
+        units.value = unit.path.map((id, index) => ({
+          id,
+          hasChildren: index < unit.path.length - 1 || unit.hasChildren,
+        }));
       for (const key of filterKeys)
         filters.value[key] = completed.filters[key] || ALL_FILTER_OPTION_VALUE;
     }
@@ -365,17 +391,13 @@ function reportQueryParameters() {
   for (const [key, value] of Object.entries(filters.value)) {
     if (value !== ALL_FILTER_OPTION_VALUE) query.set(key, value);
   }
+  if (academicUnitId.value) query.set("academicUnitId", academicUnitId.value);
   return query;
 }
 
 function clearFilters() {
-  filters.value = {
-    intakeId: ALL_FILTER_OPTION_VALUE,
-    programmeId: ALL_FILTER_OPTION_VALUE,
-    applicationTypeId: ALL_FILTER_OPTION_VALUE,
-    categoryCode: ALL_FILTER_OPTION_VALUE,
-    genderCode: ALL_FILTER_OPTION_VALUE,
-  };
+  filters.value = { ...initialFilters };
+  units.value = [];
   void refreshReport();
 }
 
@@ -506,7 +528,14 @@ function exportIcon(format: "XLSX" | "PDF") {
           <section
             v-else
             aria-label="Report filters"
-            class="emhare-panel grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-6"
+            class="emhare-panel grid gap-3 p-4 sm:grid-cols-2"
+            :class="
+              reportCode === 'APPLICANT_REGISTERS'
+                ? unitLevels > 1
+                  ? 'lg:grid-cols-3 xl:grid-cols-5'
+                  : 'lg:grid-cols-3 xl:grid-cols-4'
+                : 'xl:grid-cols-6'
+            "
           >
             <UFormField label="Intake">
               <EmhareRemoteSelect
@@ -530,9 +559,33 @@ function exportIcon(format: "XLSX" | "PDF") {
                 class="w-full"
               />
             </UFormField>
+            <template v-if="reportCode === 'APPLICANT_REGISTERS'">
+              <UFormField
+                v-for="level in unitLevels"
+                :key="units[level - 2]?.id ?? 'root'"
+                :label="level === 1 ? 'Academic unit' : 'Subunit ' + (level - 1)"
+              >
+                <EmhareRemoteSelect
+                  :aria-label="'Academic unit ' + level"
+                  :model-value="units[level - 1]?.id ?? ALL_FILTER_OPTION_VALUE"
+                  resource="/api/admissions/reports/lookups/academicUnits"
+                  :params="{ parentId: units[level - 2]?.id }"
+                  :items="[
+                    {
+                      label: level === 1 ? 'All academic units' : 'All subunits',
+                      value: ALL_FILTER_OPTION_VALUE,
+                    },
+                  ]"
+                  class="w-full min-w-0"
+                  @selected="selectUnit(level - 1, $event)"
+                />
+              </UFormField>
+            </template>
             <UFormField label="Programme">
               <EmhareRemoteSelect
                 v-model="filters.programmeId"
+                aria-label="Programme"
+                :params="{ academicUnitId }"
                 resource="/api/admissions/reports/lookups/programmes"
                 :items="[{ label: 'All Programmes', value: ALL_FILTER_OPTION_VALUE }]"
                 value-key="value"
@@ -559,6 +612,16 @@ function exportIcon(format: "XLSX" | "PDF") {
                 resource="/api/admissions/reports/lookups/genders"
                 :items="[{ label: 'All genders', value: ALL_FILTER_OPTION_VALUE }]"
                 value-key="value"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField v-if="reportCode === 'APPLICANT_REGISTERS'" label="Application status">
+              <EmhareRemoteSelect
+                v-model="filters.applicationStatus"
+                aria-label="Application status"
+                resource="/api/admissions/reports/lookups/statuses"
+                :format-label="statusLabel"
+                :items="[{ label: 'All statuses', value: ALL_FILTER_OPTION_VALUE }]"
                 class="w-full"
               />
             </UFormField>

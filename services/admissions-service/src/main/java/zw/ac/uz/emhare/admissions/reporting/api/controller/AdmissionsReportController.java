@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import zw.ac.uz.emhare.admissions.domain.model.ApplicationStatus;
 import zw.ac.uz.emhare.admissions.reporting.api.model.AdmissionsPipelineReportResponse;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsDetailedExport;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsDetailedExportFormat;
@@ -138,7 +139,13 @@ public class AdmissionsReportController {
       @RequestParam(name = "programmeId", required = false) UUID programmeId,
       @RequestParam(name = "applicationTypeId", required = false) UUID applicationTypeId,
       @RequestParam(name = "categoryCode", required = false) @Size(max = 30) String categoryCode,
+      @RequestParam(name = "academicUnitId", required = false) UUID academicUnitId,
+      @RequestParam(name = "applicationStatus", required = false)
+          ApplicationStatus applicationStatus,
       @RequestParam(name = "genderCode", required = false) @Size(max = 30) String genderCode) {
+    if (reportCode != AdmissionsReportCode.APPLICANT_REGISTERS
+        && (academicUnitId != null || applicationStatus != null))
+      throw new IllegalArgumentException("Unit and status filters require the applicant register.");
     return ResponseEntity.accepted()
         .cacheControl(CacheControl.noStore())
         .body(
@@ -146,7 +153,9 @@ public class AdmissionsReportController {
                 auth.getName(),
                 reportCode,
                 AdmissionsPipelineReportQuery.of(
-                    intakeId, programmeId, applicationTypeId, categoryCode, genderCode)));
+                        intakeId, programmeId, applicationTypeId, categoryCode, genderCode)
+                    .forRegister(
+                        pipelineReportService.unitScope(academicUnitId), applicationStatus)));
   }
 
   @PreAuthorize("@admissionsReportCatalogueService.canRead(authentication, #reportCode)")
@@ -293,6 +302,9 @@ public class AdmissionsReportController {
       @RequestParam(name = "applicationTypeId", required = false) UUID applicationTypeId,
       @RequestParam(name = "categoryCode", required = false) @Size(max = 30) String categoryCode,
       @RequestParam(name = "genderCode", required = false) @Size(max = 30) String genderCode,
+      @RequestParam(name = "academicUnitId", required = false) UUID academicUnitId,
+      @RequestParam(name = "applicationStatus", required = false)
+          ApplicationStatus applicationStatus,
       @RequestParam @Size(max = 10) String format) {
     return ResponseEntity.accepted()
         .cacheControl(CacheControl.noStore())
@@ -300,7 +312,9 @@ public class AdmissionsReportController {
             jobs.detailed(
                 auth.getName(),
                 AdmissionsPipelineReportQuery.of(
-                    intakeId, programmeId, applicationTypeId, categoryCode, genderCode),
+                        intakeId, programmeId, applicationTypeId, categoryCode, genderCode)
+                    .forRegister(
+                        pipelineReportService.unitScope(academicUnitId), applicationStatus),
                 AdmissionsDetailedExportFormat.from(format)));
   }
 }

@@ -163,18 +163,7 @@ SELECT application_record.id AS application_id,
         sql, arguments, "application_record.application_type_id", query.applicationTypeId());
     appendTextFilter(sql, arguments, "applicant.applicant_category_code", query.categoryCode());
     appendTextFilter(sql, arguments, "applicant.gender_code", query.genderCode());
-    if (query.programmeId() != null) {
-      sql.append(
-          """
-           AND EXISTS (
-               SELECT 1 FROM application_programme_choices selected_choice
-                WHERE selected_choice.application_id = application_record.id
-                  AND selected_choice.programme_id = ?
-                  AND selected_choice.deleted_at IS NULL
-           )
-          """);
-      arguments.add(query.programmeId());
-    }
+    appendRegisterScope(sql, arguments, query);
     sql.append(
         """
          GROUP BY application_record.id, application_record.application_number,
@@ -276,11 +265,46 @@ SELECT application_record.id AS application_id,
             AdmissionsPipelineReportRepository::mapFilterOption));
   }
 
-  public record Option(String id, String code, String name) {}
+  // An application may have several ranked choices. Both predicates must match one choice.
+  static void appendRegisterScope(
+      StringBuilder sql, List<Object> args, AdmissionsPipelineReportQuery query) {
+    if (query.applicationStatus() != null) {
+      sql.append(" and application_record.status=?");
+      args.add(query.applicationStatus().name());
+    }
+    if (query.academicUnit() == null && query.programmeId() == null) return;
+    sql.append(
+        " and exists (select 1 from application_programme_choices c where c.application_id=application_record.id and c.deleted_at is null");
+    appendUuidFilter(sql, args, "c.programme_id", query.programmeId());
+    appendUnit(sql, args, query.academicUnit());
+    sql.append(")");
+  }
+
+  private static void appendUnit(
+      StringBuilder sql, List<Object> args, AdmissionsPipelineReportQuery.AcademicUnitScope unit) {
+    if (unit == null) return;
+    sql.append(" and c.owning_academic_unit_id in (")
+        .append(String.join(",", java.util.Collections.nCopies(unit.ids().size(), "?")))
+        .append(")");
+    args.addAll(unit.ids());
+  }
+
+  public record Option(String id, String code, String name, boolean hasChildren) {
+    public Option(String id, String code, String name) {
+      this(id, code, name, false);
+    }
+  }
 
   public record Options(List<Option> items, long totalElements) {}
 
   public Options options(String resource, Map<String, String> params) {
+    return options(resource, params, null);
+  }
+
+  public Options options(
+      String resource,
+      Map<String, String> params,
+      AdmissionsPipelineReportQuery.AcademicUnitScope unit) {
     var page =
         RegisterQuery.page(
             Integer.parseInt(params.getOrDefault("page", "0")),
@@ -296,6 +320,7 @@ SELECT application_record.id AS application_id,
           case "categories" ->
               "p.applicant_category_code, p.applicant_category_code,"
                   + " initcap(replace(p.applicant_category_code,'_',' '))";
+          case "statuses" -> "a.status,a.status,initcap(replace(a.status,'_',' '))";
           case "genders" -> "p.gender_code, p.gender_code, initcap(replace(p.gender_code,'_',' '))";
           default -> throw new IllegalArgumentException("Unknown Admissions report filter.");
         };
@@ -314,6 +339,7 @@ SELECT application_record.id AS application_id,
                 + " from applications a"
                 + joins
                 + " where a.deleted_at is null");
+    appendUnit(sql, args, unit);
     if (params.containsKey("intakeId"))
       appendUuidFilter(sql, args, "a.intake_id", UUID.fromString(params.get("intakeId")));
     sql.append(

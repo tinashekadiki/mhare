@@ -483,6 +483,98 @@ INSERT INTO application_programme_choices (
   }
 
   @Test
+  void registerScopesStatusAndUnitToTheSameRankedChoiceAcrossExports() throws Exception {
+    var type =
+        jdbcTemplate.queryForObject(
+            "select id from application_types where code='UNDERGRAD'", UUID.class);
+    var intake = UUID.randomUUID();
+    var parent = UUID.randomUUID();
+    var child = UUID.randomUUID();
+    var programme = UUID.randomUUID();
+    var law = UUID.randomUUID();
+    for (int i = 0; i < 3; i++) {
+      var app =
+          insertApplication(
+              insertApplicant("LOCAL", "FEMALE", "Student" + i), type, intake, "REF" + i);
+      insertChoice(app, law, 1, "LAW", "Law");
+      if (i < 2) insertChoice(app, programme, 2, "HCS", "Computing");
+      jdbcTemplate.update(
+          "update application_programme_choices set owning_academic_unit_id=? where application_id=? and programme_id=?",
+          child,
+          app,
+          programme);
+      jdbcTemplate.update(
+          "update application_programme_choices set owning_academic_unit_id=? where application_id=? and programme_id=?",
+          UUID.randomUUID(),
+          app,
+          law);
+      if (i != 1) jdbcTemplate.update("update applications set status='SUBMITTED' where id=?", app);
+    }
+    var scope =
+        new AdmissionsPipelineReportQuery.AcademicUnitScope(
+            List.of(parent), true, "Science", List.of(parent, child));
+    var submitted = zw.ac.uz.emhare.admissions.domain.model.ApplicationStatus.SUBMITTED;
+    var query = AdmissionsPipelineReportQuery.empty().forRegister(scope, submitted);
+    var service =
+        new AdmissionsOperationalReportService(
+            operationalRepository, new AdmissionsReportCatalogueService(), null, Clock.systemUTC());
+    var report = service.generate(AdmissionsReportCode.APPLICANT_REGISTERS, query);
+    assertEquals("1", report.metrics().getFirst().value());
+    assertEquals(1, report.rows().size());
+    assertTrue(report.rows().getFirst().getFirst().startsWith("REF0"));
+    assertEquals("1. LAW | 2. HCS", report.rows().getFirst().get(5));
+    assertEquals(1, repository.findDetailedExportRows(query).size());
+    assertEquals(2, repository.options("statuses", java.util.Map.of()).totalElements());
+    assertEquals(
+        "HCS",
+        repository.options("programmes", java.util.Map.of(), scope).items().getFirst().code());
+    assertEquals(1, repository.options("programmes", java.util.Map.of(), scope).totalElements());
+    assertEquals(
+        2,
+        service
+            .generate(
+                AdmissionsReportCode.APPLICANT_REGISTERS,
+                AdmissionsPipelineReportQuery.empty().forRegister(scope, null))
+            .rows()
+            .size());
+    assertEquals(
+        2,
+        service
+            .generate(
+                AdmissionsReportCode.APPLICANT_REGISTERS,
+                AdmissionsPipelineReportQuery.empty().forRegister(null, submitted))
+            .rows()
+            .size());
+    assertEquals(
+        1,
+        repository
+            .findDetailedExportRows(
+                AdmissionsPipelineReportQuery.of(null, programme, null, null, null)
+                    .forRegister(scope, submitted))
+            .size());
+    var mismatched =
+        AdmissionsPipelineReportQuery.of(null, law, null, null, null).forRegister(scope, submitted);
+    assertTrue(operationalRepository.findRows(mismatched).isEmpty());
+    assertTrue(repository.findDetailedExportRows(mismatched).isEmpty());
+    var exports =
+        new AdmissionsOperationalReportExportService(
+            service, Clock.systemUTC(), repository, Optional.empty());
+    try (var doc =
+            Loader.loadPDF(
+                exports.render(report, AdmissionsDetailedExportFormat.PDF, query).content());
+        var sheet =
+            new XSSFWorkbook(
+                new ByteArrayInputStream(
+                    exports
+                        .render(report, AdmissionsDetailedExportFormat.XLSX, query)
+                        .content()))) {
+      var text = new PDFTextStripper().getText(doc);
+      assertTrue(text.contains("Science") && text.contains("Submitted"), text);
+      assertEquals(1, sheet.getSheetAt(0).getLastRowNum());
+    }
+  }
+
+  @Test
   void fourteenApplicationsProduceFourteenRowsAcrossStatusesAndProgrammeChoices() throws Exception {
     var type =
         jdbcTemplate.queryForObject(

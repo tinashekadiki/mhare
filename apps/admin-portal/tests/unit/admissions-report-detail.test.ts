@@ -13,8 +13,8 @@ vi.stubGlobal("definePageMeta", vi.fn());
 describe("Admissions operational report page", () => {
   const FilterSelectStub = defineComponent({
     name: "FilterSelectStub",
-    props: ["items", "modelValue"],
-    emits: ["update:modelValue"],
+    props: ["items", "modelValue", "params", "resource", "formatLabel"],
+    emits: ["update:modelValue", "selected"],
     template: '<div class="filter-select-stub" />',
   });
   const DashboardPanelStub = defineComponent({
@@ -229,6 +229,78 @@ describe("Admissions operational report page", () => {
     );
   });
 
+  it("cascades academic units, clears stale programmes and sends the deepest unit and status to both jobs", async () => {
+    vi.stubGlobal("useRoute", () => ({ params: { reportCode: "applicant-registers" } }));
+    const Page = (await import("../../pages/operations/admissions-reports/[reportCode].vue"))
+      .default;
+    const view = mountReportPage(Page);
+    await flushPromises();
+    const field = (name: string) =>
+      view.findAllComponents(FilterSelectStub).find((c) => c.attributes("aria-label") === name)!;
+    const select = async (level: number, id?: string, hasChildren = false) => {
+      field("Academic unit " + level).vm.$emit("selected", id ? { id, hasChildren } : undefined);
+      await nextTick();
+    };
+    expect(field("Academic unit 1").props("params")).toEqual({ parentId: undefined });
+    await select(1, "faculty", true);
+    expect(field("Academic unit 2").props("params")).toEqual({ parentId: "faculty" });
+    await select(2, "department", true);
+    await select(3, "section");
+    expect(field("Academic unit 4")).toBeUndefined();
+    expect(field("Programme").props("params")).toEqual({ academicUnitId: "section" });
+    field("Programme").vm.$emit("update:modelValue", "p1");
+    expect(field("Application status").props("formatLabel")({ name: "Under review" })).toBe(
+      "Under review",
+    );
+    field("Application status").vm.$emit("update:modelValue", "UNDER_REVIEW");
+    await view
+      .findAll("button")
+      .find((b) => b.text() === "Detailed register PDF")!
+      .trigger("click");
+    await flushPromises();
+    const query = "programmeId=p1&applicationStatus=UNDER_REVIEW&academicUnitId=section";
+    for (const url of ["APPLICANT_REGISTERS/jobs?", "detailed-export/jobs?format=pdf&"])
+      expect(request).toHaveBeenCalledWith("/api/admissions/reports/" + url + query, {
+        method: "POST",
+      });
+    await select(2);
+    expect(field("Academic unit 3")).toBeUndefined();
+    expect(field("Programme").props("modelValue")).toBe("__ALL__");
+    await select(1, "law");
+    expect(field("Academic unit 2")).toBeUndefined();
+    await view.get('[aria-label="Clear report filters"]').trigger("click");
+    await flushPromises();
+    expect(field("Academic unit 1").props("modelValue")).toBe("__ALL__");
+    expect(field("Application status").props("modelValue")).toBe("__ALL__");
+    expect(request).toHaveBeenCalledWith("/api/admissions/reports/APPLICANT_REGISTERS/jobs", {
+      method: "POST",
+    });
+  });
+
+  it("restores the full unit path and status when reopening a saved register", async () => {
+    vi.stubGlobal("useRoute", () => ({
+      params: { reportCode: "applicant-registers" },
+      query: { job: linkedId },
+    }));
+    request.mockResolvedValueOnce({
+      id: linkedId,
+      state: "SUCCEEDED",
+      filters: {
+        applicationStatus: "DRAFT",
+        academicUnit: { path: ["f", "d"], hasChildren: false },
+      },
+    });
+    const Page = (await import("../../pages/operations/admissions-reports/[reportCode].vue"))
+      .default;
+    const view = mountReportPage(Page);
+    await flushPromises();
+    const values = view.findAllComponents(FilterSelectStub).map((c) => c.props("modelValue"));
+    expect(values).toEqual(expect.arrayContaining(["f", "d", "DRAFT"]));
+    expect((view.vm as any).reportQueryParameters().toString()).toBe(
+      "applicationStatus=DRAFT&academicUnitId=d",
+    );
+  });
+
   it("downloads the detailed register for the selected intake with review access", async () => {
     vi.stubGlobal("useRoute", () => ({ params: { reportCode: "applicant-registers" } }));
     const ReportPage = (await import("../../pages/operations/admissions-reports/[reportCode].vue"))
@@ -429,6 +501,7 @@ describe("Admissions operational report page", () => {
       programmeId: "__ALL__",
       applicationTypeId: "__ALL__",
       genderCode: "__ALL__",
+      applicationStatus: "__ALL__",
     });
     expect(sessionStorage.getItem(key)).toBe(pending);
     expect(anchorClick).not.toHaveBeenCalled();

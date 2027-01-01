@@ -130,7 +130,9 @@ SELECT application_record.id AS application_id,
     appendUuid(sql, arguments, "application_record.application_type_id", query.applicationTypeId());
     appendText(sql, arguments, "applicant.applicant_category_code", query.categoryCode());
     appendText(sql, arguments, "applicant.gender_code", query.genderCode());
-    appendUuid(sql, arguments, "programme_choice.programme_id", query.programmeId());
+    if (query.academicUnit() != null || query.applicationStatus() != null)
+      AdmissionsPipelineReportRepository.appendRegisterScope(sql, arguments, query);
+    else appendUuid(sql, arguments, "programme_choice.programme_id", query.programmeId());
     sql.append(
         " ORDER BY applicant.last_name, applicant.first_name,"
             + " applicant.id,application_record.application_number,application_record.id,"

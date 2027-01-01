@@ -198,12 +198,33 @@ class AdmissionsReportControllerTest {
     when(jobs.export("owner", code, id, AdmissionsDetailedExportFormat.PDF)).thenReturn(job);
     when(snapshots.status(id, "owner", code)).thenReturn(job);
     assertEquals(
-        job, controller.start(reader, code, null, null, null, " local ", " female ").getBody());
+        job,
+        controller
+            .start(reader, code, null, null, null, " local ", null, null, " female ")
+            .getBody());
     assertEquals(
         job,
         controller
-            .detailedExport(reader, null, null, null, " local ", " female ", "xlsx")
+            .detailedExport(reader, null, null, null, " local ", " female ", null, null, "xlsx")
             .getBody());
+    var idUnit = UUID.randomUUID();
+    var scope =
+        new AdmissionsPipelineReportQuery.AcademicUnitScope(
+            List.of(idUnit), false, "Science", List.of(idUnit));
+    var status = zw.ac.uz.emhare.admissions.domain.model.ApplicationStatus.SUBMITTED;
+    when(pipelineReportService.unitScope(idUnit)).thenReturn(scope);
+    var register = AdmissionsReportCode.APPLICANT_REGISTERS;
+    controller.start(reader, register, null, null, null, "local", idUnit, status, "female");
+    verify(jobs).prepare("owner", register, query.forRegister(scope, status));
+    controller.detailedExport(reader, null, null, null, "local", "female", idUnit, status, "pdf");
+    verify(jobs)
+        .detailed("owner", query.forRegister(scope, status), AdmissionsDetailedExportFormat.PDF);
+    org.junit.jupiter.api.Assertions.assertThrows(
+        IllegalArgumentException.class,
+        () -> controller.start(reader, code, null, null, null, null, idUnit, null, null));
+    org.junit.jupiter.api.Assertions.assertThrows(
+        IllegalArgumentException.class,
+        () -> controller.start(reader, code, null, null, null, null, null, status, null));
     assertEquals(job, controller.export(reader, code, id, "pdf").getBody());
     assertEquals(job, controller.status(reader, code, id).getBody());
     var params = java.util.Map.of("page", "3");

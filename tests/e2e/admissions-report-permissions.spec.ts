@@ -126,12 +126,37 @@ test("an application reviewer downloads the detailed register from Applicant reg
   await page.route("**/api/admissions/reports/lookups/**", (route) =>
     route.fulfill({ json: { items: [], totalElements: 0 } }),
   );
+  const lookups = "**/api/admissions/reports/lookups/";
+  await page.route(lookups + "academicUnits?**", (route) => {
+    const parent = new URL(route.request().url()).searchParams.get("parentId");
+    const unit =
+      parent === "faculty"
+        ? { id: "dept", name: "Computing", hasChildren: false }
+        : { id: "faculty", name: "Science", hasChildren: true };
+    return route.fulfill({ json: { items: [unit], totalElements: 1 } });
+  });
+  await page.route(lookups + "statuses?**", (route) =>
+    route.fulfill({ json: { items: [{ id: "SUBMITTED", name: "Submitted" }], totalElements: 1 } }),
+  );
+  await page.route(lookups + "programmes?**", (route) => {
+    expect(new URL(route.request().url()).searchParams.get("academicUnitId")).toBe("dept");
+    return route.fulfill({
+      json: { items: [{ id: "hcs", name: "Computer Science" }], totalElements: 1 },
+    });
+  });
+  let scoped = false;
   const rows = Array.from({ length: 14 }, (_, index) => [
     "A" + String(index + 1).padStart(7, "0"),
     index < 7 ? "SUBMITTED" : "DRAFT",
     index < 7 ? "1. HCS | 2. LAW" : "",
   ]);
   const jobs = "**/api/admissions/reports/APPLICANT_REGISTERS/jobs";
+  const filters = { academicUnitId: "dept", applicationStatus: "SUBMITTED", programmeId: "hcs" };
+  await page.route(jobs + "?**", (route) => {
+    expect(Object.fromEntries(new URL(route.request().url()).searchParams)).toEqual(filters);
+    scoped = true;
+    return route.fulfill({ json: { id: "snapshot", state: "SUCCEEDED" } });
+  });
   await page.route(jobs, (route) =>
     route.fulfill({ json: { id: "snapshot", state: "SUCCEEDED" } }),
   );
@@ -148,22 +173,26 @@ test("an application reviewer downloads the detailed register from Applicant reg
         },
         generatedAt: "2026-12-01T12:00:00Z",
         metrics: [
-          { label: "Applications", value: "14" },
-          { label: "Applicants", value: "14" },
+          { label: "Applications", value: scoped ? "7" : "14" },
+          { label: "Applicants", value: scoped ? "7" : "14" },
         ],
         columns: [
           { key: "applicationNumber", label: "Application" },
           { key: "status", label: "Current status" },
           { key: "programmes", label: "Programme choices" },
         ],
-        rows,
-        totalElements: rows.length,
+        rows: scoped ? rows.slice(0, 7) : rows,
+        totalElements: scoped ? 7 : rows.length,
         chart: [],
         notes: [],
       },
     }),
   );
-  await page.route("**/api/admissions/reports/detailed-export/jobs?format=pdf", (route) => {
+  await page.route("**/api/admissions/reports/detailed-export/jobs?format=pdf**", (route) => {
+    expect(Object.fromEntries(new URL(route.request().url()).searchParams)).toEqual({
+      format: "pdf",
+      ...filters,
+    });
     expect(route.request().method()).toBe("POST");
     return route.fulfill({ status: 202, json: { id: "detail", state: "QUEUED" } });
   });
@@ -179,6 +208,18 @@ test("an application reviewer downloads the detailed register from Applicant reg
   await expect(table.getByRole("cell", { name: /^A[0-9]{7}$/ })).toHaveCount(14);
   await expect(table.getByText("1. HCS | 2. LAW", { exact: true })).toHaveCount(7);
   await expect(page.getByText("Report rows", { exact: true })).toHaveCount(0);
+  for (const [label, option] of [
+    ["Academic unit 1", "Science"],
+    ["Academic unit 2", "Computing"],
+    ["Programme", "Computer Science"],
+    ["Application status", "Submitted"],
+  ] as const) {
+    await page.getByLabel(label, { exact: true }).first().click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+  }
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page.getByText("7 rows", { exact: true })).toBeVisible();
+  await expect(table.getByRole("cell", { name: /^A[0-9]{7}$/ })).toHaveCount(7);
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Detailed register PDF" }).click({ timeout: 30000 });
   expect((await download).suggestedFilename()).toMatch(/^admissions-application-register-.*\.pdf$/);
