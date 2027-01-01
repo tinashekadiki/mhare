@@ -126,6 +126,11 @@ test("an application reviewer downloads the detailed register from Applicant reg
   await page.route("**/api/admissions/reports/lookups/**", (route) =>
     route.fulfill({ json: { items: [], totalElements: 0 } }),
   );
+  const rows = Array.from({ length: 14 }, (_, index) => [
+    "A" + String(index + 1).padStart(7, "0"),
+    index < 7 ? "SUBMITTED" : "DRAFT",
+    index < 7 ? "1. HCS | 2. LAW" : "",
+  ]);
   const jobs = "**/api/admissions/reports/APPLICANT_REGISTERS/jobs";
   await page.route(jobs, (route) =>
     route.fulfill({ json: { id: "snapshot", state: "SUCCEEDED" } }),
@@ -142,10 +147,17 @@ test("an application reviewer downloads the detailed register from Applicant reg
           variants: [],
         },
         generatedAt: "2026-12-01T12:00:00Z",
-        metrics: [],
-        columns: [{ key: "application", label: "Application" }],
-        rows: [["A001"]],
-        totalElements: 1,
+        metrics: [
+          { label: "Applications", value: "14" },
+          { label: "Applicants", value: "14" },
+        ],
+        columns: [
+          { key: "applicationNumber", label: "Application" },
+          { key: "status", label: "Current status" },
+          { key: "programmes", label: "Programme choices" },
+        ],
+        rows,
+        totalElements: rows.length,
         chart: [],
         notes: [],
       },
@@ -162,6 +174,11 @@ test("an application reviewer downloads the detailed register from Applicant reg
     route.fulfill({ contentType: "application/pdf", body: "%PDF-1.4\n%%EOF" }),
   );
   await page.goto("/operations/admissions-reports/applicant-registers");
+  await expect(page.getByText("14 rows", { exact: true })).toBeVisible({ timeout: 30000 });
+  const table = page.getByLabel("Admissions report results table");
+  await expect(table.getByRole("cell", { name: /^A[0-9]{7}$/ })).toHaveCount(14);
+  await expect(table.getByText("1. HCS | 2. LAW", { exact: true })).toHaveCount(7);
+  await expect(page.getByText("Report rows", { exact: true })).toHaveCount(0);
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Detailed register PDF" }).click({ timeout: 30000 });
   expect((await download).suggestedFilename()).toMatch(/^admissions-application-register-.*\.pdf$/);

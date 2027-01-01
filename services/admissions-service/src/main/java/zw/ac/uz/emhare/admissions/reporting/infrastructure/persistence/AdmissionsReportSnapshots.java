@@ -346,8 +346,14 @@ public class AdmissionsReportSnapshots {
             Integer.parseInt(params.getOrDefault("size", "25")));
     // Earlier snapshots may still contain the internal applicant number. Exclude it from
     // columns, searches and rows before serving the register or preparing an export.
+    boolean applicantRegister = code == AdmissionsReportCode.APPLICANT_REGISTERS;
+    // Older jobs stored a separate row per overlapping register, with the application
+    // number in cells[2]. Collapse these before filtering, counting or paging.
+    boolean legacyRegister =
+        applicantRegister && metadata.columns().getFirst().key().equals("register");
     var visible =
         IntStream.range(0, metadata.columns().size())
+            .filter(index -> !legacyRegister || index != 0)
             .filter(index -> !"applicantNumber".equals(metadata.columns().get(index).key()))
             .boxed()
             .toList();
@@ -359,18 +365,19 @@ public class AdmissionsReportSnapshots {
             .map(key -> "cells[" + (visible.get(Integer.parseInt(key)) + 1) + "] c" + key)
             .collect(Collectors.joining(","));
     String source =
-        " from (select id report_id,"
+        " from (select "
+            + (legacyRegister ? "distinct on (cells[2]) " : "")
+            + "id report_id,"
             + projection
-            + " from admissions_report_cells where job_id=? and not partial) d where true "
+            + " from admissions_report_cells where job_id=? and not partial"
+            + (legacyRegister ? " order by cells[2],id" : "")
+            + ") d where true "
             + query.where();
     var args = new ArrayList<Object>();
     args.add(id);
     args.addAll(query.values());
     long count = db.queryForObject("select count(*)" + source, Long.class, args.toArray());
-    String order =
-        code == AdmissionsReportCode.APPLICANT_REGISTERS
-            ? " order by c0,c2,report_id"
-            : " order by report_id";
+    String order = applicantRegister ? " order by c1,c0,report_id" : " order by report_id";
     if (params.containsKey("sort")) {
       String key = "c" + params.get("sort");
       String direction =
@@ -400,11 +407,15 @@ public class AdmissionsReportSnapshots {
     return new Results(
         metadata.definition(),
         metadata.generatedAt(),
-        metadata.metrics(),
+        applicantRegister
+            ? metadata.metrics().stream()
+                .filter(metric -> !metric.label().equals("Report rows"))
+                .toList()
+            : metadata.metrics(),
         columns,
         rows,
         metadata.chart(),
-        metadata.notes(),
+        legacyRegister ? List.of() : metadata.notes(),
         count);
   }
 }

@@ -9,7 +9,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -34,11 +33,6 @@ import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.Admission
 public class AdmissionsOperationalReportService {
 
   private static final Set<String> ACCEPTED_STATUSES = Set.of("ACCEPTED", "CONVERTED");
-  private static final Set<String> SELECTED_STATUSES =
-      Set.of("ADMITTED", "OFFERED", "ACCEPTED", "CONVERTED");
-  private static final Set<String> REJECTED_STATUSES = Set.of("NOT_ELIGIBLE", "REJECTED");
-  private static final Set<String> FINAL_NOT_SELECTED_STATUSES =
-      Set.of("NOT_ELIGIBLE", "REJECTED", "DECLINED", "WITHDRAWN");
 
   private final AdmissionsOperationalReportRepository repository;
   private final AdmissionsReportCatalogueService catalogueService;
@@ -336,29 +330,24 @@ public class AdmissionsOperationalReportService {
       AdmissionsReportDefinition definition,
       Instant generatedAt,
       List<AdmissionsOperationalReportRow> evidence) {
-    List<List<String>> rows = new ArrayList<>();
-    applications(evidence)
-        .values()
-        .forEach(
-            applicationRows -> {
-              AdmissionsOperationalReportRow application = applicationRows.getFirst();
-              Set<String> registers = registerMembership(application, applicationRows);
-              String programmes = programmeSummary(applicationRows);
-              for (String register : registers) {
-                rows.add(
-                    List.of(
-                        register,
-                        application.applicationNumber(),
-                        application.applicantName(),
-                        display(application.intakeCode()),
-                        display(application.applicationTypeCode()),
-                        application.applicationStatus(),
-                        programmes,
-                        instant(application.submittedAt())));
-              }
-            });
-    rows.sort(
-        Comparator.comparing((List<String> row) -> row.get(0)).thenComparing(row -> row.get(2)));
+    var rows =
+        applications(evidence).values().stream()
+            .map(
+                choices -> {
+                  var application = choices.getFirst();
+                  return List.of(
+                      application.applicationNumber(),
+                      application.applicantName(),
+                      display(application.intakeCode()),
+                      display(application.applicationTypeCode()),
+                      application.applicationStatus(),
+                      programmeSummary(choices),
+                      instant(application.submittedAt()));
+                })
+            .sorted(
+                Comparator.comparing((List<String> row) -> row.get(1))
+                    .thenComparing(List::getFirst))
+            .toList();
     return report(
         definition,
         generatedAt,
@@ -366,27 +355,14 @@ public class AdmissionsOperationalReportService {
         rows,
         List.of(),
         columns(
-            "register",
-            "Register",
-            "applicationNumber",
-            "Application",
-            "applicant",
-            "Applicant",
-            "intake",
-            "Intake",
-            "route",
-            "Route",
-            "status",
-            "Current status",
-            "programmes",
-            "Programme choices",
-            "submittedAt",
-            "Submitted at"),
-        List.of(
-            "A record may appear in more than one operational register where the named business"
-                + " views overlap.",
-            "Selected is decision-backed (admitted or later); accepted requires an accepted offer"
-                + " response or converted state."));
+            "applicationNumber", "Application",
+            "applicant", "Applicant",
+            "intake", "Intake",
+            "route", "Route",
+            "status", "Current status",
+            "programmes", "Programme choices",
+            "submittedAt", "Submitted at"),
+        List.of());
   }
 
   private AdmissionsOperationalReport specialCategories(
@@ -751,27 +727,6 @@ public class AdmissionsOperationalReportService {
                 .computeIfAbsent(row.applicationId(), ignored -> new ArrayList<>())
                 .add(row));
     return applications;
-  }
-
-  private static Set<String> registerMembership(
-      AdmissionsOperationalReportRow application, List<AdmissionsOperationalReportRow> rows) {
-    Set<String> registers = new LinkedHashSet<>();
-    String status = application.applicationStatus();
-    if (!"DRAFT".equals(status)) registers.add("Applied");
-    if ("DRAFT".equals(status)) registers.add("Applying");
-    if (Set.of("SUBMITTED", "PAYMENT_PENDING", "INCOMPLETE").contains(status))
-      registers.add("Unconfirmed");
-    boolean decided = rows.stream().anyMatch(row -> row.decision() != null);
-    if (!decided
-        && !SELECTED_STATUSES.contains(status)
-        && !FINAL_NOT_SELECTED_STATUSES.contains(status)) {
-      registers.add("Not yet selected");
-    }
-    if (SELECTED_STATUSES.contains(status)) registers.add("Selected");
-    if (ACCEPTED_STATUSES.contains(status)) registers.add("Accepted");
-    if (REJECTED_STATUSES.contains(status)) registers.add("Rejected");
-    if (FINAL_NOT_SELECTED_STATUSES.contains(status)) registers.add("Not selected");
-    return registers;
   }
 
   private static String programmeSummary(List<AdmissionsOperationalReportRow> rows) {

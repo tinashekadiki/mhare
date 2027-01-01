@@ -2,8 +2,14 @@ package zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.io.ByteArrayInputStream;
+import java.time.Clock;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,8 +24,11 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import zw.ac.uz.emhare.admissions.reporting.api.controller.AdmissionsReportController;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsDetailedExport;
+import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsDetailedExportFormat;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsOperationalReport;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsOperationalReport.Column;
+import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsOperationalReportExportService;
+import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsOperationalReportService;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsPipelineReportQuery;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsReportCatalogueService;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsReportCode;
@@ -474,6 +483,53 @@ INSERT INTO application_programme_choices (
   }
 
   @Test
+  void fourteenApplicationsProduceFourteenRowsAcrossStatusesAndProgrammeChoices() throws Exception {
+    var type =
+        jdbcTemplate.queryForObject(
+            "SELECT id FROM application_types WHERE code='UNDERGRAD'", UUID.class);
+    var intake = UUID.randomUUID();
+    for (int index = 0; index < 14; index++) {
+      var applicant = insertApplicant("LOCAL", "FEMALE", "Same Name");
+      var application = insertApplication(applicant, type, intake, "R" + index);
+      if (index < 7) {
+        insertChoice(application, UUID.randomUUID(), 2, "LAW", "Law");
+        insertChoice(application, UUID.randomUUID(), 1, "HCS", "Computing");
+        jdbcTemplate.update("UPDATE applications SET status='SUBMITTED' WHERE id=?", application);
+      }
+    }
+    var service =
+        new AdmissionsOperationalReportService(
+            operationalRepository, new AdmissionsReportCatalogueService(), null, Clock.systemUTC());
+    var code = AdmissionsReportCode.APPLICANT_REGISTERS;
+    var query = AdmissionsPipelineReportQuery.empty();
+    var report = service.generate(code, query);
+    assertEquals(14, report.rows().size());
+    assertEquals(14, report.rows().stream().map(List::getFirst).distinct().count());
+    assertEquals(7, report.rows().stream().filter(row -> row.get(4).equals("DRAFT")).count());
+    assertEquals(
+        7, report.rows().stream().filter(row -> row.get(5).equals("1. HCS | 2. LAW")).count());
+    assertTrue(report.notes().isEmpty());
+    assertEquals("14", report.metrics().getFirst().value());
+
+    var exports =
+        new AdmissionsOperationalReportExportService(
+            service, Clock.systemUTC(), repository, Optional.empty());
+    var excel = exports.render(report, AdmissionsDetailedExportFormat.XLSX, query);
+    var pdf = exports.render(report, AdmissionsDetailedExportFormat.PDF, query);
+    try (var workbook = new XSSFWorkbook(new ByteArrayInputStream(excel.content()));
+        var document = Loader.loadPDF(pdf.content())) {
+      var sheet = workbook.getSheetAt(0);
+      assertEquals(14, sheet.getLastRowNum());
+      var text = new PDFTextStripper().getText(document);
+      for (int index = 0; index < report.rows().size(); index++) {
+        var reference = report.rows().get(index).getFirst();
+        assertEquals(reference, sheet.getRow(index + 1).getCell(0).getStringCellValue());
+        assertEquals(1, text.split(reference, -1).length - 1, reference);
+      }
+    }
+  }
+
+  @Test
   void olderRegisterSnapshotsOmitInternalReferencesBeforeFilteringAndDownloading() {
     var jobs =
         new AdmissionsReportSnapshots(jdbcTemplate, new tools.jackson.databind.ObjectMapper());
@@ -489,24 +545,31 @@ INSERT INTO application_programme_choices (
                 new Column("register", "Register"),
                 new Column("applicationNumber", "Application"),
                 new Column("applicantNumber", "Applicant number"),
-                new Column("applicant", "Applicant")),
+                new Column("applicant", "Applicant"),
+                new Column("status", "Current status")),
             List.of(),
             List.of(),
             List.of());
-    jobs.add(job.id(), code, List.of(List.of("Applied", "APP-1", "A987654", "Example Person")));
+    jobs.add(
+        job.id(),
+        code,
+        List.of(
+            List.of("Applied", "APP-1", "A987654", "Example Person", "ACCEPTED"),
+            List.of("Accepted", "APP-1", "A987654", "Example Person", "ACCEPTED")));
     jobs.complete(job.id(), layout, 1, 1, false);
     var page = jobs.page(job.id(), "officer", code, java.util.Map.of());
     assertEquals(
-        List.of("register", "applicationNumber", "applicant"),
+        List.of("applicationNumber", "applicant", "status"),
         page.columns().stream().map(Column::key).toList());
-    assertEquals(List.of("Applied", "APP-1", "Example Person"), page.rows().getFirst());
+    assertEquals(1, page.totalElements());
+    assertEquals(List.of("APP-1", "Example Person", "ACCEPTED"), page.rows().getFirst());
     assertEquals(
         0,
         jobs.page(job.id(), "officer", code, java.util.Map.of("search", "A987654"))
             .totalElements());
     assertEquals(
         1,
-        jobs.page(job.id(), "officer", code, java.util.Map.of("filter.2", "Example"))
+        jobs.page(job.id(), "officer", code, java.util.Map.of("filter.1", "Example"))
             .totalElements());
   }
 
@@ -523,7 +586,7 @@ INSERT INTO application_programme_choices (
             new zw.ac.uz.emhare.admissions.integration.StudentRecordsReportingClient
                 .RegistrationOutcomeResult(true, List.of(), null));
     var service =
-        new zw.ac.uz.emhare.admissions.reporting.application.AdmissionsOperationalReportService(
+        new AdmissionsOperationalReportService(
             operationalRepository,
             new zw.ac.uz.emhare.admissions.reporting.application.AdmissionsReportCatalogueService(),
             student,
@@ -586,6 +649,9 @@ INSERT INTO application_programme_choices (
         assertEquals(105L, page.chart().getFirst().value());
       }
       if (code.name().equals("APPLICANT_REGISTERS")) {
+        assertEquals(105L, page.totalElements());
+        assertEquals("105", page.metrics().getFirst().value());
+        assertEquals(2, page.metrics().size());
         var filtered =
             jobs.page(
                 job.id(),
@@ -598,7 +664,7 @@ INSERT INTO application_programme_choices (
                     "1",
                     "search",
                     "Person",
-                    "filter.1",
+                    "filter.0",
                     "REPT-",
                     "sort",
                     "1"));

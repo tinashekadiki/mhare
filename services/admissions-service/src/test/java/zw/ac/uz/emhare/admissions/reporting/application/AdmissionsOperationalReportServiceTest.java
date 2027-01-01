@@ -147,7 +147,7 @@ class AdmissionsOperationalReportServiceTest {
   }
 
   @Test
-  void registersAndSpecialCategoriesExposeOverlappingNamedBusinessViews() {
+  void applicantRegisterUsesOneCurrentStatusAndSpecialCategoriesStayIndependent() {
     UUID applicationId = UUID.randomUUID();
     AdmissionsOperationalReportRow acceptedDisabled =
         row(applicationId, UUID.randomUUID(), 1, "FEMALE", "ACCEPTED", "ADMIT", "ACCEPTED");
@@ -169,9 +169,12 @@ class AdmissionsOperationalReportServiceTest {
       assertThat(view.rows())
           .allSatisfy(row -> assertThat(row).doesNotContain(acceptedDisabled.applicantNumber()));
     }
+    assertThat(registers.columns())
+        .extracting(AdmissionsOperationalReport.Column::key)
+        .doesNotContain("register");
     assertThat(registers.rows())
-        .extracting(values -> values.getFirst())
-        .contains("Applied", "Selected", "Accepted");
+        .singleElement()
+        .satisfies(row -> assertThat(row.get(4)).isEqualTo("ACCEPTED"));
     assertThat(special.rows())
         .extracting(values -> values.getFirst())
         .contains(
@@ -368,9 +371,8 @@ class AdmissionsOperationalReportServiceTest {
             AdmissionsReportCode.APPLICANT_REGISTERS, AdmissionsPipelineReportQuery.empty());
 
     assertThat(report.rows())
-        .extracting(List::getFirst)
-        .contains(
-            "Applying", "Applied", "Unconfirmed", "Not yet selected", "Rejected", "Not selected");
+        .extracting(values -> values.get(4))
+        .containsExactlyInAnyOrder("DRAFT", "SUBMITTED", "REJECTED", "WITHDRAWN");
   }
 
   @Test
