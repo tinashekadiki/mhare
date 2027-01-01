@@ -2405,14 +2405,20 @@ class AdmissionsWorkflowTasksPostgresqlTest {
               .andReturn()
               .getResponse();
       if (extension.equals("csv"))
-        assertThat(file.getContentAsString()).contains("Computing 1").doesNotContain("Computing 2");
+        assertThat(file.getContentAsString())
+            .contains("Computing 1")
+            .doesNotContain("Computing 2", "Reviewed by", "Selected by", "Signature");
       else
         try (var workbook =
             new org.apache.poi.xssf.usermodel.XSSFWorkbook(
                 new java.io.ByteArrayInputStream(file.getContentAsByteArray()))) {
-          assertThat(workbook.getSheetAt(0).getLastRowNum())
-              .isEqualTo(
-                  (int) workbook.getSheetAt(0).getPaneInformation().getHorizontalSplitPosition());
+          var sheet = workbook.getSheetAt(0);
+          int firstRecord = sheet.getPaneInformation().getHorizontalSplitPosition();
+          assertThat(sheet.getCTWorksheet().getAutoFilter().getRef())
+              .endsWith(":I" + (firstRecord + 1));
+          assertThat(sheet.getRow(firstRecord + 2).getCell(3).toString()).isEqualTo("Signature");
+          assertThat(sheet.getRow(firstRecord + 3).getCell(0).toString()).isEqualTo("Reviewed by");
+          assertThat(sheet.getRow(firstRecord + 4).getCell(0).toString()).isEqualTo("Selected by");
         }
     }
     // ADR-0035: rank is advisory, so the programmes are decided out of order.

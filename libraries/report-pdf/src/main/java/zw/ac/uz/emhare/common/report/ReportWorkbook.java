@@ -7,6 +7,7 @@ import java.util.*;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.util.Units;
+import org.apache.poi.xssf.streaming.SXSSFSheet;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.apache.poi.xssf.usermodel.*;
 
@@ -59,10 +60,13 @@ public final class ReportWorkbook {
       sheet.setActiveCell(new org.apache.poi.ss.util.CellAddress(headings + 1, 0));
       if (!headers.isEmpty())
         sheet.setAutoFilter(new CellRangeAddress(headings, index, 0, headers.size() - 1));
+      // The panel belongs to the printed report, never to the sortable or repeating range.
+      if (!report.signatories().isEmpty()) signaturePanel(sheet, index + 2, report.signatories());
       sheet.setRepeatingRows(new CellRangeAddress(0, headings, -1, -1));
       sheet
           .getPrintSetup()
           .setLandscape(report.orientation() == ReportHeader.Orientation.LANDSCAPE);
+      sheet.getPrintSetup().setPaperSize(PrintSetup.A4_PAPERSIZE);
       sheet.setFitToPage(true);
       sheet.getPrintSetup().setFitWidth((short) 1);
       sheet.getPrintSetup().setFitHeight((short) 0);
@@ -201,6 +205,51 @@ public final class ReportWorkbook {
     cell.setCellStyle(style);
     cell.setCellValue(value);
     sheet.addMergedRegion(new CellRangeAddress(index, index, 0, last));
+  }
+
+  private static void signaturePanel(
+      SXSSFSheet sheet, int firstRow, List<ReportHeader.Signatory> signers) {
+    var book = sheet.getWorkbook().getXSSFWorkbook();
+    boolean manual = ReportSignatureRows.manual(signers);
+    // Reserve five worksheet columns. The manual Name field also uses the designation space.
+    for (int i = 1; i < 5; i++)
+      sheet.setColumnWidth(i, Math.max(sheet.getColumnWidth(i), 20 * 256));
+    var labels = book.createCellStyle();
+    labels.setFont(font(book, NAVY, 11));
+    labels.setVerticalAlignment(VerticalAlignment.CENTER);
+    labels.setBorderTop(BorderStyle.THIN);
+    labels.setTopBorderColor(new XSSFColor(RULE, null));
+
+    var details = book.createCellStyle();
+    details.setWrapText(true);
+    details.setVerticalAlignment(VerticalAlignment.CENTER);
+    var writingLine = book.createCellStyle();
+    writingLine.cloneStyleFrom(details);
+    writingLine.setBorderBottom(BorderStyle.THIN);
+    writingLine.setBottomBorderColor(new XSSFColor(MUTED, null));
+    writingLine.setBorderLeft(BorderStyle.THIN);
+    writingLine.setLeftBorderColor(new XSSFColor(RULE, null));
+
+    var rows = new ArrayList<List<String>>();
+    rows.add(ReportSignatureRows.headings(manual));
+    for (var signer : signers) rows.add(ReportSignatureRows.fields(signer, manual));
+    for (int i = 0; i < rows.size(); i++) {
+      var row = sheet.createRow(firstRow + i);
+      row.setHeightInPoints(i == 0 ? 24 : 42);
+      var fields = rows.get(i);
+      int column = 0;
+      for (int field = 0; field < fields.size(); field++) {
+        var value = fields.get(field);
+        var style = i == 0 ? labels : value.isBlank() ? writingLine : details;
+        var cell = row.createCell(column++);
+        cell.setCellStyle(style);
+        cell.setCellValue(spreadsheetSafe(value));
+        if (manual && field == 1) {
+          row.createCell(column++).setCellStyle(style);
+          sheet.addMergedRegion(new CellRangeAddress(row.getRowNum(), row.getRowNum(), 1, 2));
+        }
+      }
+    }
   }
 
   private static CellStyle headerStyle(Workbook workbook) {

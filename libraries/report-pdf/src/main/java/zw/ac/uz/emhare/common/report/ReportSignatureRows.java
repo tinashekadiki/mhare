@@ -17,21 +17,30 @@ final class ReportSignatureRows {
     }
   }
 
+  static boolean manual(List<Signatory> signers) {
+    return signers.stream().allMatch(s -> s.name().isBlank() && s.office().isBlank());
+  }
+
+  static List<String> headings(boolean manual) {
+    return manual
+        ? List.of("", "Name", "Signature", "Date")
+        : List.of("Role", "Name", "Designation", "Signature", "Date");
+  }
+
+  static List<String> fields(Signatory signer, boolean manual) {
+    return manual
+        ? List.of(signer.role(), "", "", "")
+        : List.of(signer.role(), signer.name(), signer.office(), "", "");
+  }
+
   ReportSignatureRows(ReportPage page, List<Signatory> signers) throws IOException {
     this.page = page;
-    boolean manual = signers.stream().allMatch(s -> s.name().isBlank() && s.office().isBlank());
-    if (manual) {
-      labels = List.of("", "Name", "Signature", "Date");
-      edges = new float[] {0, .16f, .55f, .84f, 1};
-    } else {
-      labels = List.of("Role", "Name", "Designation", "Signature", "Date");
-      edges = new float[] {0, .16f, .42f, .69f, .89f, 1};
-    }
+    boolean manual = manual(signers);
+    labels = headings(manual);
+    edges =
+        manual ? new float[] {0, .16f, .55f, .84f, 1} : new float[] {0, .16f, .42f, .69f, .89f, 1};
     for (var signer : signers) {
-      var values =
-          manual
-              ? List.of(signer.role(), "", "", "")
-              : List.of(signer.role(), signer.name(), signer.office(), "", "");
+      var values = fields(signer, manual);
       var cells = new ArrayList<List<String>>();
       int lines = 1;
       for (int i = 0; i < values.size(); i++) {

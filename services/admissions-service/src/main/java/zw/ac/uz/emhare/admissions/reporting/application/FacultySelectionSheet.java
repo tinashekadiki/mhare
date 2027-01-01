@@ -291,19 +291,18 @@ from sittings group by application_id
     var code = AdmissionsReportCode.SELECTION_SCHEDULES;
     var now = Instant.now();
     if (unit == null && units.size() == 1) unit = units.iterator().next();
-    var selectedUnit = unit;
+    var signers = List.copyOf(signatories.resolve(code.name(), now, unit));
     var sheet = new FacultySelectionPdf(rows, ranks);
     return format -> {
       try {
         var fileName = sheet.fileName();
         return format == AdmissionsDetailedExportFormat.PDF
-            ? new AdmissionsDetailedExport(
-                sheet.render(now, signatories.resolve(code.name(), now, selectedUnit)),
-                "application/pdf",
-                fileName)
+            ? new AdmissionsDetailedExport(sheet.render(now, signers), "application/pdf", fileName)
             : spreadsheet(rows)
                 .generate(
-                    fileName.substring(0, fileName.lastIndexOf('.')), format, sheet.header(now));
+                    fileName.substring(0, fileName.lastIndexOf('.')),
+                    format,
+                    sheet.header(now).withSignatories(signers));
       } catch (IOException failure) {
         throw new IllegalStateException("Could not generate the selection sheet.", failure);
       }

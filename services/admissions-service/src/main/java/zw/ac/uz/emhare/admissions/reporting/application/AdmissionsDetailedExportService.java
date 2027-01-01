@@ -68,32 +68,38 @@ public class AdmissionsDetailedExportService {
     Instant generatedAt = Instant.now(clock);
     List<AdmissionsDetailedExportRow> rows = reportRepository.findDetailedExportRows(query);
     var labels = AdmissionsReportFilters.labels(query, reportRepository);
+    var signers =
+        List.copyOf(
+            signatories
+                .map(policy -> policy.resolve("DETAILED_APPLICATION_REGISTER", generatedAt, query))
+                .orElseGet(List::of));
     return format -> {
       AdmissionsReportJobs.checkLimit(format, rows.size());
       String stem =
           "admissions-applications-" + FILE_TIMESTAMP.withZone(clock.getZone()).format(generatedAt);
       if (format == AdmissionsDetailedExportFormat.PDF)
         return new AdmissionsDetailedExport(
-            pdf(rows, generatedAt, query, labels), "application/pdf", stem + ".pdf");
+            pdf(rows, generatedAt, labels, signers), "application/pdf", stem + ".pdf");
       return new AdmissionsSpreadsheet<>(
               "Applications", List.of(HEADERS), rows, AdmissionsDetailedExportService::values)
           .generate(
               stem,
               format,
               ReportHeader.snapshot(
-                  "Admissions application register",
-                  Orientation.LANDSCAPE,
-                  generatedAt,
-                  generatedAt,
-                  labels));
+                      "Admissions application register",
+                      Orientation.LANDSCAPE,
+                      generatedAt,
+                      generatedAt,
+                      labels)
+                  .withSignatories(signers));
     };
   }
 
   private byte[] pdf(
       List<AdmissionsDetailedExportRow> rows,
       Instant generatedAt,
-      AdmissionsPipelineReportQuery query,
-      List<Field> labels) {
+      List<Field> labels,
+      List<Signatory> signers) {
     var register = new AdmissionsApplicationRegister(rows, labels);
     var header =
         ReportHeader.snapshot(
@@ -102,12 +108,7 @@ public class AdmissionsDetailedExportService {
                 generatedAt,
                 generatedAt,
                 register.filters())
-            .withSignatories(
-                signatories
-                    .map(
-                        policy ->
-                            policy.resolve("DETAILED_APPLICATION_REGISTER", generatedAt, query))
-                    .orElseGet(List::of));
+            .withSignatories(signers);
     var output = new ReportOutput();
     try {
       ReportPdf.write(header, output, register::draw);
