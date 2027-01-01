@@ -91,6 +91,7 @@ public final class FacultySelection {
       String programmeFilter) {
     public Specification<Application> applications() {
       return (root, query, builder) -> {
+        if (!central(profile) && units(profile).isEmpty()) return builder.disjunction();
         var reviews = query.subquery(UUID.class);
         var review = reviews.from(AcademicReview.class);
         reviews.select(review.get("application").get("id")).where(visibleReview(builder, review));
