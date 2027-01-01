@@ -15,10 +15,11 @@ const version = {
   scopeSlots: [{ slotKey: "faculty", scopeType: "ACADEMIC_UNIT", required: true }],
   grants: [{}],
 };
-async function setup(items: any[] = [role], fail = false) {
+async function setup(items: any[] = [role], fail = false, confirmAction = vi.fn()) {
+  vi.stubGlobal("useEmhareConfirm", () => ({ confirmAction }));
   const request = vi.fn(async (path: string) => {
     if (fail) throw Error("unavailable");
-    if (path.includes("governedAssignments")) return { items, totalElements: items.length };
+    if (path.includes("directAssignments")) return { items, totalElements: items.length };
     if (path.includes("governedRoleVersions")) return { items: [version] };
     return { items: [{ id: "science", name: "Science" }] };
   });
@@ -111,7 +112,7 @@ it("shows pending, inactive and scheduled assignments without edit actions", asy
     "Expired",
   ])
     expect(wrapper.text()).toContain(label);
-  expect(wrapper.findAll("button").map((b) => b.text())).toEqual(["Add Roles"]);
+  expect(wrapper.findAll("button").map((b) => b.text())).toEqual(["Add Roles", "Remove"]);
 });
 it("retains existing scope and dates until changed, including a pinned version", async () => {
   const { wrapper, click, state, request } = await setup([
@@ -231,4 +232,55 @@ it("ignores a delayed preview when the proposed assignment is discarded", async 
   pending.resolve({ conflicts: [{ message: "Stale conflict" }], grants: [] });
   await flushPromises();
   expect(wrapper.text()).not.toContain("Stale conflict");
+});
+
+it("stages every kind of direct removal and keeps pending grants read only", async () => {
+  const { wrapper, click, state, request } = await setup([
+    {
+      ...role,
+      originalOnly: true,
+      id: "officer",
+      roleName: "Admissions Officer",
+      scopeBindings: { scope: "INSTITUTION" },
+    },
+    role,
+    { ...role, originalOnly: true, id: "pending", pendingAction: "REVOKE_ASSIGNMENT" },
+  ]);
+  expect(request.mock.calls[0]![0]).toContain("userId=user");
+  const actions = () => wrapper.findAll("button").map((b) => b.text());
+  expect(actions().filter((label) => label === "Edit")).toHaveLength(1);
+  expect(actions().filter((label) => label === "Remove")).toHaveLength(2);
+  await click("Remove");
+  expect(state()).toMatchObject({ originalRemovals: ["officer"], removals: [], invalid: false });
+  await click("Undo");
+  expect(state().originalRemovals ?? []).toEqual([]);
+  await click("Remove");
+  await click("Remove");
+  expect(state()).toMatchObject({
+    originalRemovals: ["officer"],
+    removals: ["assignment"],
+    selections: [],
+  });
+});
+it("confirms bulk removal, skips pending and past assignments and allows undo", async () => {
+  const confirmAction = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  const { wrapper, click, state } = await setup(
+    [
+      role,
+      { ...role, id: "officer", originalOnly: true },
+      { ...role, id: "pending", pendingAction: "EDIT_ASSIGNMENT" },
+      { ...role, id: "past", status: "REVOKED" },
+    ],
+    false,
+    confirmAction,
+  );
+  await click("Remove all");
+  expect(state().removals).toEqual([]);
+  await click("Remove all");
+  expect(confirmAction).toHaveBeenCalledTimes(2);
+  expect(state()).toMatchObject({ originalRemovals: ["officer"], removals: ["assignment"] });
+  expect(wrapper.text()).not.toContain("Remove all");
+  await click("Undo");
+  expect(state().removals).toEqual([]);
+  expect(state().originalRemovals).toEqual(["officer"]);
 });

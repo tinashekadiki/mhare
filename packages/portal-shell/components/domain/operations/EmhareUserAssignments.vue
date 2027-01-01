@@ -23,6 +23,7 @@ type Assignment = {
   startsAt: string;
   endsAt?: string;
   pendingAction?: string;
+  originalOnly?: boolean;
 };
 type Row = {
   key: string;
@@ -39,6 +40,7 @@ type Row = {
 const props = defineProps<{ userId: string; showEmpty: boolean }>();
 const emit = defineEmits<{ change: [state: UserRoleChanges] }>();
 const api = useEmhareApi();
+const { confirmAction } = useEmhareConfirm();
 const rows = ref<Row[]>([]);
 const units = ref<Record<string, string>>({});
 const loading = ref(false);
@@ -50,7 +52,7 @@ let sequence = 0;
 let generation = 0;
 function rowFor(original?: Assignment): Row {
   return {
-    key: original?.id ?? "new-" + ++sequence,
+    key: original?.originalOnly ? "original-" + original.id : (original?.id ?? "new-" + ++sequence),
     original,
     mode: original ? "view" : "edit",
     roleId: original?.roleBundleId ?? "",
@@ -79,8 +81,8 @@ async function load(index: number) {
   try {
     const result = await requestRegisterPage<Assignment>(
       api,
-      "/api/core/registers/governedAssignments",
-      { principalType: "USER", principalReference: props.userId, page: index, size: pageSize },
+      "/api/core/registers/directAssignments",
+      { userId: props.userId, page: index, size: pageSize },
     );
     const ids = result.items
       .flatMap((row) => Object.values(row.scopeBindings))
@@ -165,9 +167,11 @@ function issue(row: Row) {
 const changed = computed(() => rows.value.filter((row) => row.mode !== "view"));
 const draft = computed<UserRoleChanges>(() => {
   const edits = changed.value.filter((row) => row.mode === "edit");
+  const removals = changed.value.filter((row) => row.mode === "remove").map((row) => row.original!);
   return {
     invalid: edits.some((row) => !!issue(row)),
-    removals: changed.value.filter((row) => row.mode === "remove").map((row) => row.original!.id),
+    removals: removals.filter((item) => !item.originalOnly).map((item) => item.id),
+    originalRemovals: removals.filter((item) => item.originalOnly).map((item) => item.id),
     selections: edits
       .filter(
         (row) =>
@@ -243,6 +247,23 @@ function status(row: Row) {
   }
   return item.status === "REVOKED" ? "Revoked" : "Rejected";
 }
+function canRemove(row: Row) {
+  return row.mode === "view" && ["Active", "Scheduled"].includes(status(row));
+}
+const removableRows = computed(() => rows.value.filter(canRemove));
+async function removeAll() {
+  const targets = removableRows.value;
+  if (
+    await confirmAction({
+      title: "Mark direct assignments for removal?",
+      text: `Mark ${targets.length} assignments on this page. Save changes to submit them for approval.`,
+      confirmButtonText: "Mark for removal",
+      destructive: true,
+    })
+  ) {
+    for (const row of targets) row.mode = "remove";
+  }
+}
 </script>
 <template>
   <section
@@ -260,6 +281,13 @@ function status(row: Row) {
           Save changes to submit role updates for approval.
         </p>
       </div>
+      <UButton
+        v-if="!loading && !failed && !changed.length && removableRows.length > 1"
+        :label="total > pageSize ? 'Remove all on page' : 'Remove all'"
+        color="error"
+        variant="ghost"
+        @click="removeAll"
+      />
       <UButton
         icon="i-lucide-plus"
         label="Add Roles"
@@ -405,8 +433,9 @@ function status(row: Row) {
             size="sm"
             @click="undo(row)"
           />
-          <template v-else-if="status(row) === 'Active'">
+          <template v-else-if="canRemove(row)">
             <UButton
+              v-if="!row.original?.originalOnly && status(row) === 'Active'"
               label="Edit"
               icon="i-lucide-pencil"
               variant="ghost"

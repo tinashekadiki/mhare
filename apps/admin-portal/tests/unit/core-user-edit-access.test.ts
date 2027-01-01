@@ -77,7 +77,12 @@ describe("Core user edit access assignments", () => {
     const viewModel = wrapper.vm as unknown as {
       editUser: (row: Record<string, unknown>) => Promise<void>;
       saveUser: () => Promise<void>;
-      pendingRoles: { invalid: boolean; selections: unknown[]; removals: string[] };
+      pendingRoles: {
+        invalid: boolean;
+        selections: unknown[];
+        removals: string[];
+        originalRemovals?: string[];
+      };
       userForm: { displayName: string };
       drawerSubmitDisabled: boolean;
     };
@@ -115,6 +120,21 @@ describe("Core user edit access assignments", () => {
     expect(request).toHaveBeenCalledWith(`/api/core/users/${userId}/access-changes`, {
       method: "POST",
       body: { profile: null, changes: { selections: [], removals: ["assignment"] } },
+    });
+    await viewModel.editUser(row);
+    viewModel.pendingRoles = {
+      invalid: false,
+      selections: [],
+      removals: [],
+      originalRemovals: ["officer"],
+    };
+    await viewModel.saveUser();
+    expect(request).toHaveBeenCalledWith(`/api/core/users/${userId}/access-changes`, {
+      method: "POST",
+      body: {
+        profile: null,
+        changes: { selections: [], removals: [], originalRemovals: ["officer"] },
+      },
     });
     await viewModel.editUser(row);
     viewModel.userForm.displayName = "New name";

@@ -1843,7 +1843,7 @@ async function saveUser() {
     editingExistingUser &&
     canAssignRoles.value &&
     changes &&
-    (changes.selections.length || changes.removals.length);
+    (changes.selections.length || changes.removals.length || changes.originalRemovals?.length);
   if (submitRoles && changes) {
     const profile = currentProfile();
     await api.request(`/api/core/users/${userForm.id}/access-changes`, {
@@ -1855,7 +1855,11 @@ async function saveUser() {
           profile.status === originalProfile.status
             ? null
             : profile,
-        changes: { selections: changes.selections, removals: changes.removals },
+        changes: {
+          selections: changes.selections,
+          removals: changes.removals,
+          originalRemovals: changes.originalRemovals,
+        },
       },
     });
   } else if (userForm.id) {

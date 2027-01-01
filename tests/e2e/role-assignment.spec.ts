@@ -225,31 +225,50 @@ test("Edit user stages direct assignments and saves once using the published rol
       items = [{ id: user.id, code: user.displayName, name: user.email }];
     if (path === "lookups/governedRoles" || path === "registers/governedRoles") items = [role];
     if (path === "registers/governedRoleVersions") items = [version];
-    if (
-      !directOnly &&
-      path === "registers/governedAssignments" &&
-      url.searchParams.get("principalReference") === user.id
-    )
-      items = [
-        {
-          id: "existing",
-          roleBundleId: "other-role",
-          roleName: "Operations officer",
-          roleCode: "OPERATIONS",
-          status: "ACTIVE",
-          startsAt: "2026-05-01T00:00:00Z",
-          scopeBindings: { institution: "INSTITUTION" },
-        },
-        {
-          id: "request-1",
-          roleCode: "REGISTRY",
-          roleName: "Registry officer",
-          status: "PENDING_APPROVAL",
-          scopeBindings: { institution: "INSTITUTION" },
-          startsAt: "2026-09-01T08:00:00Z",
-          versionPolicy: "FLOATING",
-        },
-      ];
+    if (path === "registers/directAssignments" && url.searchParams.get("userId") === user.id)
+      items = directOnly
+        ? [
+            {
+              id: "officer",
+              originalOnly: true,
+              roleBundleId: "admissions",
+              roleCode: "ADMISSIONS_OFFICER",
+              roleName: "Admissions Officer",
+              status: "ACTIVE",
+              startsAt: "2025-01-01T00:00:00Z",
+              scopeBindings: { scope: "INSTITUTION" },
+            },
+          ]
+        : [
+            {
+              id: "existing",
+              roleBundleId: "other-role",
+              roleName: "Operations officer",
+              roleCode: "OPERATIONS",
+              status: "ACTIVE",
+              startsAt: "2026-05-01T00:00:00Z",
+              scopeBindings: { institution: "INSTITUTION" },
+            },
+            {
+              id: "additional",
+              roleBundleId: "admissions",
+              originalOnly: true,
+              roleCode: "ADMISSIONS_OFFICER",
+              roleName: "Admissions Officer",
+              status: "ACTIVE",
+              startsAt: "2025-01-01T00:00:00Z",
+              scopeBindings: { scope: "INSTITUTION" },
+            },
+            {
+              id: "request-1",
+              roleCode: "REGISTRY",
+              roleName: "Registry officer",
+              status: "PENDING_APPROVAL",
+              scopeBindings: { institution: "INSTITUTION" },
+              startsAt: "2026-09-01T08:00:00Z",
+              versionPolicy: "FLOATING",
+            },
+          ];
     if (path === "lookups/roles" || path?.includes("role-assignments")) classicRequests.push(path);
     return route.fulfill({ json: { items, totalElements: items.length } });
   });
@@ -291,7 +310,10 @@ test("Edit user stages direct assignments and saves once using the published rol
   await expect(editor.getByLabel("Display name")).toHaveValue(user.displayName);
   expect(detailRequests).toEqual([]);
   await expect(editor.getByRole("tab", { name: "Roles" })).toHaveAttribute("aria-selected", "true");
-  const officer = editor.getByRole("row").filter({ hasText: "Admissions Officer" });
+  const officer = editor
+    .getByRole("region", { name: /^(Active roles|Effective access)$/ })
+    .getByRole("row")
+    .filter({ hasText: "Admissions Officer" });
   await expect(officer).toContainText("Direct");
   await expect(editor.getByText("Legacy", { exact: true })).toHaveCount(0);
   await expect(officer).toContainText("Institution-wide");
@@ -301,7 +323,30 @@ test("Edit user stages direct assignments and saves once using the published rol
   await expect(officer).toContainText("Approve admission offers");
   await expect(officer).toContainText("Direct");
   await expect(editor.getByText("Legacy", { exact: true })).toHaveCount(0);
-  await editor.getByRole("button", { name: "Cancel" }).click();
+  await editor.getByRole("tab", { name: "Roles", exact: true }).click();
+  const directGrant = editor
+    .getByRole("table", { name: "Assignments" })
+    .getByRole("row")
+    .filter({ hasText: "Admissions Officer" });
+  await expect(directGrant).toContainText("Institution-wide");
+  await expect(directGrant.getByRole("button", { name: "Edit" })).toHaveCount(0);
+  const removeOfficer = directGrant.getByRole("button", { name: "Remove" });
+  await removeOfficer.click();
+  await expect(directGrant).toContainText("To remove");
+  await directGrant.getByRole("button", { name: "Undo" }).click();
+  await removeOfficer.click();
+  expect(writes).toEqual([]);
+  await editor.getByRole("button", { name: "Save changes" }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0]).toEqual({
+    path: "users/" + user.id + "/access-changes",
+    body: {
+      profile: null,
+      changes: { selections: [], removals: [], originalRemovals: ["officer"] },
+    },
+  });
+  await page.locator(".swal2-confirm").click();
+  writes.length = 0;
   directOnly = false;
   await edit.click();
   await expect(editor.getByText("Group · /staff/registry")).toBeVisible();
@@ -349,7 +394,11 @@ test("Edit user stages direct assignments and saves once using the published rol
   await editor.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(editor.getByLabel("Ends at (optional)")).toBeVisible();
   await editor.getByRole("button", { name: "Undo" }).click();
-  await editor.getByRole("button", { name: "Remove", exact: true }).click();
+  await editor.getByRole("button", { name: "Remove all", exact: true }).click();
+  await page.getByRole("button", { name: "Mark for removal" }).click();
+  await expect(editor.getByText("To remove", { exact: true })).toHaveCount(2);
+  await expect(editor.getByText("Pending approval", { exact: true })).toBeVisible();
+  await editor.getByRole("button", { name: "Undo" }).first().click();
   await editor.getByRole("button", { name: "Undo" }).click();
   await editor.getByRole("button", { name: "Cancel" }).click();
   await page.goto(userRecordUrl!);
@@ -363,7 +412,11 @@ test("Edit user stages direct assignments and saves once using the published rol
   await page.getByRole("option", { name: /Application reviewer/ }).click();
   await editor.getByText("Select academic unit").click();
   await page.getByRole("option", { name: /Faculty of Science/ }).click();
-  await editor.getByRole("button", { name: "Remove", exact: true }).click();
+  await editor
+    .getByRole("row")
+    .filter({ hasText: "Operations officer" })
+    .getByRole("button", { name: "Remove", exact: true })
+    .click();
   await expect(page.getByRole("listbox")).toHaveCount(0);
   await editor.getByLabel("Display name").click();
   await editor.getByLabel("Display name").fill("Tariro Example");
