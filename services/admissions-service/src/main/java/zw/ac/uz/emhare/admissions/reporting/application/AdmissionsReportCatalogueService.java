@@ -85,20 +85,13 @@ public class AdmissionsReportCatalogueService {
               "Applicant summaries"),
           report(
               AdmissionsReportCode.OFFER_LETTERS,
-              "Offer letters",
-              "Governed offer-letter operations",
-              "Generate, publish, download and email current versioned offer letters through the"
-                  + " offer workspace.",
-              List.of("PDF", "EMAIL"),
-              "Local",
-              "International",
-              "Undergraduate",
-              "Postgraduate",
-              "Transfer",
-              "Single generation",
-              "Bulk generation",
-              "Print",
-              "Email"));
+              "Offer status",
+              "Offer status register",
+              "Check publication, delivery and applicant responses for recorded offers.",
+              List.of("SCREEN", "CSV", "XLSX", "PDF"),
+              "Offer publication",
+              "Email delivery",
+              "Applicant responses"));
 
   public List<AdmissionsReportDefinition> catalogue() {
     return CATALOGUE;

@@ -28,6 +28,8 @@ class AdmissionsReportJobsTest {
       assertEquals(id, jobs.prepare("me", code, AdmissionsPipelineReportQuery.empty()).id());
       verify(storage, timeout(1500))
           .fail(eq(id), argThat(message -> !message.contains("personal")));
+      when(storage.status(id, "me", AdmissionsReportCode.OFFER_LETTERS))
+          .thenReturn(new Job(id, "FAILED", null, null));
       assertThrows(
           IllegalArgumentException.class,
           () ->
@@ -57,7 +59,7 @@ class AdmissionsReportJobsTest {
     var jobs = new AdmissionsReportJobs(storage, reports, exporter, details);
     var id = UUID.randomUUID();
     var origin = UUID.randomUUID();
-    var family = AdmissionsReportCode.APPLICATION_DEMAND;
+    var family = AdmissionsReportCode.OFFER_LETTERS;
     var format = AdmissionsDetailedExportFormat.XLSX;
     var first =
         new AdmissionsOperationalReport.Results(
@@ -90,14 +92,6 @@ class AdmissionsReportJobsTest {
     when(storage.page(origin, "owner", family, Map.of("size", "100", "page", "1")))
         .thenReturn(second);
     try {
-      assertThrows(
-          IllegalArgumentException.class,
-          () ->
-              jobs.export(
-                  "owner",
-                  AdmissionsReportCode.OFFER_LETTERS,
-                  origin,
-                  AdmissionsDetailedExportFormat.CSV));
       assertThrows(
           IllegalArgumentException.class, () -> jobs.export("owner", family, origin, format));
       assertThrows(

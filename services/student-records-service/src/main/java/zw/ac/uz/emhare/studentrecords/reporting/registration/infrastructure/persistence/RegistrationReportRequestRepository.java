@@ -11,6 +11,8 @@ import zw.ac.uz.emhare.studentrecords.reporting.registration.domain.model.Regist
  */
 public interface RegistrationReportRequestRepository
     extends JpaRepository<RegistrationReportRequest, UUID> {
+  Optional<RegistrationReportRequest> findByIdAndRequestedByUserId(UUID id, UUID requestedByUserId);
+
   interface PendingSnapshot {
     UUID getId();
 

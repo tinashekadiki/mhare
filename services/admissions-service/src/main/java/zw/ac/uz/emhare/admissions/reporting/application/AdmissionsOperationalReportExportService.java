@@ -45,17 +45,14 @@ public class AdmissionsOperationalReportExportService {
       AdmissionsDetailedExportFormat format,
       AdmissionsPipelineReportQuery filters) {
     AdmissionsReportCode reportCode = report.definition().code();
-    if (reportCode == AdmissionsReportCode.OFFER_LETTERS) {
-      throw new IllegalArgumentException(
-          "Offer-letter PDFs and emails must be generated from the governed offer-letter"
-              + " workspace.");
-    }
     String formatCode = format.name();
     if (!report.definition().formats().contains(formatCode)) {
       throw new IllegalArgumentException(formatCode + " is not enabled for this report family.");
     }
     String stem =
-        reportCode.name().toLowerCase(Locale.ROOT).replace('_', '-')
+        (reportCode == AdmissionsReportCode.OFFER_LETTERS
+                ? "offer-status"
+                : reportCode.name().toLowerCase(Locale.ROOT).replace('_', '-'))
             + "-"
             + FILE_TIME.withZone(clock.getZone()).format(report.generatedAt());
     if (format == AdmissionsDetailedExportFormat.PDF)

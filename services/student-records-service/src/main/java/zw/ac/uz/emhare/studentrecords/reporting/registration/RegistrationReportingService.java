@@ -96,6 +96,15 @@ public class RegistrationReportingService {
     return summary(request);
   }
 
+  @Transactional(readOnly = true)
+  public ReportRequestSummary job(UUID actor, UUID id) {
+    return requests
+        .findByIdAndRequestedByUserId(id, actor)
+        .map(this::summary)
+        .orElseThrow(
+            () -> new IllegalArgumentException("Registration report request was not found."));
+  }
+
   public record JobPage(List<ReportRequestSummary> items, long totalElements, long activeCount) {}
 
   @Transactional(readOnly = true)

@@ -87,6 +87,9 @@ class StudentRecordsWorkflowControllersTest {
     var page = new RegistrationReportingService.JobPage(List.of(), 0, 1);
     when(service.jobs(user.actorId(), 1, 10, "zip")).thenReturn(page);
     assertSame(page, controller.jobs(user.authentication(), 1, 10, "zip"));
+    var id = UUID.randomUUID();
+    when(service.job(user.actorId(), id)).thenReturn(exportSummary);
+    assertSame(exportSummary, controller.job(user.authentication(), id));
     assertSame(exportSummary, controller.requestExport(user.authentication(), export));
   }
 

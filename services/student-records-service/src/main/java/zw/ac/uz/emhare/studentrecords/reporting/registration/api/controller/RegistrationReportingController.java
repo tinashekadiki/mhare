@@ -9,6 +9,7 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -65,6 +66,12 @@ public class RegistrationReportingController {
       @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size,
       @RequestParam java.util.Map<String, String> params) {
     return service.requests(actor(authentication), page, size, params);
+  }
+
+  @RequiresPermission(value = "STUDENT_RECORDS_REPORT_READ", name = "Student records report read")
+  @GetMapping("/jobs/{id}")
+  public ReportRequestSummary job(Authentication authentication, @PathVariable UUID id) {
+    return service.job(actor(authentication), id);
   }
 
   @RequiresPermission(value = "STUDENT_RECORDS_REPORT_READ", name = "Student records report read")

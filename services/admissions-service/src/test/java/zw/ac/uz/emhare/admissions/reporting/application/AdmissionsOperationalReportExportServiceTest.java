@@ -1,7 +1,6 @@
 package zw.ac.uz.emhare.admissions.reporting.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -271,19 +270,29 @@ class AdmissionsOperationalReportExportServiceTest {
   }
 
   @Test
-  void keepsOfferLetterPdfAndEmailInsideTheGovernedOfferWorkspace() {
-    when(reportService.generate(
-            AdmissionsReportCode.OFFER_LETTERS, AdmissionsPipelineReportQuery.empty()))
-        .thenReturn(report(AdmissionsReportCode.OFFER_LETTERS, "OFF-001", "Published"));
-
-    assertThatThrownBy(
-            () ->
-                exportService.export(
-                    AdmissionsReportCode.OFFER_LETTERS,
-                    AdmissionsPipelineReportQuery.empty(),
-                    AdmissionsDetailedExportFormat.PDF))
-        .isInstanceOf(IllegalArgumentException.class)
-        .hasMessageContaining("governed offer-letter workspace");
+  void exportsOfferStatusRowsWithoutGeneratingLetters() throws Exception {
+    var code = AdmissionsReportCode.OFFER_LETTERS;
+    var query = AdmissionsPipelineReportQuery.empty();
+    when(reportService.generate(code, query)).thenReturn(report(code, "OFF-001", "Published"));
+    for (var format : AdmissionsDetailedExportFormat.values()) {
+      var file = exportService.export(code, query, format);
+      assertThat(file.fileName()).startsWith("offer-status-");
+      switch (format) {
+        case PDF -> {
+          try (var pdf = Loader.loadPDF(file.content())) {
+            assertThat(new PDFTextStripper().getText(pdf)).contains("OFF-001", "Published");
+          }
+        }
+        case CSV ->
+            assertThat(new String(file.content(), java.nio.charset.StandardCharsets.UTF_8))
+                .contains("OFF-001", "Published");
+        case XLSX -> {
+          try (var book = new XSSFWorkbook(new ByteArrayInputStream(file.content()))) {
+            assertThat(book.getSheetAt(0).getRow(1).getCell(0).toString()).isEqualTo("OFF-001");
+          }
+        }
+      }
+    }
   }
 
   @Test

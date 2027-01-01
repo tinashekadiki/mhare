@@ -114,8 +114,6 @@ public class AdmissionsReportJobs {
       AdmissionsReportCode code,
       UUID reportId,
       AdmissionsDetailedExportFormat format) {
-    if (code == AdmissionsReportCode.OFFER_LETTERS)
-      throw new IllegalArgumentException("Export format unavailable for this report.");
     var source = snapshots.status(reportId, owner, code);
     if (!source.state().equals("SUCCEEDED") || source.format() != null)
       throw new IllegalArgumentException("Select a completed report.");

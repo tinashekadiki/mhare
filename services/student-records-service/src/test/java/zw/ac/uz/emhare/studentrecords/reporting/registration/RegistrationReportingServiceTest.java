@@ -61,6 +61,16 @@ class RegistrationReportingServiceTest {
   }
 
   @Test
+  void readsProgressOnlyForTheRequestOwner() {
+    var request = reportRequest();
+    var id = request.getId();
+    var actor = request.getRequestedByUserId();
+    when(requests.findByIdAndRequestedByUserId(id, actor)).thenReturn(Optional.of(request));
+    assertEquals(request.getStatus(), service.job(actor, id).status());
+    assertThrows(IllegalArgumentException.class, () -> service.job(UUID.randomUUID(), id));
+  }
+
+  @Test
   void reportAndRequests_shouldBoundPageSizesAndReturnSummaries() {
     ReportScope scope = scope();
     ReportPage reportPage =
