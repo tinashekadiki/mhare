@@ -73,16 +73,17 @@ test("a summary reader opens the assigned admissions report without export or ca
   await expect(page.getByRole("link", { name: "Open report" })).toBeVisible({ timeout: 30000 });
   await expect(page.getByRole("link", { name: "Applicant registers", exact: true })).toHaveCount(0);
   await page.getByRole("link", { name: "Open report" }).click();
-  const task = page.getByRole("progressbar", { name: "Preparing admissions report" });
+  const task = page.getByRole("progressbar", { name: "Report progress" });
   const pending = page.getByRole("progressbar", { name: "Processing requests" });
   try {
-    await expect(task).toBeVisible();
+    await expect(task).toHaveAttribute("value", "1");
     await expect(pending).toBeVisible();
   } finally {
     statusCheck.resolve();
   }
   await expect(page.getByText("Bachelor of Science", { exact: true })).toBeVisible();
-  await expect(task).toHaveCount(0);
+  await expect(task).toHaveAttribute("value", "4");
+  await expect(page.getByLabel("Download format")).toHaveCount(0);
   await expect(pending).toHaveCount(0);
   const matching = page.waitForRequest(
     (request) => new URL(request.url()).searchParams.get("search") === "Science",
@@ -223,4 +224,76 @@ test("an application reviewer downloads the detailed register from Applicant reg
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Detailed register PDF" }).click({ timeout: 30000 });
   expect((await download).suggestedFilename()).toMatch(/^admissions-application-register-.*\.pdf$/);
+});
+
+test("offer status downloads the previewed report in all formats without generating letters", async ({
+  page,
+}) => {
+  const id = "00000000-0000-4000-8000-000000000077";
+  const jobs = "**/api/admissions/reports/OFFER_LETTERS/jobs";
+  const exports: string[] = [];
+  await page.route("**/api/**", (route) =>
+    route.fulfill({ json: { items: [], totalElements: 0 } }),
+  );
+  await installStaffSession(page, id, "reporter@example.test");
+  await page.route("**/api/core/me", (route) =>
+    route.fulfill({
+      json: {
+        user: { id, keycloakUserId: id, displayName: "Report officer", status: "ACTIVE" },
+        operationalAccess: true,
+        effectivePermissionCodes: [
+          "ADMISSIONS_REPORT_OFFER_LETTERS_READ",
+          "ADMISSIONS_REPORT_EXPORT",
+        ],
+        realmRoles: [],
+        roleAssignments: [],
+      },
+    }),
+  );
+  await page.route(jobs, (route) => route.fulfill({ json: { id: "report", state: "SUCCEEDED" } }));
+  await page.route(jobs + "/report/page?**", (route) =>
+    route.fulfill({
+      json: {
+        definition: {
+          code: "OFFER_LETTERS",
+          title: "Offer status register",
+          formats: ["SCREEN", "CSV", "XLSX", "PDF"],
+        },
+        columns: [{ key: "offerNumber", label: "Offer" }],
+        rows: [["OFF-001"]],
+        totalElements: 1,
+        generatedAt: "2027-01-01T12:00:00Z",
+        metrics: [],
+        notes: [],
+        chart: [],
+      },
+    }),
+  );
+  await page.route(jobs + "/report/exports?**", (route) => {
+    exports.push(new URL(route.request().url()).searchParams.get("format")!);
+    return route.fulfill({ json: { id: "export", state: "SUCCEEDED" } });
+  });
+  await page.route(jobs + "/export/file", (route) =>
+    route.fulfill({ contentType: "application/octet-stream", body: "fixture" }),
+  );
+  await page.goto("/operations/admissions-reports/offer-letters");
+  await expect(page.getByText("OFF-001", { exact: true })).toBeVisible({ timeout: 30000 });
+  for (const [label, extension] of [
+    ["CSV", "csv"],
+    ["Excel", "xlsx"],
+    ["PDF", "pdf"],
+  ] as const) {
+    await page.getByLabel("Download format", { exact: true }).click();
+    await page.getByRole("option", { name: label, exact: true }).click();
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export " + label }).click();
+    expect((await download).suggestedFilename()).toMatch(
+      new RegExp("^offer-status-.*\\." + extension + "$"),
+    );
+    await expect(page.getByRole("progressbar", { name: "Report progress" })).toHaveAttribute(
+      "value",
+      "4",
+    );
+  }
+  expect(exports).toEqual(["csv", "xlsx", "pdf"]);
 });

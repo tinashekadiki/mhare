@@ -1,6 +1,7 @@
 <!-- Author: Tinashe K -->
 <script setup lang="ts">
 import { useTaskActivity } from "../../composables/useTaskActivity";
+import { reportStages, reportPhase } from "../../utils/report-downloads";
 import { isActiveTask } from "../../utils/background-tasks";
 
 const {
@@ -115,8 +116,14 @@ const badgeTone = {
               <progress
                 v-if="isActiveTask(job)"
                 class="block h-1.5 w-full overflow-hidden rounded-full accent-primary"
-                :max="job.total || 1"
-                :value="job.total ? job.completed : undefined"
+                :max="job.total || 4"
+                :value="
+                  job.total
+                    ? job.completed
+                    : job.source === 'registration' || job.source === 'reports'
+                      ? reportStages[reportPhase(job.state)][0]
+                      : undefined
+                "
                 :aria-label="'Progress for ' + job.title"
               />
               <p

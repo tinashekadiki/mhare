@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import EmhareReportPage from "@emhare/portal-shell/components/reports/EmhareReportPage.vue";
 import {
-  admissionsDownloadFormats,
-  type AdmissionsDownloadFormat,
-} from "@emhare/portal-shell/utils/admissions-downloads";
+  type ReportFormat,
+  reportPhase,
+  type ReportPhase,
+} from "@emhare/portal-shell/utils/report-downloads";
 import { notifyTasksChanged } from "@emhare/portal-shell/utils/task-events";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import { watch, onBeforeUnmount } from "vue";
@@ -21,8 +23,8 @@ const route = useRoute();
 const toast = useToast();
 const ALL_FILTER_OPTION_VALUE = "__ALL__";
 const loading = ref(true);
-type ExportFormat = AdmissionsDownloadFormat | `register-${AdmissionsDownloadFormat}`;
-const registerFormat = ref<AdmissionsDownloadFormat>("pdf");
+type ExportFormat = ReportFormat | `register-${ReportFormat}`;
+const reportFormat = ref<ReportFormat>("pdf");
 function extension(format: ExportFormat) {
   return format.replace(/^register-/, "");
 }
@@ -71,10 +73,9 @@ const canExport = computed(
     auth.hasPermission("ADMISSIONS_REPORT_EXPORT"),
 );
 const availableExportFormats = computed(() =>
-  (canExport.value && reportCode.value !== "OFFER_LETTERS"
-    ? (report.value?.definition.formats ?? [])
-    : []
-  ).filter((format) => format === "XLSX" || format === "PDF" || format === "CSV"),
+  (canExport.value ? (report.value?.definition.formats ?? []) : []).filter(
+    (format) => format === "XLSX" || format === "PDF" || format === "CSV",
+  ),
 );
 const maximumChartValue = computed(() =>
   Math.max(1, ...(report.value?.chart.map((point) => point.value) ?? [1])),
@@ -108,6 +109,7 @@ const canDownloadRegister = computed(
     !unknownFilters.value,
 );
 const preparedExport = ref<{ id: string; format: ExportFormat }>();
+const phase = ref<ReportPhase>("starting");
 const jobState = ref(""),
   jobDetail = ref(""),
   snapshot = ref("");
@@ -144,6 +146,7 @@ async function waitForTask(initial: ReportJob) {
   while (!detached) {
     interruptedPoll = false;
     jobState.value = task.state;
+    phase.value = reportPhase(task.state);
     jobDetail.value =
       task.detail ??
       (task.state === "SUCCEEDED"
@@ -230,6 +233,7 @@ function reportFailure(error: unknown) {
           error,
           "This report expired or could not be loaded. Refresh to run it again.",
         );
+  phase.value = "failed";
   jobState.value = "FAILED";
   errorMessage.value = jobDetail.value;
   loading.value = false;
@@ -242,6 +246,7 @@ async function refreshReport() {
   preparedExport.value = undefined;
   preparing = true;
   requestId++;
+  phase.value = "starting";
   jobState.value = "QUEUED";
   jobDetail.value = "Preparing a new snapshot.";
   exportErrorMessage.value = "";
@@ -280,6 +285,7 @@ function resetReport() {
 }
 async function loadReport() {
   if (!snapshot.value || detached) return;
+  phase.value = "preview";
   const ticket = ++requestId;
   loading.value = true;
   errorMessage.value = "";
@@ -295,6 +301,7 @@ async function loadReport() {
     );
     if (ticket !== requestId) return;
     report.value = response;
+    phase.value = "ready";
     total.value = response.totalElements;
   } catch (error) {
     if (ticket !== requestId) return;
@@ -318,12 +325,14 @@ async function exportReport(format: ExportFormat, resumeId?: string) {
   preparedExport.value = undefined;
   exportingFormat.value = format;
   failedFormat = undefined;
+  phase.value = "starting";
   jobState.value = "QUEUED";
   jobDetail.value = "Preparing the export.";
   exportErrorMessage.value = "";
   try {
     if (reportQueryParameters().toString() !== appliedFilters) await refreshReport();
     if (!snapshot.value || detached) return;
+    phase.value = "starting";
     const task = resumeId
       ? await api.request<ReportJob>(jobsPath.value + "/" + encodeURIComponent(resumeId))
       : await api.request<ReportJob>(
@@ -338,6 +347,7 @@ async function exportReport(format: ExportFormat, resumeId?: string) {
     await waitForTask(task);
     if (detached) return;
     preparedExport.value = { id: task.id, format };
+    phase.value = "complete";
     if (!resumeId) await downloadPrepared();
   } catch (error) {
     if (detached) return;
@@ -349,6 +359,7 @@ async function exportReport(format: ExportFormat, resumeId?: string) {
         ? jobDetail.value
         : api.errorMessage(error, "The selected report could not be exported.");
     jobDetail.value = exportErrorMessage.value;
+    phase.value = "failed";
     jobState.value = "FAILED";
   } finally {
     exportingFormat.value = null;
@@ -361,12 +372,14 @@ async function downloadPrepared() {
   exportingFormat.value = format;
   exportErrorMessage.value = "";
   try {
+    phase.value = "downloading";
     const reportBlob = await api.request<Blob>(`${jobsPath.value}/${id}/file`, {
       responseType: "blob",
     });
     if (detached) return;
     preparedExport.value = undefined;
     sessionStorage.removeItem(storageKey());
+    phase.value = "complete";
     downloadBlob(reportBlob, exportFileName(reportCode.value, format));
     toast.add({
       title: "Report download started",
@@ -375,6 +388,7 @@ async function downloadPrepared() {
       icon: "i-lucide-download",
     });
   } catch (error) {
+    phase.value = "failed";
     exportErrorMessage.value = api.errorMessage(
       error,
       "Download unavailable. Retry the prepared file from Tasks.",
@@ -402,6 +416,7 @@ function exportFileName(code: AdmissionsReportDefinition["code"], format: Export
     .replace(/\.\d{3}Z$/, "Z");
   if (format.startsWith("register-"))
     return `admissions-application-register-${timestamp}.${extension(format)}`;
+  if (code === "OFFER_LETTERS") return `offer-status-${timestamp}.${format}`;
   return `${code.toLowerCase().replaceAll("_", "-")}-${timestamp}.${format}`;
 }
 
@@ -420,13 +435,11 @@ function clearFilters() {
   void refreshReport();
 }
 
-function exportLabel(format: "XLSX" | "PDF" | "CSV") {
-  return format === "XLSX" ? "Export Excel workbook" : "Export " + format;
-}
-
-function exportIcon(format: "XLSX" | "PDF" | "CSV") {
-  return format === "XLSX" ? "i-lucide-file-spreadsheet" : "i-lucide-file-down";
-}
+const exportAction = computed(() => {
+  const format = reportFormat.value;
+  if (!availableExportFormats.value.some((item) => item.toLowerCase() === format)) return undefined;
+  return format === "xlsx" ? "Export Excel workbook" : "Export " + formatLabel(format);
+});
 </script>
 
 <template>
@@ -450,17 +463,6 @@ function exportIcon(format: "XLSX" | "PDF" | "CSV") {
             :disabled="Boolean(exportingFormat)"
             @click="downloadPrepared"
           />
-          <UButton
-            v-for="format in availableExportFormats"
-            :key="format"
-            :label="exportLabel(format)"
-            :icon="exportIcon(format)"
-            color="primary"
-            :variant="format === 'PDF' ? 'solid' : 'soft'"
-            :loading="exportingFormat === format.toLowerCase()"
-            :disabled="loading || Boolean(exportingFormat) || !snapshot || !report?.rows.length"
-            @click="exportReport(format.toLowerCase() as AdmissionsDownloadFormat)"
-          />
         </template>
       </UDashboardNavbar>
       <UDashboardToolbar>
@@ -479,71 +481,28 @@ function exportIcon(format: "XLSX" | "PDF" | "CSV") {
             minutes.</span
           >
         </template>
-        <template #right>
-          <USelect
-            v-if="canDownloadRegister"
-            v-model="registerFormat"
-            :items="admissionsDownloadFormats"
-            aria-label="Detailed register format"
-            class="w-28"
-          />
-          <UButton
-            v-if="canDownloadRegister"
-            :label="'Detailed register ' + formatLabel(registerFormat)"
-            icon="i-lucide-file-down"
-            variant="outline"
-            :loading="exportingFormat?.startsWith('register-')"
-            :disabled="loading || Boolean(exportingFormat) || !snapshot"
-            @click="exportReport(`register-${registerFormat}`)"
-          />
-        </template>
       </UDashboardToolbar>
     </template>
 
     <template #body>
-      <div class="min-w-0 space-y-3">
-        <EmhareJobProgress
-          :state="jobState"
-          :title="
-            exportingFormat
-              ? 'Preparing ' + formatLabel(exportingFormat) + ' export'
-              : 'Preparing admissions report'
-          "
-          :detail="jobDetail"
-          @retry="retryJob"
-          @dismiss="jobState = ''"
-        />
-        <div v-if="loading && !report" class="space-y-3">
-          <USkeleton class="h-24" />
-          <USkeleton class="h-72" />
-        </div>
-
-        <UAlert
-          v-if="errorMessage"
-          color="error"
-          variant="soft"
-          title="Report unavailable"
-          :description="errorMessage"
-        />
-        <UAlert
-          v-if="exportErrorMessage"
-          color="error"
-          variant="soft"
-          title="Export unavailable"
-          :description="exportErrorMessage"
-        />
-
-        <template v-if="report">
-          <section
-            aria-labelledby="report-description-heading"
-            class="emhare-page-banner space-y-1 px-4 py-3"
-          >
-            <h2 id="report-description-heading" class="text-base font-semibold">
-              {{ report.definition.family }}
-            </h2>
-            <p class="max-w-4xl text-sm text-white/90">{{ report.definition.description }}</p>
-          </section>
-
+      <EmhareReportPage
+        :phase="phase"
+        :action="exportAction"
+        v-model:format="reportFormat"
+        :disabled="loading || Boolean(exportingFormat) || !snapshot || !report?.rows.length"
+        @generate="exportReport(reportFormat)"
+      >
+        <template v-if="canDownloadRegister" #secondary>
+          <UButton
+            :label="'Detailed register ' + formatLabel(reportFormat)"
+            icon="i-lucide-file-down"
+            variant="outline"
+            :loading="exportingFormat?.startsWith('register-')"
+            :disabled="loading || Boolean(exportingFormat) || !snapshot"
+            @click="exportReport(`register-${reportFormat}`)"
+          />
+        </template>
+        <template v-if="report" #filters>
           <UAlert
             v-if="unknownFilters"
             title="Filters unavailable"
@@ -669,7 +628,41 @@ function exportIcon(format: "XLSX" | "PDF" | "CSV") {
               />
             </div>
           </section>
+        </template>
+        <template #messages>
+          <EmhareJobProgress
+            v-if="jobState === 'FAILED'"
+            :state="jobState"
+            :title="
+              exportingFormat
+                ? 'Preparing ' + formatLabel(exportingFormat) + ' export'
+                : 'Preparing admissions report'
+            "
+            :detail="jobDetail"
+            @retry="retryJob"
+            @dismiss="jobState = ''"
+          />
+          <div v-if="loading && !report" class="space-y-3">
+            <USkeleton class="h-24" />
+            <USkeleton class="h-72" />
+          </div>
 
+          <UAlert
+            v-if="errorMessage"
+            color="error"
+            variant="soft"
+            title="Report unavailable"
+            :description="errorMessage"
+          />
+          <UAlert
+            v-if="exportErrorMessage"
+            color="error"
+            variant="soft"
+            title="Export unavailable"
+            :description="exportErrorMessage"
+          />
+        </template>
+        <template v-if="report && snapshot">
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <div
               v-for="metric in report.metrics"
@@ -771,7 +764,7 @@ function exportIcon(format: "XLSX" | "PDF" | "CSV") {
             Generated {{ new Date(report.generatedAt).toLocaleString() }}
           </p>
         </template>
-      </div>
+      </EmhareReportPage>
     </template>
   </UDashboardPanel>
 </template>

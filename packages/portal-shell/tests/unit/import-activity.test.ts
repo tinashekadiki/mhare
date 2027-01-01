@@ -126,7 +126,7 @@ describe("Staff background tasks", () => {
     request.mockResolvedValue({
       items: [
         report,
-        { ...report, id: "a", reportCode: "OFFER_LETTERS" },
+        { ...report, id: "a", label: "Offer status", reportCode: "OFFER_LETTERS" },
         { ...report, id: "b", state: "RUNNING" },
         { ...report, id: "c", state: "FAILED", detail: "No rows" },
       ],
@@ -142,6 +142,7 @@ describe("Staff background tasks", () => {
     await open();
     expect(view.findAll('[aria-label="Export Demand as PDF"]')).toHaveLength(1);
     expect(view.findAll('[aria-label="Export Demand as CSV"]')).toHaveLength(1);
+    expect(view.findAll('[aria-label="Export Offer status as CSV"]')).toHaveLength(1);
     const submit = view.get('[aria-label="Export Demand as XLSX"]');
     await Promise.all([submit.trigger("click"), submit.trigger("click")]);
     await flushPromises();

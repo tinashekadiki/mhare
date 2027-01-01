@@ -2638,11 +2638,15 @@ test.describe("Core Identity authentication and RBAC", () => {
     ).toBeVisible();
     await expect(page.getByText("HCS · BSc Computer Science")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Visual summary" })).toBeVisible();
+    await page.getByLabel("Download format", { exact: true }).click();
+    await page.getByRole("option", { name: "Excel", exact: true }).click();
     const excelDownloadPromise = page.waitForEvent("download");
     await page.getByRole("button", { name: "Export Excel workbook" }).click();
     const excelDownload = await excelDownloadPromise;
     expect(excelDownload.suggestedFilename()).toMatch(/^application-demand-.*\.xlsx$/);
 
+    await page.getByLabel("Download format", { exact: true }).click();
+    await page.getByRole("option", { name: "PDF", exact: true }).click();
     const pdfDownloadPromise = page.waitForEvent("download");
     await page.getByRole("button", { name: "Export PDF" }).click();
     const pdfDownload = await pdfDownloadPromise;

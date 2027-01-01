@@ -169,6 +169,7 @@ describe("Admissions operational report page", () => {
     ]);
     expect(wrapper.text()).toContain("HCS · Computer Science");
     expect(wrapper.text()).toContain("Visual summary");
+    expect(wrapper.get("progress").attributes("value")).toBe("4");
     expect(wrapper.get("a").attributes("href")).toBe("/operations/admissions-reports");
   });
 
@@ -206,6 +207,7 @@ describe("Admissions operational report page", () => {
     const selects = wrapper.findAllComponents(FilterSelectStub);
     selects[0]!.vm.$emit("update:modelValue", "intake-1");
     selects[3]!.vm.$emit("update:modelValue", "LOCAL");
+    (wrapper.vm as any).reportFormat = format;
     await nextTick();
 
     await wrapper
@@ -320,7 +322,9 @@ describe("Admissions operational report page", () => {
       const wrapper = mountReportPage(ReportPage);
       await flushPromises();
       wrapper.findAllComponents(FilterSelectStub)[0]!.vm.$emit("update:modelValue", "intake-1");
-      (wrapper.vm as any).registerFormat = format;
+      expect(wrapper.findAll('[aria-label="Download format"]')).toHaveLength(1);
+      expect(wrapper.find('[aria-label="Detailed register format"]').exists()).toBe(false);
+      (wrapper.vm as any).reportFormat = format;
       await nextTick();
       await wrapper
         .findAll("button")
@@ -430,7 +434,7 @@ describe("Admissions operational report page", () => {
       request.mockResolvedValueOnce({ id: "resume", state: "QUEUED" });
       const initial = mountReportPage(Page);
       await flushPromises();
-      expect(initial.text()).toContain("QUEUED");
+      expect(initial.get("progress").attributes("value")).toBe("1");
       initial.unmount();
       request
         .mockResolvedValueOnce({ id: "resume", state: "RUNNING" })
@@ -481,7 +485,7 @@ describe("Admissions operational report page", () => {
       "/api/admissions/reports/APPLICATION_DEMAND/jobs?intakeId=old",
       { method: "POST" },
     );
-    await view.get('[aria-label="Dismiss"]').trigger("click");
+    expect(view.get("progress").attributes("value")).toBe("4");
     expect(view.text()).not.toContain("SUCCEEDED");
     view.unmount();
   });

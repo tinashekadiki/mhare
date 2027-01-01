@@ -187,7 +187,7 @@ describe("Admissions reports catalogue", () => {
     expect(links.map((link) => [link.text(), link.attributes("href")])).toEqual([
       ["Open report", "/operations/admissions-reports/application-demand"],
       ["Open report", "/operations/admissions-reports/executive-statistics"],
-      ["Open offer-letter workspace", "/operations/admissions-offers"],
+      ["Open report", "/operations/admissions-reports/offer-letters"],
     ]);
   });
 

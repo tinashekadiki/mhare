@@ -152,18 +152,16 @@ export function backgroundTask(
       return {
         ...task,
         label: "Admissions report",
-        to: ready
-          ? {
-              path:
-                "/operations/admissions-reports/" +
-                report.reportCode.toLowerCase().replaceAll("_", "-"),
-              query: { job: report.id },
-            }
-          : undefined,
-        exportPath:
-          ready && canExport && report.reportCode !== "OFFER_LETTERS"
-            ? path + "/exports"
+        to:
+          report.state !== "FAILED"
+            ? {
+                path:
+                  "/operations/admissions-reports/" +
+                  report.reportCode.toLowerCase().replaceAll("_", "-"),
+                query: { job: report.id },
+              }
             : undefined,
+        exportPath: ready && canExport ? path + "/exports" : undefined,
       };
     }
     case "registration": {
@@ -179,6 +177,7 @@ export function backgroundTask(
       return {
         source,
         id: request.id,
+        to: { path: "/operations/registration-reports", query: { job: request.id } },
         label: "Registration export · " + request.outputFormat,
         title: request.reportType
           .replaceAll("_", " ")

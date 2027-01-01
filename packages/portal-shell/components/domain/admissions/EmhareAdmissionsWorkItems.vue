@@ -1,9 +1,7 @@
 <script setup lang="ts">
 // Author: Tinashe K
-import {
-  admissionsDownloadFormats,
-  type AdmissionsDownloadFormat,
-} from "@emhare/portal-shell/utils/admissions-downloads";
+import EmhareReportPage from "@emhare/portal-shell/components/reports/EmhareReportPage.vue";
+import { type ReportFormat, type ReportPhase } from "@emhare/portal-shell/utils/report-downloads";
 import EmhareInfoTip from "@emhare/portal-shell/components/actions/EmhareInfoTip.vue";
 import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
@@ -77,7 +75,9 @@ const unitLevels = computed(
 );
 const academicUnitId = computed(() => units.value.at(-1)?.id);
 const downloading = ref(false);
-const downloadFormat = ref<AdmissionsDownloadFormat>("pdf");
+const downloadFormat = ref<ReportFormat>("pdf");
+const previewPhase = ref<ReportPhase>("starting");
+const previewFilters = ref("");
 const outcomeOptions = [
   { label: "All outcomes", value: "ALL" },
   { label: "Accepted", value: "ACCEPTED" },
@@ -146,6 +146,7 @@ function filters() {
 async function downloadSelection() {
   if (downloading.value) return;
   downloading.value = true;
+  previewPhase.value = "running";
   try {
     let fileName = "";
     const format = downloadFormat.value;
@@ -157,12 +158,14 @@ async function downloadSelection() {
         fileName = attachmentName(response.headers?.get?.("content-disposition"));
       },
     });
+    previewPhase.value = "complete";
     const link = document.createElement("a");
     link.href = URL.createObjectURL(file);
     link.download = fileName || (outcomes ? "outcomes-report." : "faculty-selection.") + format;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   } catch (error) {
+    previewPhase.value = "failed";
     toast.add({
       title: listLabel + " unavailable",
       description: api.errorMessage(error, "Check the filters and retry."),
@@ -215,15 +218,19 @@ watch(search, () => {
 async function load() {
   const requestId = ++requestSequence;
   loading.value = true;
+  previewPhase.value = "running";
   errorMessage.value = "";
   try {
     const query = filters();
+    const requestedFilters = query.toString();
     query.set("page", String(page.value));
     query.set("size", String(size.value));
     const response = await api.request<{ content: RegisterRow[]; totalElements: number }>(
       `${listResource}?${query}`,
     );
     if (requestId !== requestSequence) return;
+    previewFilters.value = requestedFilters;
+    previewPhase.value = "ready";
     expandedChoices.value.clear();
     rows.value = response.content;
     selectedForMove.value = selectedForMove.value.filter((id) =>
@@ -232,6 +239,7 @@ async function load() {
     total.value = response.totalElements;
   } catch (error) {
     if (requestId !== requestSequence) return;
+    previewPhase.value = "failed";
     rows.value = [];
     selectedForMove.value = [];
     total.value = 0;
@@ -375,88 +383,91 @@ function tone(value: string) {
       </EmhareRegisterToolbar>
     </template>
     <template #body>
-      <div class="min-w-0 space-y-3">
-        <div v-if="specialisedList" class="flex flex-wrap items-center gap-2">
-          <EmhareRemoteSelect
-            v-for="level in unitLevels"
-            :key="units[level - 2]?.id ?? 'root'"
-            :model-value="units[level - 1]?.id ?? 'ALL'"
-            :resource="selectionResource + '/units'"
-            :params="{ parentId: units[level - 2]?.id }"
-            :items="[{ label: level === 1 ? 'All academic units' : 'All subunits', value: 'ALL' }]"
-            :aria-label="'Academic unit ' + level"
-            class="w-full sm:w-52"
-            @selected="selectUnit(level - 1, $event)"
-          />
-          <EmhareRemoteSelect
-            :model-value="programmeId || 'ALL'"
-            :resource="selectionResource + '/programmes'"
-            :params="{ parentId: academicUnitId }"
-            :items="[{ label: 'All programmes', value: 'ALL' }]"
-            aria-label="Programme"
-            class="min-w-0 grow basis-52"
-            @update:model-value="programmeId = $event === 'ALL' ? '' : $event"
-          />
-          <div
-            role="group"
-            :aria-label="listLabel + ' download'"
-            class="flex w-full flex-col gap-2 sm:ml-auto sm:w-auto sm:flex-row sm:flex-wrap sm:items-center"
-          >
+      <EmhareReportPage
+        :plain="!specialisedList"
+        :phase="previewPhase"
+        :action-group="listLabel + ' download'"
+        :action="
+          specialisedList && canDownload
+            ? outcomes
+              ? 'Download outcomes'
+              : 'Download selection list'
+            : undefined
+        "
+        v-model:format="downloadFormat"
+        :disabled="
+          loading ||
+          downloading ||
+          !total ||
+          total > 5000 ||
+          previewFilters !== filters().toString()
+        "
+        @generate="downloadSelection"
+      >
+        <template #filters>
+          <div v-if="specialisedList" class="flex flex-wrap items-center gap-2">
             <EmhareRemoteSelect
-              v-model="intakeId"
-              :aria-label="listLabel + ' intake'"
-              resource="intakes"
-              :format-label="intakeLabel"
-              :items="[{ label: 'All intakes', value: 'ALL' }]"
-              class="w-full sm:w-44"
+              v-for="level in unitLevels"
+              :key="units[level - 2]?.id ?? 'root'"
+              :model-value="units[level - 1]?.id ?? 'ALL'"
+              :resource="selectionResource + '/units'"
+              :params="{ parentId: units[level - 2]?.id }"
+              :items="[
+                { label: level === 1 ? 'All academic units' : 'All subunits', value: 'ALL' },
+              ]"
+              :aria-label="'Academic unit ' + level"
+              class="w-full sm:w-52"
+              @selected="selectUnit(level - 1, $event)"
             />
-            <USelectMenu
-              v-if="selection"
-              v-model="choiceRanks"
-              :items="choiceItems"
-              value-key="value"
-              label-key="label"
-              multiple
-              aria-label="Choices"
-              :placeholder="choiceItems.length ? 'All choices' : 'No choices'"
-              :disabled="!choiceItems.length"
-              class="w-full sm:w-44"
+            <EmhareRemoteSelect
+              :model-value="programmeId || 'ALL'"
+              :resource="selectionResource + '/programmes'"
+              :params="{ parentId: academicUnitId }"
+              :items="[{ label: 'All programmes', value: 'ALL' }]"
+              aria-label="Programme"
+              class="min-w-0 grow basis-52"
+              @update:model-value="programmeId = $event === 'ALL' ? '' : $event"
             />
-            <USelect
-              v-else
-              :model-value="outcome || 'ALL'"
-              :items="outcomeOptions"
-              aria-label="Outcome"
-              class="w-full sm:w-40"
-              @update:model-value="outcome = $event === 'ALL' ? '' : $event"
-            />
-            <EmhareInfoTip
-              v-if="outcomes"
-              label="How outcomes are counted"
-              text="Select a programme to see its decision. All programmes shows the overall application outcome. Accepted includes converted students."
-            />
-            <USelect
-              v-if="canDownload"
-              v-model="downloadFormat"
-              :items="admissionsDownloadFormats"
-              aria-label="Download format"
-              class="w-full sm:w-28"
-            />
-            <UButton
-              v-if="canDownload"
-              :label="outcomes ? 'Download outcomes' : 'Download selection list'"
-              icon="i-lucide-file-down"
-              color="primary"
-              variant="outline"
-              :disabled="loading || !total || total > 5000"
-              :loading="downloading"
-              @click="downloadSelection"
-            />
+            <span v-if="canDownload && total > 5000" class="text-sm text-warning"
+              >Narrow the list to 5,000 applications per download.</span
+            >
           </div>
-          <span v-if="canDownload && total > 5000" class="text-sm text-warning"
-            >Narrow the list to 5,000 applications per download.</span
-          >
-        </div>
+        </template>
+        <template v-if="specialisedList" #actions>
+          <EmhareRemoteSelect
+            v-model="intakeId"
+            :aria-label="listLabel + ' intake'"
+            resource="intakes"
+            :format-label="intakeLabel"
+            :items="[{ label: 'All intakes', value: 'ALL' }]"
+            class="w-full sm:w-44"
+          />
+          <USelectMenu
+            v-if="selection"
+            v-model="choiceRanks"
+            :items="choiceItems"
+            value-key="value"
+            label-key="label"
+            multiple
+            aria-label="Choices"
+            :placeholder="choiceItems.length ? 'All choices' : 'No choices'"
+            :disabled="!choiceItems.length"
+            class="w-full sm:w-44"
+          />
+          <USelect
+            v-else
+            :model-value="outcome || 'ALL'"
+            :items="outcomeOptions"
+            aria-label="Outcome"
+            class="w-full sm:w-40"
+            @update:model-value="outcome = $event === 'ALL' ? '' : $event"
+          />
+          <EmhareInfoTip
+            v-if="outcomes"
+            label="How outcomes are counted"
+            text="Select a programme to see its decision. All programmes shows the overall application outcome. Accepted includes converted students."
+          />
+        </template>
         <UAlert
           v-if="errorMessage"
           color="error"
@@ -610,7 +621,7 @@ function tone(value: string) {
             </template></EmharePaginatedTable
           >
         </UCard>
-      </div>
+      </EmhareReportPage>
     </template>
   </UDashboardPanel>
 

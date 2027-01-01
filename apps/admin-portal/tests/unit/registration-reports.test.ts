@@ -55,6 +55,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   for (const [name, value] of Object.entries({ computed, onMounted, reactive, ref }))
     vi.stubGlobal(name, value);
+  vi.stubGlobal("useRoute", () => ({ query: {} }));
   vi.stubGlobal("defineOptions", vi.fn());
   vi.stubGlobal("definePageMeta", vi.fn());
   vi.stubGlobal("useEmhareApi", () => ({ request, errorMessage: (error: Error) => error.message }));
@@ -83,6 +84,133 @@ beforeEach(() => {
 });
 
 describe("registration reports workspace", () => {
+  it("tracks the submitted registration export by id through rendering and completion", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const view = await render();
+      const vm = view.vm as any;
+      const task = {
+        id: "reg-one",
+        status: "REQUESTED",
+        reportType: "ENROLMENT",
+        outputFormat: "XLSX",
+      };
+      request
+        .mockResolvedValueOnce(task)
+        .mockResolvedValueOnce(emptyRequests)
+        .mockResolvedValueOnce({ ...task, status: "GENERATING" })
+        .mockResolvedValueOnce({ ...task, status: "COMPLETED", generatedDocumentId: "ready" });
+      await vm.exportReport();
+      await flushPromises();
+      expect(view.get("progress").attributes("value")).toBe("1");
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(request).toHaveBeenCalledWith(
+        "/api/student-records/registration-reports/jobs/reg-one",
+      );
+      expect(view.get("progress").attributes("value")).toBe("2");
+      await vi.advanceTimersByTimeAsync(1500);
+      await flushPromises();
+      expect(view.get("progress").attributes("value")).toBe("4");
+      expect(view.text()).toContain("Download Excel");
+      view.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("restores a scoped export from Tasks, tracks failure and retries interrupted polling without a second POST", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      vi.stubGlobal("useRoute", () => ({ query: { job: "mine" } }));
+      const task = {
+        id: "mine",
+        status: "GENERATING",
+        scopeJson: JSON.stringify({ moduleId: "M1" }),
+        reportType: "CLASS_LIST",
+        outputFormat: "CSV",
+      };
+      const original = request.getMockImplementation()!;
+      request.mockImplementation((path: string, options) =>
+        path.endsWith("/jobs/mine") ? Promise.resolve(task) : original(path, options),
+      );
+      const view = await render();
+      const vm = view.vm as any;
+      expect(vm.filters.moduleId).toBe("M1");
+      expect(vm.filters.programmeId).toBe("__ALL__");
+      expect(vm.format).toBe("csv");
+      expect(vm.phase).toBe("running");
+      request.mockRejectedValueOnce(new Error("offline"));
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(vm.phase).toBe("failed");
+      await vm.exportReport();
+      request.mockResolvedValueOnce({ ...task, status: "FAILED", failureReason: "No data" });
+      await vm.refreshWorkspace();
+      expect(vm.currentRequest.failureReason).toBe("No data");
+      expect(request.mock.calls.some(([, options]) => options?.method === "POST")).toBe(false);
+      await vm.applyFilters();
+      vm.format = "pdf";
+      expect(vm.filters.outputFormat).toBe("PDF");
+      expect(vm.phase).toBe("ready");
+      view.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("prevents delayed polling from overwriting a completed export and distinguishes failed previews", async () => {
+    const view = await render();
+    const vm = view.vm as any;
+    const task = { id: "mine", status: "GENERATING" };
+    vm.track(task);
+    const late = Promise.withResolvers<unknown>();
+    request
+      .mockReturnValueOnce(late.promise)
+      .mockResolvedValueOnce({ ...task, status: "COMPLETED", generatedDocumentId: "ready" });
+    const delayed = vm.checkStatus("mine");
+    await vm.refreshWorkspace();
+    late.resolve(task);
+    await delayed;
+    expect(vm.phase).toBe("complete");
+    request.mockRejectedValueOnce(new Error("Report unavailable"));
+    await vm.loadReport();
+    expect(vm.phase).toBe("failed");
+    view.unmount();
+  });
+
+  it("does not replace a newer preview with a late response or late failure", async () => {
+    const view = await render();
+    const vm = view.vm as any;
+    const first = Promise.withResolvers<unknown>();
+    const second = Promise.withResolvers<unknown>();
+    request.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const stale = vm.loadReport();
+    const failed = vm.loadReport();
+    await vm.loadReport();
+    first.resolve({ columns: [], rows: [], totalElements: 50 });
+    second.reject(new Error("old error"));
+    await Promise.all([stale, failed]);
+    expect(vm.report.totalElements).toBe(1);
+    expect(vm.phase).toBe("ready");
+    view.unmount();
+  });
+
+  it("ignores status responses after navigation and handles download phases", async () => {
+    const view = await render();
+    const vm = view.vm as any;
+    vm.downloadingId = "file";
+    expect(vm.phase).toBe("downloading");
+    vm.downloadingId = null;
+    vm.track({ id: "mine", status: "REQUESTED" });
+    request.mockResolvedValueOnce({ id: "other", status: "COMPLETED" });
+    await vm.checkStatus("other");
+    expect(vm.currentRequest.id).toBe("mine");
+    request.mockRejectedValueOnce(Error("away"));
+    const pending = vm.checkStatus("mine");
+    view.unmount();
+    await pending;
+    expect(vm.loadError).toBe("");
+  });
+
   it("applies search and sort across the entire request queue", async () => {
     const wrapper = await render();
     const vm = wrapper.vm as unknown as Record<string, any>;
