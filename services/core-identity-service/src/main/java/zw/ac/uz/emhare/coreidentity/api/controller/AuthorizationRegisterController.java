@@ -1,6 +1,7 @@
 package zw.ac.uz.emhare.coreidentity.api.controller;
 
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import zw.ac.uz.emhare.common.security.permission.*;
@@ -19,8 +20,20 @@ import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationPrin
 public class AuthorizationRegisterController {
   private final AuthorizationRegister register;
 
-  public AuthorizationRegisterController(AuthorizationRegister register) {
+  private final DirectAssignments direct;
+
+  public AuthorizationRegisterController(AuthorizationRegister register, DirectAssignments direct) {
+    this.direct = direct;
     this.register = register;
+  }
+
+  @PreAuthorize(
+      "hasAuthority('PERM_CORE_USER_MANAGE') and hasAuthority('PERM_CORE_AUTHORIZATION_ASSIGN')")
+  @DeclaresPermissions({"CORE_USER_MANAGE", "CORE_AUTHORIZATION_ASSIGN"})
+  @GetMapping("/registers/directAssignments")
+  public CoreRegisterPage<DirectAssignments.Row> directAssignments(
+      @RequestParam("userId") UUID userId, @RequestParam Map<String, String> params) {
+    return direct.page(userId, params);
   }
 
   private static final String ROLE_ACCESS =

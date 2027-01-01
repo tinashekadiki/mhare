@@ -89,7 +89,8 @@ class AuthorizationEffectiveAccessPostgresqlTest {
     assertThat(roles.items().getFirst().versions()).isEmpty();
     var options = register.roleOptions(Map.of("ids", roles.items().getFirst().id().toString()));
     var versionController =
-        new zw.ac.uz.emhare.coreidentity.api.controller.AuthorizationRegisterController(register);
+        new zw.ac.uz.emhare.coreidentity.api.controller.AuthorizationRegisterController(
+            register, directAssignments);
     var bundleId = roles.items().getFirst().id();
     var published =
         versionController.versionOptions(bundleId, Map.of("search", "Version ", "size", "1"));
@@ -283,6 +284,219 @@ class AuthorizationEffectiveAccessPostgresqlTest {
           }
         });
     return response.get();
+  }
+
+  @Autowired DirectAssignments directAssignments;
+
+  @Test
+  void directRemovalRejectsAChangedGrantAndKeepsItsAccess() {
+    var user = UUID.randomUUID();
+    var id = activeOfficer(user);
+    governanceService.requestUserChanges(
+        user, new UserAssignmentChanges(List.of(), List.of(), List.of(id)), UUID.randomUUID());
+    entities.flush();
+    entities.clear();
+    var pending = pendingApproval("REVOCATION", id);
+    assertThat(pending.requestSnapshot()).doesNotContainKey("originalVersions");
+    assertThatThrownBy(() -> directAssignments.requireOriginal(id, UUID.randomUUID()))
+        .isInstanceOf(IllegalArgumentException.class);
+    var versions = directAssignments.versions(user, id, true);
+    jdbcTemplate.update("update user_role_assignments set version=version+1 where id=?", id);
+    entities.clear();
+    assertThatThrownBy(
+            () -> governanceService.decideApproval(pending.id(), UUID.randomUUID(), true, "Remove"))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("changed");
+    assertThatThrownBy(
+            () -> directAssignments.expire(user, versions, UUID.randomUUID(), Instant.now()))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("changed");
+    assertThat(directAssignments.page(user, Map.of()).items()).hasSize(1);
+  }
+
+  @Test
+  void cancelScheduledDirectGrantWithoutChangingGroupAccess() {
+    var user = UUID.randomUUID();
+    var id = activeOfficer(user);
+    var maker = UUID.randomUUID();
+    jdbcTemplate.update(
+        "update user_role_assignments set starts_at=now()+interval '1 day', ends_at=now()+interval '3 days' where id=?",
+        id);
+    jdbcTemplate.update(
+        """
+      insert into authorization_assignments(id,principal_type,principal_reference,role_bundle_id,version_policy,scope_bindings,
+        starts_at,ends_at,status,requested_by_user_id,created_at,updated_at,version)
+      select case when principal='USER' then a.id else gen_random_uuid() end,principal,?,role_id,'FLOATING','{"institution":"INSTITUTION"}',
+        starts_at,ends_at,'ACTIVE',?,now(),now(),0
+      from user_role_assignments a cross join (values ('USER'),('GROUP')) types(principal) where a.id=?
+      """,
+        user.toString(),
+        maker,
+        id);
+    var rows = directAssignments.page(user, Map.of()).items();
+    assertThat(rows).hasSize(1);
+    assertThat(rows.getFirst().originalOnly()).isFalse();
+    governanceService.requestUserChanges(
+        user, new UserAssignmentChanges(List.of(), List.of(id)), maker);
+    entities.flush();
+    entities.clear();
+    governanceService.decideApproval(
+        pendingApproval("REVOCATION", id).id(), UUID.randomUUID(), true, "Cancel");
+    entities.flush();
+    assertThat(directAssignments.page(user, Map.of()).items().getFirst().status())
+        .isEqualTo("REVOKED");
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select count(*) from user_role_assignments where id=? and deleted_at is null",
+                Integer.class,
+                id))
+        .isZero();
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select status from authorization_assignments where principal_type='GROUP' and principal_reference=?",
+                String.class,
+                user.toString()))
+        .isEqualTo("ACTIVE");
+  }
+
+  private UUID activeOfficer(UUID user) {
+    var id = UUID.randomUUID();
+    jdbcTemplate.update(
+        """
+      insert into users(id,keycloak_user_id,username,email,display_name,status,created_at,updated_at,version)
+      values(?,gen_random_uuid(),?,?,'Officer','ACTIVE',now(),now(),0)
+      """,
+        user,
+        user.toString(),
+        user + "@example.test");
+    jdbcTemplate.update(
+        """
+      insert into user_role_assignments(id,user_id,role_id,starts_at,created_at,updated_at,version)
+      select ?,?,id,now()-interval '1 day',now(),now(),0
+      from roles where code='ADMISSIONS_OFFICER'
+      """,
+        id,
+        user);
+    return id;
+  }
+
+  @Test
+  void originalDirectRemovalRequiresApprovalAndDoesNotChangeAnotherAccount() {
+    var user = UUID.randomUUID();
+    var maker = UUID.randomUUID();
+    var checker = UUID.randomUUID();
+    var id = activeOfficer(user);
+    var other = activeOfficer(UUID.randomUUID());
+    var controller =
+        new zw.ac.uz.emhare.coreidentity.api.controller.AuthorizationRegisterController(
+            register, directAssignments);
+    var page = controller.directAssignments(user, Map.of());
+    assertThat(page.totalElements()).isOne();
+    var row = page.items().getFirst();
+    assertThat(row.originalOnly()).isTrue();
+    assertThat(row.id()).isEqualTo(id);
+    assertThat(row.roleName()).isEqualTo("Admissions Officer");
+    assertThat(row.scopeBindings()).containsValue("INSTITUTION");
+    var changes = new UserAssignmentChanges(List.of(), List.of(), List.of(id));
+    assertThatThrownBy(
+            () -> governanceService.requestUserChanges(UUID.randomUUID(), changes, maker))
+        .isInstanceOf(IllegalArgumentException.class);
+    governanceService.requestUserChanges(user, changes, maker);
+    entities.flush();
+    entities.clear();
+    var request = pendingApproval("REVOCATION", id);
+    assertThat(controller.directAssignments(user, Map.of()).items().getFirst().pendingAction())
+        .isEqualTo("REVOKE_ASSIGNMENT");
+    assertThatThrownBy(() -> governanceService.requestUserChanges(user, changes, maker))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> governanceService.decideApproval(request.id(), maker, true, "Self"))
+        .isInstanceOf(IllegalStateException.class);
+    governanceService.decideApproval(request.id(), checker, false, "Keep");
+    entities.flush();
+    assertThat(controller.directAssignments(user, Map.of()).items().getFirst().pendingAction())
+        .isNull();
+    governanceService.requestUserChanges(user, changes, maker);
+    entities.flush();
+    entities.clear();
+    var inspection =
+        new UserAccessInspection(
+            jdbcTemplate,
+            policyService,
+            org.mockito.Mockito.mock(
+                zw.ac.uz.emhare.coreidentity.integration.KeycloakAuthorizationProjectionClient
+                    .class));
+    var before = inspection.inspect(user);
+    assertThat(before.grants()).isNotEmpty();
+    governanceService.decideApproval(
+        pendingApproval("REVOCATION", id).id(), checker, true, "Remove");
+    entities.flush();
+    entities.clear();
+    assertThat(inspection.inspect(user).grants()).isEmpty();
+    assertThat(inspection.inspect(user).permissionEpoch()).isGreaterThan(before.permissionEpoch());
+    assertThat(controller.directAssignments(user, Map.of()).items()).isEmpty();
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select deleted_by_user_id from user_role_assignments where id=? and ends_at is not null",
+                UUID.class,
+                id))
+        .isEqualTo(checker);
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select count(*) from user_role_assignments where id=? and deleted_at is null",
+                Integer.class,
+                other))
+        .isOne();
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void oneApprovalRevokesBothCopiesOnlyInTheSelectedScope(boolean sameId) {
+    var user = UUID.randomUUID();
+    var maker = UUID.randomUUID();
+    var checker = UUID.randomUUID();
+    var original = activeOfficer(user);
+    var managed = sameId ? original : UUID.randomUUID();
+    var unit = UUID.randomUUID();
+    jdbcTemplate.update(
+        """
+      insert into authorization_assignments(id,principal_type,principal_reference,role_bundle_id,version_policy,scope_bindings,
+        starts_at,status,requested_by_user_id,created_at,updated_at,version)
+      select ?,'USER',?,role_id,'FLOATING','{"institution":"INSTITUTION"}',starts_at,'ACTIVE',?,now(),now(),0
+      from user_role_assignments where id=?
+      """,
+        managed,
+        user.toString(),
+        maker,
+        original);
+    jdbcTemplate.update(
+        """
+      insert into user_role_assignments(id,user_id,role_id,academic_unit_id,starts_at,created_at,updated_at,version)
+      select gen_random_uuid(),?,id,?,now()-interval '1 day',now(),now(),0 from roles where code='ADMISSIONS_OFFICER'
+      """,
+        user,
+        unit);
+    var page = directAssignments.page(user, Map.of("size", "1"));
+    assertThat(page.totalElements()).isEqualTo(2);
+    var rows = directAssignments.page(user, Map.of()).items();
+    assertThat(rows).anyMatch(r -> r.id().equals(managed) && !r.originalOnly());
+    assertThat(rows).anyMatch(r -> r.scopeBindings().containsValue(unit.toString()));
+    governanceService.requestUserChanges(
+        user, new UserAssignmentChanges(List.of(), List.of(managed)), maker);
+    entities.flush();
+    entities.clear();
+    governanceService.decideApproval(
+        pendingApproval("REVOCATION", managed).id(), checker, true, "Remove");
+    entities.flush();
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select status from authorization_assignments where id=?", String.class, managed))
+        .isEqualTo("REVOKED");
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select academic_unit_id from user_role_assignments where user_id=? and deleted_at is null",
+                UUID.class,
+                user))
+        .isEqualTo(unit);
   }
 
   @Test
@@ -648,7 +862,8 @@ values(?,?,?,?,'Admissions test','ACTIVE',now(),now(),0)
     assertThat(legacy.versions().getFirst().grants()).isNotEmpty();
     assertThat(register.roles(Map.of("search", "none-matching-role")).items()).isEmpty();
     var history =
-        new zw.ac.uz.emhare.coreidentity.api.controller.AuthorizationRegisterController(register);
+        new zw.ac.uz.emhare.coreidentity.api.controller.AuthorizationRegisterController(
+            register, directAssignments);
     var newest = history.versions(role.id(), Map.of("size", "1"));
     assertThat(newest.totalElements()).isEqualTo(2);
     assertThat(newest.items().getFirst().versionNumber()).isEqualTo(2);

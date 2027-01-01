@@ -76,6 +76,7 @@ public class AuthorizationGovernanceService {
   private final AuthorizationApprovalRequestRepository approvalRequestRepository;
   private final AuthorizationPermissionEpochRepository permissionEpochRepository;
   private final AuthorizationKeycloakSyncEventRepository syncEventRepository;
+  private final DirectAssignments directAssignments;
   private final Clock clock;
   private boolean automaticProvisioningApproval;
 
@@ -89,7 +90,9 @@ public class AuthorizationGovernanceService {
       AuthorizationApprovalRequestRepository approvalRequestRepository,
       AuthorizationPermissionEpochRepository permissionEpochRepository,
       AuthorizationKeycloakSyncEventRepository syncEventRepository,
+      DirectAssignments directAssignments,
       Clock clock) {
+    this.directAssignments = directAssignments;
     this.capabilityRepository = capabilityRepository;
     this.roleBundleRepository = roleBundleRepository;
     this.roleVersionRepository = roleVersionRepository;
@@ -406,14 +409,46 @@ public class AuthorizationGovernanceService {
                 AuthorizationPrincipalType.USER, userId.toString());
     Set<UUID> changed = new LinkedHashSet<>();
     for (var id : changes.removals()) {
-      editable(direct, id, changed);
-      requestRevocation(id, maker);
+      var assignment = editable(direct, id, changed, true);
+      var originals = directAssignments.versions(userId, id, false);
+      submitRevocation(assignment, maker, originals);
+    }
+    for (var id : changes.originalRemovals()) {
+      var versions = directAssignments.versions(userId, id, true);
+      if (versions.isEmpty()
+          || approvalRequestRepository.existsByTargetIdAndStatus(
+              id, AuthorizationApprovalRequest.Status.PENDING)) {
+        throw new IllegalArgumentException(
+            "Choose a current direct assignment without pending changes.");
+      }
+      var original = directAssignments.requireOriginal(id, userId);
+      var snapshot = new LinkedHashMap<String, Object>();
+      snapshot.put("principalType", "USER");
+      snapshot.put("principalReference", userId.toString());
+      snapshot.put("roleCode", original.getRole().getCode());
+      snapshot.put("roleName", original.getRole().getName());
+      snapshot.put(
+          "scope",
+          Objects.toString(
+              original.getAcademicUnitId(),
+              "APPLICANT".equals(original.getRole().getCode())
+                  ? "Own records"
+                  : "Institution-wide"));
+      snapshot.put("originalVersions", versions);
+      approvalRequestRepository.save(
+          new AuthorizationApprovalRequest(
+              REVOCATION_TARGET,
+              id,
+              DirectAssignments.ORIGINAL_REVOCATION,
+              maker,
+              clock.instant(),
+              snapshot));
     }
     for (var selection : changes.selections()) {
       var original =
           selection.assignmentId() == null
               ? null
-              : editable(direct, selection.assignmentId(), changed);
+              : editable(direct, selection.assignmentId(), changed, false);
       var bundle = requireBundle(selection.roleBundleId());
       if (original != null && !original.getRoleBundle().getId().equals(bundle.getId())) {
         throw new IllegalArgumentException(
@@ -454,18 +489,22 @@ public class AuthorizationGovernanceService {
   }
 
   private AuthorizationAssignment editable(
-      List<AuthorizationAssignment> direct, UUID id, Set<UUID> changed) {
+      List<AuthorizationAssignment> direct, UUID id, Set<UUID> changed, boolean removal) {
     var assignment =
         direct.stream()
             .filter(row -> row.getId().equals(id))
             .findFirst()
             .orElseThrow(
                 () -> new IllegalArgumentException("Choose a direct assignment for this user."));
+    var now = clock.instant();
+    // Scheduled grants can be cancelled before the start of their validity window.
+    var effectiveAt =
+        removal && assignment.getStartsAt().isAfter(now) ? assignment.getStartsAt() : now;
     if (!changed.add(id)
-        || !assignment.isActiveAt(clock.instant())
+        || !assignment.isActiveAt(effectiveAt)
         || approvalRequestRepository.existsByTargetIdAndStatus(
             id, AuthorizationApprovalRequest.Status.PENDING)) {
-      throw new IllegalArgumentException("Choose an active assignment without pending changes.");
+      throw new IllegalArgumentException("Choose an assignment without pending changes.");
     }
     return assignment;
   }
@@ -540,10 +579,21 @@ public class AuthorizationGovernanceService {
     if (!assignment.isActiveAt(clock.instant())) {
       throw new IllegalStateException("Only an active assignment can be submitted for revocation.");
     }
+    return submitRevocation(assignment, makerId, Map.of());
+  }
+
+  private AuthorizationApprovalSummary submitRevocation(
+      AuthorizationAssignment assignment, UUID makerId, Map<String, String> originals) {
+    var assignmentId = assignment.getId();
     Map<String, Object> snapshot = new LinkedHashMap<>();
     snapshot.put("principalType", assignment.getPrincipalType().name());
     snapshot.put("principalReference", assignment.getPrincipalReference());
     snapshot.put("roleCode", assignment.getRoleBundle().getCode());
+    snapshot.put("scopeBindings", assignment.getScopeBindings());
+    if (!originals.isEmpty()) {
+      snapshot.put("originalVersions", originals);
+      snapshot.put("assignmentVersion", Long.toString(assignment.getVersion()));
+    }
     return AuthorizationApprovalSummary.from(
         approvalRequestRepository.save(
             new AuthorizationApprovalRequest(
@@ -835,12 +885,27 @@ public class AuthorizationGovernanceService {
 
   private void decideRevocation(
       AuthorizationApprovalRequest request, UUID checkerId, boolean approved, Instant now) {
-    AuthorizationAssignment assignment = requireAssignment(request.getTargetId());
-    if (approved) {
-      assignment.revoke(checkerId, now);
-      incrementEpoch(assignment.getPrincipalType(), assignment.getPrincipalReference());
-      enqueueAssignmentProjection(assignment, "REMOVE_CLIENT_ROLE", now);
+    if (!approved) return;
+    var snapshot = request.getRequestSnapshot();
+    boolean originalOnly = DirectAssignments.ORIGINAL_REVOCATION.equals(request.getActionCode());
+    if (originalOnly || snapshot.containsKey("originalVersions")) {
+      var versions = (Map<?, ?>) snapshot.get("originalVersions");
+      var userId = UUID.fromString(snapshot.get("principalReference").toString());
+      if (!versions.equals(directAssignments.versions(userId, request.getTargetId(), originalOnly)))
+        throw new IllegalStateException("The assignment changed. Review it again.");
+      directAssignments.expire(userId, versions, checkerId, now);
+      if (originalOnly) {
+        incrementEpoch(AuthorizationPrincipalType.USER, userId.toString());
+        return;
+      }
     }
+    AuthorizationAssignment assignment = requireAssignment(request.getTargetId());
+    if (snapshot.containsKey("assignmentVersion")
+        && !Long.toString(assignment.getVersion()).equals(snapshot.get("assignmentVersion")))
+      throw new IllegalStateException("The assignment changed. Review it again.");
+    assignment.revoke(checkerId, now);
+    incrementEpoch(assignment.getPrincipalType(), assignment.getPrincipalReference());
+    enqueueAssignmentProjection(assignment, "REMOVE_CLIENT_ROLE", now);
   }
 
   private AuthorizationRoleVersion resolveAssignmentVersion(

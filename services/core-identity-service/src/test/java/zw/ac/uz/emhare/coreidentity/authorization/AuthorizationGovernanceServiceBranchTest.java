@@ -72,6 +72,7 @@ class AuthorizationGovernanceServiceBranchTest {
             approvals,
             mock(AuthorizationPermissionEpochRepository.class),
             mock(AuthorizationKeycloakSyncEventRepository.class),
+            mock(DirectAssignments.class),
             Clock.fixed(NOW, ZoneOffset.UTC));
   }
 

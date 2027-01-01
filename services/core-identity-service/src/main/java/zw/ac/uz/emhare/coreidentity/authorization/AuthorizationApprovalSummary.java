@@ -1,6 +1,7 @@
 package zw.ac.uz.emhare.coreidentity.authorization;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationApprovalRequest;
@@ -20,6 +21,9 @@ public record AuthorizationApprovalSummary(
     String decisionComment,
     Map<String, Object> requestSnapshot) {
   static AuthorizationApprovalSummary from(AuthorizationApprovalRequest request) {
+    var details = new LinkedHashMap<>(request.getRequestSnapshot());
+    details.remove("originalVersions");
+    details.remove("assignmentVersion");
     return new AuthorizationApprovalSummary(
         request.getId(),
         request.getTargetType(),
@@ -30,6 +34,6 @@ public record AuthorizationApprovalSummary(
         request.getRequestedAt(),
         request.getDecidedByUserId(),
         request.getDecisionComment(),
-        request.getRequestSnapshot());
+        details);
   }
 }
