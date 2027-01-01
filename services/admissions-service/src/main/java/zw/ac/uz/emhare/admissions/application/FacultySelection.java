@@ -6,11 +6,12 @@ import org.hibernate.query.criteria.HibernateCriteriaBuilder;
 import org.springframework.data.jpa.domain.Specification;
 import tools.jackson.databind.ObjectMapper;
 import zw.ac.uz.emhare.admissions.domain.model.*;
+import zw.ac.uz.emhare.admissions.infrastructure.persistence.AcademicReviewRepository;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreCurrentUserProfile;
 
 /**
  * A verified, still undecided programme in faculty selection. Every undecided programme on an
- * application is reviewed at once (ADR-0034); paths are captured root first by Academic
+ * application is reviewed at once (ADR-0035); paths are captured root first by Academic
  * Setup. @author Tinashe K
  */
 public final class FacultySelection {
@@ -81,27 +82,53 @@ public final class FacultySelection {
     return builder.or(predicates);
   }
 
-  public static Specification<Application> current(
-      CoreCurrentUserProfile profile, UUID unit, UUID programme) {
-    return current(profile, unit, programme, List.of());
+  /** Apply the same scope when selecting applications and loading their visible preferences. */
+  public record Scope(
+      CoreCurrentUserProfile profile,
+      UUID unit,
+      UUID programme,
+      List<Integer> ranks,
+      String programmeFilter) {
+    public Specification<Application> applications() {
+      return (root, query, builder) -> {
+        var reviews = query.subquery(UUID.class);
+        var review = reviews.from(AcademicReview.class);
+        reviews.select(review.get("application").get("id")).where(visibleReview(builder, review));
+        return root.get("id").in(reviews);
+      };
+    }
+
+    private Predicate visibleReview(CriteriaBuilder builder, Root<AcademicReview> review) {
+      var visible = matches(profile, unit, programme, ranks, builder, review);
+      if (programmeFilter == null) return visible;
+      var choice = review.get("programmeChoice");
+      var label =
+          builder.concat(
+              builder.concat(choice.<String>get("programmeName"), " "),
+              choice.<String>get("programmeCode"));
+      return builder.and(
+          visible, builder.gt(builder.locate(builder.lower(label), programmeFilter), 0));
+    }
+
+    public Map<UUID, List<AcademicReview>> reviews(
+        AcademicReviewRepository repository, List<UUID> applicationIds) {
+      Specification<AcademicReview> visible =
+          (review, query, builder) -> {
+            review.fetch("programmeChoice");
+            query.orderBy(builder.asc(review.get("programmeChoice").get("choiceRank")));
+            return builder.and(
+                review.get("application").get("id").in(applicationIds),
+                visibleReview(builder, review));
+          };
+      return repository.findAll(visible).stream()
+          .collect(
+              java.util.stream.Collectors.groupingBy(review -> review.getApplication().getId()));
+    }
   }
 
-  /** Selection cases, optionally limited to the given preference ranks. */
   public static Specification<Application> current(
-      CoreCurrentUserProfile profile, UUID unit, UUID programme, List<Integer> ranks) {
-    var assigned = units(profile);
-    boolean all = central(profile);
-    return (root, query, builder) -> {
-      if (!all && assigned.isEmpty()) return builder.disjunction();
-      var reviews = query.subquery(UUID.class);
-      var review = reviews.from(AcademicReview.class);
-      reviews
-          .select(review.get("application").get("id"))
-          .where(matches(profile, unit, programme, ranks, builder, review));
-      return builder.and(
-          builder.equal(root.get("status"), ApplicationStatus.UNDER_ACADEMIC_REVIEW),
-          root.get("id").in(reviews));
-    };
+      CoreCurrentUserProfile profile, UUID unit, UUID programme) {
+    return new Scope(profile, unit, programme, List.of(), null).applications();
   }
 
   public static Predicate matches(

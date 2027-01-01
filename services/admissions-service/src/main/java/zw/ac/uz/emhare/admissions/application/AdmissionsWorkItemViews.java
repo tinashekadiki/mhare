@@ -13,6 +13,8 @@ public final class AdmissionsWorkItemViews {
   public record WorkItemPage(
       List<WorkItemRow> content, int page, int size, long totalElements, int totalPages) {}
 
+  public record SelectionChoice(int choiceRank, String programmeCode, String programmeName) {}
+
   public record WorkItemRow(
       UUID applicationId,
       String applicationNumber,
@@ -26,6 +28,7 @@ public final class AdmissionsWorkItemViews {
       String programmeCode,
       String programmeName,
       Integer choiceRank,
+      List<SelectionChoice> selectionChoices,
       BigDecimal points,
       String paymentState,
       String stage,

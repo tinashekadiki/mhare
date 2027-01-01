@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import zw.ac.uz.emhare.admissions.application.*;
 import zw.ac.uz.emhare.admissions.domain.model.*;
+import zw.ac.uz.emhare.admissions.infrastructure.persistence.AcademicReviewRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.AdmissionsRegisterColumns;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreCurrentUserProfile;
 import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.AdmissionsReportSnapshots;
@@ -21,6 +22,7 @@ import zw.ac.uz.emhare.common.report.ReportSignatories;
 public class FacultySelectionSheet {
   private final EntityManager entities;
   private final AdmissionsWorkItemService cases;
+  private final AcademicReviewRepository reviews;
   private final JdbcClient database;
   private final AdmissionsReportSnapshots snapshots;
 
@@ -33,12 +35,14 @@ public class FacultySelectionSheet {
   public FacultySelectionSheet(
       EntityManager entities,
       AdmissionsWorkItemService cases,
+      AcademicReviewRepository reviews,
       JdbcClient database,
       AdmissionsReportSnapshots snapshots,
       FacultySelectionSignatories signatories) {
     this.signatories = signatories;
     this.entities = entities;
     this.cases = cases;
+    this.reviews = reviews;
     this.database = database;
     this.snapshots = snapshots;
   }
@@ -153,8 +157,16 @@ public class FacultySelectionSheet {
   /** The printed list and the file name that names its programme, department and faculty. */
   public record SelectionFile(byte[] content, String fileName) {}
 
-  private record Entry(
-      Application application, AcademicReview review, ApplicationProgrammeChoice choice) {}
+  private static FacultySelectionPdf.Preference preference(AcademicReview review) {
+    var path = FacultySelection.path(review);
+    var choice = review.getProgrammeChoice();
+    return new FacultySelectionPdf.Preference(
+        path.getFirst().name(),
+        path.size() > 1 ? path.getLast().name() : "",
+        choice.getProgrammeCode(),
+        choice.getProgrammeName(),
+        choice.getChoiceRank());
+  }
 
   @Transactional(isolation = Isolation.REPEATABLE_READ)
   public SelectionFile pdf(CoreCurrentUserProfile profile, Map<String, String> params) {
@@ -168,33 +180,30 @@ public class FacultySelectionSheet {
             params.get("outcome"));
     var columns = AdmissionsRegisterColumns.cases(params, false);
     var ranks = FacultySelection.ranks(params.get("choiceRanks"));
+    var unit = id(params, "academicUnitId");
+    var selection =
+        new FacultySelection.Scope(
+            profile, unit, id(params, "programmeId"), ranks, columns.takeProgrammeFilter());
     var builder = entities.getCriteriaBuilder();
-    var query = builder.createQuery(Entry.class);
+    var query = builder.createQuery(Application.class);
     var application = query.from(Application.class);
     application.fetch("applicant");
-    var review = query.from(AcademicReview.class);
-    var choice = review.get("programmeChoice");
-    query.select(builder.construct(Entry.class, application, review, choice));
-    query.where(
-        builder.equal(review.get("application"), application),
-        FacultySelection.matches(
-            profile,
-            id(params, "academicUnitId"),
-            id(params, "programmeId"),
-            ranks,
-            builder,
-            review),
-        filter.toPredicate(application, query, builder),
-        columns.toPredicate(application, query, builder));
+    query
+        .select(application)
+        .where(
+            filter
+                .and(selection.applications())
+                .and(columns)
+                .toPredicate(application, query, builder));
     if (query.getOrderList().isEmpty())
       query.orderBy(
-          builder.asc(choice.get("programmeCode")),
-          builder.desc(application.get("updatedAt")),
-          builder.desc(application.get("id")));
-    var entries = entities.createQuery(query).setMaxResults(5001).getResultList();
-    if (entries.isEmpty())
+          builder.desc(application.get("updatedAt")), builder.desc(application.get("id")));
+    var applications = entities.createQuery(query).setMaxResults(5001).getResultList();
+    if (applications.isEmpty())
       throw new IllegalArgumentException("No applications match the selection list.");
-    AdmissionsReportJobs.checkLimit(AdmissionsDetailedExportFormat.PDF, entries.size());
+    AdmissionsReportJobs.checkLimit(AdmissionsDetailedExportFormat.PDF, applications.size());
+    var ids = applications.stream().map(Application::getId).toList();
+    var byApplication = selection.reviews(reviews, ids);
     var qualifications =
         database
             .sql(
@@ -226,7 +235,7 @@ select application_id,
   string_agg(results, chr(10) order by year_written,created_at,id) filter(where level not in ('O_LEVEL','A_LEVEL')) as other
 from sittings group by application_id
 """)
-            .param("ids", entries.stream().map(e -> e.application.getId()).toList())
+            .param("ids", ids)
             .query(
                 rs -> {
                   var evidence = new HashMap<UUID, Qualifications>();
@@ -241,34 +250,23 @@ from sittings group by application_id
                 });
     var rows = new ArrayList<FacultySelectionPdf.Row>();
     var units = new HashSet<UUID>();
-    int sequence = 0;
-    String previousProgramme = null;
-    for (var entry : entries) {
-      var app = entry.application;
+    for (var app : applications) {
       var applicant = app.getApplicant();
-      var preference = entry.choice;
-      units.add(entry.review.getOwningAcademicUnitId());
+      var matching = byApplication.get(app.getId());
+      for (var review : matching) units.add(review.getOwningAcademicUnitId());
       var evidence = qualifications.getOrDefault(app.getId(), Qualifications.EMPTY);
       var gender = Objects.toString(applicant.getGenderCode(), "").strip();
       String person = applicant.getDisplayName();
       if (!gender.isBlank())
         person += "\n" + gender.charAt(0) + gender.substring(1).toLowerCase(Locale.ENGLISH);
       var points = app.getCalculatedTotalPoints();
-      var path = FacultySelection.path(entry.review);
-      var programme = preference.getProgrammeCode() + " · " + preference.getProgrammeName();
-      if (!programme.equals(previousProgramme)) sequence = 0;
-      previousProgramme = programme;
       rows.add(
           new FacultySelectionPdf.Row(
-              ++sequence,
+              rows.size() + 1,
               app.getApplicationNumber(),
               person,
               Objects.requireNonNullElse(app.getIntakeName(), app.getIntakeCode()),
-              path.getFirst().name(),
-              path.size() > 1 ? path.getLast().name() : "",
-              programme,
-              preference.getProgrammeCode(),
-              preference.getChoiceRank(),
+              matching.stream().map(FacultySelectionSheet::preference).toList(),
               evidence.ordinary(),
               evidence.advanced(),
               evidence.other(),
@@ -276,7 +274,6 @@ from sittings group by application_id
     }
     var code = AdmissionsReportCode.SELECTION_SCHEDULES;
     var now = Instant.now();
-    var unit = id(params, "academicUnitId");
     if (unit == null && units.size() == 1) unit = units.iterator().next();
     try {
       var sheet = new FacultySelectionPdf(rows, ranks);

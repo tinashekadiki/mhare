@@ -58,11 +58,13 @@ class FacultySelectionPdfTest {
           default -> "Rudo Ncube\nFemale";
         },
         intake,
-        "Faculty of Science",
-        "Department of Computer Science",
-        "HCS · Bachelor of Science Honours Degree in Computer Science",
-        "HCS",
-        rank,
+        List.of(
+            new FacultySelectionPdf.Preference(
+                "Faculty of Science",
+                "Department of Computer Science",
+                "HCS",
+                "Bachelor of Science Honours Degree in Computer Science",
+                rank)),
         "2023 · ZIMSEC\nMathematics A\nEnglish Language B\nBiology A\nChemistry B\nPhysics A",
         results,
         "",
@@ -137,18 +139,20 @@ class FacultySelectionPdfTest {
   }
 
   @Test
-  void aFacultyWideListPrintsOneTablePerProgrammeAndNamesOnlyTheSharedScope() throws Exception {
+  void aFacultyWideListUsesOneTableAndNamesOnlyTheSharedScope() throws Exception {
     var engineering =
         new FacultySelectionPdf.Row(
-            1,
+            2,
             "EMH-FEB2027-00000009",
             "Nyasha Chirwa\nMale",
             "February 2027",
-            "Faculty of Science",
-            "Department of Physics",
-            "PHY · Bachelor of Science Honours Degree in Physics",
-            "PHY",
-            1,
+            List.of(
+                new FacultySelectionPdf.Preference(
+                    "Faculty of Science",
+                    "Department of Physics",
+                    "PHY",
+                    "Bachelor of Science Honours Degree in Physics",
+                    1)),
             "Mathematics A",
             "Physics A",
             "",
@@ -160,9 +164,9 @@ class FacultySelectionPdfTest {
     try (var pdf = Loader.loadPDF(sheet.render(SNAPSHOT, List.of()))) {
       assertThat(new PDFTextStripper().getText(pdf))
           .contains(
-              "Programme: HCS · Bachelor of Science Honours Degree in Computer Science",
-              "Programme: PHY · Bachelor of Science Honours Degree in Physics",
-              "Faculty of Science")
+              "1. HCS · Bachelor of Science", "1. PHY · Bachelor of Science", "Faculty of Science")
+          .containsOnlyOnce("Decision")
+          .doesNotContain("Programme:")
           .doesNotContain("Department of Physics", "Department of Computer Science");
     }
     var accented =
@@ -173,17 +177,65 @@ class FacultySelectionPdfTest {
                     "N",
                     "P",
                     "I",
-                    "Facult\u00e9 / Arts",
-                    "",
-                    "ART · Art\u00e9",
-                    "ART",
-                    2,
+                    List.of(
+                        new FacultySelectionPdf.Preference(
+                            "Facult\u00e9 / Arts", "", "ART", "Art\u00e9", 2)),
                     "",
                     "",
                     "",
                     "—")),
             List.of());
     assertThat(accented.fileName()).isEqualTo("Faculty selection - ART Arte - Faculte Arts.pdf");
+  }
+
+  @Test
+  void multiplePreferencesShareOneSetOfGradesWithBlankDecisionsByRank() throws Exception {
+    var choices =
+        List.of(
+            new FacultySelectionPdf.Preference(
+                "Engineering",
+                "Aeronautical Engineering",
+                "AEROV",
+                "Bachelor of Science Honours Degree in Aeronautical Engineering (Avionics)",
+                1),
+            new FacultySelectionPdf.Preference(
+                "Education",
+                "Educational Foundations",
+                "BEDHSMPA",
+                "Bachelor of Education Honours Degree in Science and Mathematics Education"
+                    + " (Physics)",
+                2),
+            new FacultySelectionPdf.Preference(
+                "Education",
+                "Art Design and Technology Education",
+                "BEDMWK",
+                "Bachelor of Education (Technical Education - Metal Technology and Design)",
+                3));
+    var applicant =
+        new FacultySelectionPdf.Row(
+            1,
+            "APP-1001",
+            "Tariro Moyo\nFemale",
+            "August 2027",
+            choices,
+            "2023 · ZIMSEC\nEnglish Language B\nMathematics A\nChemistry B\nBiology B\nPhysics A",
+            "2025 · ZIMSEC\nMathematics A\nPhysics B\nChemistry C",
+            "",
+            "12");
+    var sheet =
+        new FacultySelectionPdf(
+            List.of(applicant, row(2, 1, "February 2027", "Biology C")), List.of());
+    var bytes = sheet.render(SNAPSHOT, List.of());
+    Files.write(Path.of("target/faculty-selection-ranked.pdf"), bytes);
+    try (var pdf = Loader.loadPDF(bytes)) {
+      assertThat(new PDFTextStripper().getText(pdf))
+          .containsOnlyOnce("APP-1001")
+          .containsOnlyOnce("Tariro Moyo")
+          .containsOnlyOnce("Physics B")
+          .containsSubsequence("1. AEROV", "2. BEDHSMPA", "3. BEDMWK")
+          .contains("1. ____", "2. ____", "3. ____", "Page 1 of 1")
+          .doesNotContainIgnoringCase("rejected");
+    }
   }
 
   @Test
@@ -235,11 +287,9 @@ class FacultySelectionPdfTest {
                 "EMH-AUG2027-00000002",
                 "Farai Dube\nMale",
                 "August 2027",
-                "Faculty of Engineering",
-                "Engineering",
-                "ENG · Civil Engineering",
-                "ENG",
-                2,
+                List.of(
+                    new FacultySelectionPdf.Preference(
+                        "Faculty of Engineering", "Engineering", "ENG", "Civil Engineering", 2)),
                 "English C (0)",
                 "Physics B",
                 "",
@@ -263,7 +313,7 @@ class FacultySelectionPdfTest {
                       "EMH-FEB",
                       "Tariro",
                       "Female",
-                      "Programme: ENG",
+                      "2. ENG",
                       "Mathematics",
                       "English Language",
                       "Accounting",

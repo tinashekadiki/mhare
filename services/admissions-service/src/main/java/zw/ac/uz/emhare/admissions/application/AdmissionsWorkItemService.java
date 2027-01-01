@@ -115,20 +115,20 @@ public class AdmissionsWorkItemService {
     int safePage = Math.max(0, page);
     int safeSize = Math.min(100, Math.max(1, size));
     var unit = columns.get("academicUnitId");
-    boolean selection =
-        "true".equals(columns.get("selection")) || unit != null || programmeId != null;
+    var registerColumns = AdmissionsRegisterColumns.cases(columns, false);
+    var selection =
+        "true".equals(columns.get("selection")) || unit != null || programmeId != null
+            ? new FacultySelection.Scope(
+                profile,
+                unit == null ? null : UUID.fromString(unit),
+                programmeId,
+                FacultySelection.ranks(columns.get("choiceRanks")),
+                registerColumns.takeProgrammeFilter())
+            : null;
     var specification =
         filtered(search, stage, academicYearId, intakeId, applicationTypeId, outcome)
-            .and(
-                selection
-                    ? FacultySelection.current(
-                        profile,
-                        unit == null ? null : UUID.fromString(unit),
-                        programmeId,
-                        FacultySelection.ranks(columns.get("choiceRanks")))
-                    : scope(profile));
-    return registerPage(
-        specification, safePage, safeSize, AdmissionsRegisterColumns.cases(columns, false));
+            .and(selection == null ? scope(profile) : selection.applications());
+    return registerPage(specification, safePage, safeSize, registerColumns, selection);
   }
 
   public Specification<Application> filtered(
@@ -169,20 +169,34 @@ public class AdmissionsWorkItemService {
         AdmissionsWorkflowTaskScope.forProfile(profile).and(search(search)),
         safePage,
         safeSize,
-        AdmissionsRegisterColumns.cases(columns, true));
+        AdmissionsRegisterColumns.cases(columns, true),
+        null);
   }
 
   private WorkItemPage registerPage(
       Specification<Application> scope,
       int safePage,
       int safeSize,
-      AdmissionsRegisterColumns<Application> columns) {
+      AdmissionsRegisterColumns<Application> columns,
+      FacultySelection.Scope selection) {
     var ordering = columns.defaultUnlessOrdered(Sort.by(Sort.Direction.DESC, "updatedAt", "id"));
     var result =
         applicationRepository.findAll(
             scope.and(columns), PageRequest.of(safePage, safeSize, ordering));
+    java.util.Map<UUID, List<AcademicReview>> reviews =
+        selection == null || result.isEmpty()
+            ? java.util.Map.of()
+            : selection.reviews(reviewRepository, result.stream().map(Application::getId).toList());
     return new WorkItemPage(
-        result.stream().map(this::row).toList(),
+        result.stream()
+            .map(
+                application ->
+                    row(
+                        application,
+                        selection == null
+                            ? null
+                            : reviews.getOrDefault(application.getId(), List.of())))
+            .toList(),
         safePage,
         safeSize,
         result.getTotalElements(),
@@ -359,8 +373,15 @@ public class AdmissionsWorkItemService {
         programmeReviews);
   }
 
-  private WorkItemRow row(Application application) {
-    ApplicationProgrammeChoice choice = activeChoice(application.getId());
+  private WorkItemRow row(Application application, List<AcademicReview> selectionReviews) {
+    var choices =
+        selectionReviews == null
+            ? List.<ApplicationProgrammeChoice>of()
+            : selectionReviews.stream().map(AcademicReview::getProgrammeChoice).toList();
+    var choice =
+        selectionReviews == null
+            ? activeChoice(application.getId())
+            : choices.stream().findFirst().orElse(null);
     AdmissionOffer offer =
         offerRepository
             .findAllByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(application.getId())
@@ -381,6 +402,12 @@ public class AdmissionsWorkItemService {
         choice == null ? null : choice.getProgrammeCode(),
         choice == null ? null : choice.getProgrammeName(),
         choice == null ? null : choice.getChoiceRank(),
+        choices.stream()
+            .map(
+                item ->
+                    new SelectionChoice(
+                        item.getChoiceRank(), item.getProgrammeCode(), item.getProgrammeName()))
+            .toList(),
         application.getCalculatedTotalPoints(),
         paymentState(application),
         currentStage,

@@ -167,6 +167,11 @@ public final class AdmissionsRegisterColumns<T> implements Specification<T> {
     return column;
   }
 
+  /** Faculty selection matches this field against scoped reviews instead of the primary choice. */
+  public String takeProgrammeFilter() {
+    return filters.remove(CASES.get("programmeName"));
+  }
+
   public Sort defaultUnlessOrdered(Sort fallback) {
     return order == null ? fallback : Sort.unsorted();
   }

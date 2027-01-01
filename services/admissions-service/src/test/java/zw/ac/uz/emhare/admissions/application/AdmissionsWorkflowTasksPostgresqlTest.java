@@ -1680,6 +1680,76 @@ class AdmissionsWorkflowTasksPostgresqlTest {
   }
 
   @Test
+  void selectionSheetGroupsConcurrentReviewsByApplicationAndKeepsScopedRanks() throws Exception {
+    var application = application(false, 3);
+    var first = programmeChoice(application, 1, "AEROV", UUID.randomUUID());
+    var second = programmeChoice(application, 2, "BEDHSMPA", unit);
+    var third = programmeChoice(application, 3, "BEDMWK", unit);
+    entityManager.flush();
+    application.submit(REASON);
+    application.moveToUnderReview(actor, REASON);
+    application.applyEvaluationOutcome(true, true, REASON);
+    application.enterAcademicReview(REASON);
+    for (var choice : List.of(third, first, second)) {
+      choice.enterAcademicReview();
+      review(application, choice, choice.getOwningAcademicUnitId());
+    }
+    entityManager.flush();
+    var central = admissionsProfile();
+    var faculty = academicProfile(actor, unit);
+    var all = selectionSheet.pdf(central, Map.of());
+    java.nio.file.Files.write(
+        java.nio.file.Path.of("target/faculty-selection-concurrent.pdf"), all.content());
+    assertThat(selectionText(all))
+        .containsOnlyOnce("Task Applicant")
+        .containsOnlyOnce(application.getApplicationNumber())
+        .containsOnlyOnce("Decision")
+        .containsSubsequence("1. AEROV", "2. BEDHSMPA", "3. BEDMWK")
+        .doesNotContainIgnoringCase("rejected");
+    assertThat(selectionText(selectionSheet.pdf(faculty, Map.of())))
+        .containsOnlyOnce("Task Applicant")
+        .containsSubsequence("2. BEDHSMPA", "3. BEDMWK")
+        .doesNotContain("AEROV");
+    assertThat(selectionText(selectionSheet.pdf(central, Map.of("choiceRanks", "1,3"))))
+        .containsSubsequence("1. AEROV", "3. BEDMWK")
+        .doesNotContain("BEDHSMPA");
+    assertThat(selectionText(selectionSheet.pdf(faculty, Map.of("filter.programmeName", "bedmwk"))))
+        .contains("BEDMWK")
+        .doesNotContain("AEROV", "BEDHSMPA");
+    when(coreIdentity.syncCurrentUser(any())).thenReturn(faculty);
+    http.perform(get("/api/admissions/work-items").param("selection", "true").with(staffJwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.content[0].choiceRank").value(2))
+        .andExpect(
+            jsonPath("$.content[0].selectionChoices[*].programmeCode")
+                .value(org.hamcrest.Matchers.contains("BEDHSMPA", "BEDMWK")));
+    http.perform(
+            get("/api/admissions/work-items")
+                .param("selection", "true")
+                .param("choiceRanks", "3")
+                .with(staffJwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content[0].programmeCode").value("BEDMWK"))
+        .andExpect(
+            jsonPath("$.content[0].selectionChoices[*].choiceRank")
+                .value(org.hamcrest.Matchers.contains(3)));
+    http.perform(
+            get("/api/admissions/work-items")
+                .param("selection", "true")
+                .param("filter.programmeName", "AEROV")
+                .with(staffJwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(0));
+  }
+
+  private String selectionText(FacultySelectionSheet.SelectionFile file) throws Exception {
+    try (var pdf = org.apache.pdfbox.Loader.loadPDF(file.content())) {
+      return new org.apache.pdfbox.text.PDFTextStripper().getText(pdf).replace("\n", "");
+    }
+  }
+
+  @Test
   void selectionSheetFollowsTheScopedHierarchyAndTheActiveChoice() throws Exception {
     var review = academicReview(unit);
     var other = academicReview(UUID.randomUUID());

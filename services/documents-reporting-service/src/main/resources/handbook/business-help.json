@@ -579,8 +579,8 @@
         "path": "/operations/admissions/faculty-selection",
         "steps": [
           "Open Faculty selection under Admissions. Choose an academic unit, programme and intake. Choose All intakes to include every intake in your list.",
-          "Check the application numbers and programme choices. A later choice appears only after rejection of all earlier choices.",
-          "Select Download selection list. Mark Y or N in the Decision column and sign on the final page."
+          "Each application appears once with its matching programmes in preference order. Several choices can be under review at the same time.",
+          "Select Download selection list. Mark Y or N for each listed choice in the Decision column and sign on the final page."
         ],
         "outcome": "The PDF includes all matching applications across pages, up to 5,000 per download."
       },
