@@ -110,13 +110,23 @@ public class AdmissionsOutcomesService {
                             row.programmeCode(),
                             row.programmeName(),
                             Objects.toString(row.outcomeDate(), ""),
-                            row.outcome().equals("REJECTED") ? "Rejected" : "Accepted",
+                            outcomeGroup(row.outcome()),
                             label(row.outcome())))
                 .generate("outcomes-report", format, header);
       } catch (IOException failure) {
         throw new java.io.UncheckedIOException(failure);
       }
     };
+  }
+
+  private static String outcomeGroup(String status) {
+    return status.equals("REJECTED") ? "Rejected" : "Accepted";
+  }
+
+  private static String outcomeAndStatus(String status) {
+    var group = outcomeGroup(status);
+    var detail = label(status);
+    return group.equals(detail) ? group : group + "\n" + detail;
   }
 
   private static String label(String status) {
@@ -156,7 +166,7 @@ public class AdmissionsOutcomesService {
                         row.intakeCode() + "\n" + row.applicationTypeName(),
                         row.academicUnit() + "\n" + row.programmes(),
                         Objects.toString(row.outcomeDate(), "—"),
-                        label(row.outcome())))
+                        outcomeAndStatus(row.outcome())))
             .toList();
     var columns =
         List.of(
@@ -165,7 +175,7 @@ public class AdmissionsOutcomesService {
             new Column("Intake / type", 118),
             new Column("Academic unit / Programme", 215),
             new Column("Outcome date", 90),
-            new Column("Status", 80));
+            new Column("Outcome / status", 80));
     var output = new ReportOutput();
     ReportPdf.write(header, output, body -> body.table(columns, rows, List.of()));
     return new AdmissionsDetailedExport(

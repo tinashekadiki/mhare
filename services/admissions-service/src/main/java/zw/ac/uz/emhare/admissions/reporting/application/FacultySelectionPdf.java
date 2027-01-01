@@ -60,7 +60,19 @@ final class FacultySelectionPdf {
                   : faculty));
     if (programme != null) filters.add(new Field("Programme", programme));
     columns.add(new Column("No.", 30));
-    column("Applicant", 190, row -> row.number() + "\n" + row.applicant());
+    boolean showRank =
+        preferences.stream().map(Preference::rank).distinct().limit(2).count() > 1
+            || ranks.size() > 1;
+    column(
+        "Applicant",
+        190,
+        row ->
+            row.number()
+                + "\n"
+                + row.applicant()
+                + (showRank && row.preferences().size() == 1
+                    ? "\nRank " + row.preferences().getFirst().rank()
+                    : ""));
     var intakes = rows.stream().map(Row::intake).distinct().limit(2).toList();
     if (intakes.size() == 1) filters.add(new Field("Intake", intakes.getFirst()));
     else column("Intake", 90, Row::intake);

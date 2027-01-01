@@ -11,7 +11,11 @@ final class ReportSignatureRows {
   private final ReportPage page;
   private final List<Row> rows = new ArrayList<>();
 
-  private record Row(List<List<String>> cells, float height) {}
+  private record Row(List<List<String>> cells, float minimumHeight) {
+    float height(boolean compact) {
+      return Math.max(compact ? 28 : 36, minimumHeight);
+    }
+  }
 
   ReportSignatureRows(ReportPage page, List<Signatory> signers) throws IOException {
     this.page = page;
@@ -35,7 +39,7 @@ final class ReportSignatureRows {
         cells.add(cell);
         lines = Math.max(lines, cell.size());
       }
-      rows.add(new Row(cells, Math.max(36, lines * 11 + 13)));
+      rows.add(new Row(cells, lines * 11 + 13));
     }
   }
 
@@ -44,13 +48,19 @@ final class ReportSignatureRows {
   }
 
   float space() {
-    float height = rows.isEmpty() ? 0 : 32;
-    for (var row : rows) height += row.height();
+    return space(true);
+  }
+
+  // Reserve a full writing line and all wrapped text. Use the roomier layout whenever it fits.
+  private float space(boolean compact) {
+    float height = rows.isEmpty() ? 0 : (compact ? 28 : 32);
+    for (var row : rows) height += row.height(compact);
     return height;
   }
 
   void draw() throws IOException {
-    float top = page.bottom - space() + 12;
+    boolean compact = page.y + space(false) > page.bottom;
+    float top = page.bottom - space(compact) + (compact ? 8 : 12);
     if (top < page.y) throw new IllegalArgumentException("Signatures exceed the printable area");
     page.rule(ReportPage.LEFT, top, page.right, top, ReportPage.RULE, .7f);
     for (int i = 0; i < labels.size(); i++)
@@ -60,7 +70,7 @@ final class ReportSignatureRows {
       for (int i = 0; i < row.cells().size(); i++) {
         var cell = row.cells().get(i);
         if (cell.getFirst().isEmpty()) {
-          float line = top + row.height() - 6;
+          float line = top + row.height(compact) - 6;
           page.rule(
               edge(i),
               line,
@@ -69,14 +79,14 @@ final class ReportSignatureRows {
               ReportPage.MUTED,
               .55f);
         } else {
-          float baseline = top + (row.height() - cell.size() * 11) / 2 + 9;
+          float baseline = top + (row.height(compact) - cell.size() * 11) / 2 + 9;
           for (String text : cell) {
             page.text(text, edge(i), baseline, page.regular, 9, ReportPage.INK);
             baseline += 11;
           }
         }
       }
-      top += row.height();
+      top += row.height(compact);
     }
   }
 }

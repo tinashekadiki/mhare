@@ -118,6 +118,7 @@ class FacultySelectionPdfTest {
               "Department of Computer Science",
               "Choices",
               "All")
+          .contains("Rank 1", "Rank 2", "Rank 3")
           .containsOnlyOnce("Decision")
           .doesNotMatch("(?s).*\\bChoice\\b.*")
           .doesNotContain(

@@ -56,7 +56,7 @@ class AdmissionsOutcomesServiceTest {
               "Computer Science and Artificial Intelligence with a specialisation in Information"
                   + " Systems",
               null,
-              "ACCEPTED",
+              index == 1 ? "CONVERTED" : "REJECTED",
               "Computing",
               "HCS · Computer Science and Artificial Intelligence with a specialisation in"
                   + " Information Systems"));
@@ -76,7 +76,14 @@ class AdmissionsOutcomesServiceTest {
       assertThat(page.getWidth()).isGreaterThan(page.getHeight());
       var text = new PDFTextStripper().getText(pdf).replaceAll("\\s+", " ");
       assertThat(text)
-          .contains("APP-1", "APP-70", "Page " + count + " of " + count, "Information Systems")
+          .contains(
+              "Accepted",
+              "Converted",
+              "Rejected",
+              "APP-1",
+              "APP-70",
+              "Page " + count + " of " + count,
+              "Information Systems")
           .doesNotContain("null", "Signature");
     }
   }
