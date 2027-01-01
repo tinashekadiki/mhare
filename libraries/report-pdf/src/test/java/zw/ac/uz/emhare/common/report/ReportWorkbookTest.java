@@ -13,6 +13,24 @@ import org.junit.jupiter.api.Test;
  */
 class ReportWorkbookTest {
   @Test
+  void preservesBlankValuesAndEscapesFormulaPrefixesInWideRegisters() throws IOException {
+    for (var prefix : List.of("+", "-", "@", "=", "\r", "\t"))
+      assertThat(ReportWorkbook.spreadsheetSafe(prefix + "1")).isEqualTo("'" + prefix + "1");
+    assertThat(ReportWorkbook.spreadsheetSafe("")).isEmpty();
+    var header =
+        ReportHeader.snapshot(
+            "Register", ReportHeader.Orientation.PORTRAIT, Instant.EPOCH, Instant.EPOCH, List.of());
+    for (var columns :
+        List.of(List.of("Applicant name", "Email", "Programme choices"), List.<String>of())) {
+      var out = new ByteArrayOutputStream();
+      ReportWorkbook.write(header, "Register", columns, List.of(), out);
+      try (var book = new XSSFWorkbook(new ByteArrayInputStream(out.toByteArray()))) {
+        assertThat(book.getSheetAt(0).getPrintSetup().getLandscape()).isFalse();
+      }
+    }
+  }
+
+  @Test
   void rendersTreeAndProgrammeAboveFrozenColumns() throws IOException {
     var now = Instant.parse("2027-01-01T12:00:00Z");
     var header =

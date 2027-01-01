@@ -192,3 +192,111 @@ it("catches submission failures and releases the Generate button", async () => {
   expect(navigateTo).not.toHaveBeenCalled();
   scope.stop();
 });
+
+it("shows only relevant recent runs and replaces stale responses", async () => {
+  const Recent = (await import("../../components/reports/EmhareRecentReports.vue")).default;
+  const initial = Promise.withResolvers<unknown>();
+  request.mockReturnValueOnce(initial.promise);
+  const view = mount(Recent, {
+    props: { source: "reports", codes: ["other"] },
+    global: {
+      stubs: {
+        UIcon: true,
+        UBadge: { template: "<span><slot/></span>" },
+        UButton: { props: ["label"], template: "<button>{{label}}</button>" },
+      },
+    },
+  });
+  const jobs = ["QUEUED", "FAILED", "RUNNING", "SUCCEEDED"].map((state, index) => ({
+    ...run,
+    title: "Report " + index,
+    id: String(index),
+    state,
+    total: 4,
+    completed: index === 3 ? 4 : 0,
+  }));
+  request.mockResolvedValueOnce({
+    items: [...jobs, { ...jobs[0], code: "other", title: "Hidden" }],
+  });
+  await view.setProps({ codes: [run.code] });
+  await flushPromises();
+  initial.resolve({ items: [] });
+  await flushPromises();
+  expect(view.findAll("li")).toHaveLength(4);
+  expect(view.text()).not.toContain("Hidden");
+  for (const label of [
+    "Generating",
+    "Queued",
+    "Failed",
+    "Ready",
+    "View progress",
+    "Review failure",
+    "Preview",
+  ])
+    expect(view.text()).toContain(label);
+  expect(view.findAll("progress")).toHaveLength(2);
+  request.mockRejectedValueOnce(Error("unavailable"));
+  await vi.advanceTimersByTimeAsync(4000);
+  await flushPromises();
+  expect(view.text()).toContain("Report history unavailable");
+  request.mockResolvedValueOnce({ items: [] });
+  await view.get("button").trigger("click");
+  await flushPromises();
+  expect(view.text()).toContain("No recent reports");
+  view.unmount();
+});
+it("navigates, zooms and cancels file selection in the preview toolbar", async () => {
+  const { view, vm } = await open();
+  for (const name of ["Next page", "Zoom in", "Previous page", "Zoom out"])
+    await view.get('[aria-label="' + name + '"]').trigger("click");
+  expect(vm.page).toBe(1);
+  expect(vm.zoom).toBe(100);
+  await view
+    .findAll("button")
+    .find((b) => b.text() === "Download")!
+    .trigger("click");
+  expect(view.findAll("input")).toHaveLength(3);
+  await view.get('input[value="csv"]').setValue(true);
+  expect(vm.format).toBe("csv");
+  await view
+    .findAll("button")
+    .find((b) => b.text() === "Cancel")!
+    .trigger("click");
+  expect(vm.dialog).toBe(false);
+  view.unmount();
+});
+it("handles an incomplete registration and retry failure", async () => {
+  request.mockResolvedValueOnce({ ...registration, generatedDocumentId: null });
+  const { view, vm } = await open("registration");
+  expect(vm.failure).toBeTruthy();
+  expect(vm.ready).toBe(false);
+  request.mockResolvedValueOnce({
+    ...registration,
+    status: "FAILED",
+    failureReason: "Not generated",
+  });
+  await vm.retry();
+  expect(vm.failure).toBe("Not generated");
+  request.mockRejectedValueOnce(Error("offline"));
+  await vm.retry();
+  expect(vm.failure).toContain("Check Tasks");
+  view.unmount();
+});
+it("aborts a loading document and a delayed file on exit", async () => {
+  const wait = Promise.withResolvers<unknown>();
+  request.mockReturnValueOnce(wait.promise);
+  const first = await open();
+  first.view.unmount();
+  wait.resolve(run);
+  await flushPromises();
+  expect(getDocument).not.toHaveBeenCalled();
+  const second = await open();
+  second.vm.format = "csv";
+  const data = Promise.withResolvers<unknown>();
+  request.mockReturnValueOnce(data.promise);
+  const pending = second.vm.download();
+  second.view.unmount();
+  data.resolve(pdf);
+  await pending;
+  expect(click).not.toHaveBeenCalled();
+});

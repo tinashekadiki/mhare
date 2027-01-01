@@ -23,6 +23,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import zw.ac.uz.emhare.studentrecords.integration.StudentRecordsIntegrationOutboxService;
+import zw.ac.uz.emhare.studentrecords.integration.http.AcademicSetupRegistrationHttpService;
+import zw.ac.uz.emhare.studentrecords.integration.http.AcademicSetupRegistrationHttpService.*;
 import zw.ac.uz.emhare.studentrecords.reporting.registration.domain.model.RegistrationReportRequest;
 import zw.ac.uz.emhare.studentrecords.reporting.registration.domain.model.RegistrationReportRequest.OutputFormat;
 import zw.ac.uz.emhare.studentrecords.reporting.registration.domain.model.RegistrationReportType;
@@ -58,6 +60,65 @@ class RegistrationReportingServiceTest {
               ReflectionTestUtils.setField(request, "id", UUID.randomUUID());
               return request;
             });
+  }
+
+  @Test
+  void storesProgrammeAndResolvedUnitTreeAndRejectsCycles() throws Exception {
+    var api = mock(AcademicSetupRegistrationHttpService.class);
+    var mapper = new tools.jackson.databind.json.JsonMapper();
+    var target =
+        new RegistrationReportingService(
+            reports, requests, outbox, mapper, Clock.fixed(NOW, ZoneOffset.UTC));
+    ReflectionTestUtils.setField(target, "academic", api);
+    var department = UUID.randomUUID();
+    var faculty = UUID.randomUUID();
+    var programme = UUID.randomUUID();
+    var filter = new ReportScope(null, programme, department, null);
+    var jwt =
+        org.springframework.security.oauth2.jwt.Jwt.withTokenValue("token")
+            .subject(UUID.randomUUID().toString())
+            .header("alg", "none")
+            .build();
+    var context = org.springframework.security.core.context.SecurityContextHolder.getContext();
+    var previous = context.getAuthentication();
+    try {
+      context.setAuthentication(
+          new org.springframework.security.oauth2.server.resource.authentication
+              .JwtAuthenticationToken(jwt));
+      when(api.reportOptions("Bearer token", "academicUnits", department))
+          .thenReturn(
+              new Options(List.of(new ReportOption(department, faculty, "CS", "Computing"))));
+      when(api.reportOptions("Bearer token", "academicUnits", faculty))
+          .thenReturn(new Options(List.of(new ReportOption(faculty, null, "SCI", "Science"))));
+      when(api.reportOptions("Bearer token", "programmes", programme))
+          .thenReturn(
+              new Options(
+                  List.of(new ReportOption(programme, department, "HCS", "Computer Science"))));
+      var result =
+          target.requestExport(
+              RegistrationReportType.ENROLMENT, OutputFormat.PDF, filter, UUID.randomUUID());
+      var labels = mapper.readTree(result.scopeJson()).get("labels");
+      assertEquals("Science > Computing", labels.path("academicUnitId").asString());
+      assertEquals("HCS · Computer Science", labels.path("programmeId").asString());
+      assertEquals(filter, mapper.readValue(result.scopeJson(), ReportScope.class));
+      when(api.reportOptions("Bearer token", "academicUnits", faculty))
+          .thenReturn(
+              new Options(List.of(new ReportOption(faculty, department, "SCI", "Science"))));
+      assertThrows(
+          IllegalArgumentException.class,
+          () ->
+              target.requestExport(
+                  RegistrationReportType.ENROLMENT, OutputFormat.PDF, filter, UUID.randomUUID()));
+      when(api.reportOptions("Bearer token", "academicUnits", faculty))
+          .thenReturn(new Options(List.of()));
+      assertThrows(
+          IllegalArgumentException.class,
+          () ->
+              target.requestExport(
+                  RegistrationReportType.ENROLMENT, OutputFormat.PDF, filter, UUID.randomUUID()));
+    } finally {
+      context.setAuthentication(previous);
+    }
   }
 
   @Test

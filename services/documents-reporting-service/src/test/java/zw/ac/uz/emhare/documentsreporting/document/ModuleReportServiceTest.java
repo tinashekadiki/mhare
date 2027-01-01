@@ -42,6 +42,47 @@ class ModuleReportServiceTest {
       };
 
   @Test
+  void boundsPaginatedDataAndLoadsOnlyTheSelectedPeriod() throws Exception {
+    var mapper = new JsonMapper();
+    var scope = UUID.randomUUID().toString();
+    var reports =
+        new ModuleReportService(null, Clock.systemUTC()) {
+          @Override
+          JsonNode fetch(
+              Authentication user, String service, String path, Map<String, String> params) {
+            if (path.contains("academicPeriods")) {
+              assertThat(params).containsEntry("ids", scope);
+              return mapper.readTree("{\"items\":[{\"code\":\"AUG2027\"}]}");
+            }
+            if (path.endsWith("overview")) {
+              assertThat(params).containsEntry("academicPeriodId", scope);
+              return mapper.readTree("{\"registered\":7,\"other\":[{}],\"name\":\"period\"}");
+            }
+            int page = Integer.parseInt(params.get("page"));
+            return mapper.readTree(
+                switch (params.getOrDefault("search", "")) {
+                  case "empty" -> "{\"items\":[],\"totalElements\":2}";
+                  case "missing" -> "{}";
+                  case "invalid" -> "{\"items\":{},\"totalElements\":2}";
+                  case "extra" -> "{\"items\":[{}],\"totalElements\":0}";
+                  case "changed" -> "{\"items\":[{}],\"totalElements\":" + (page + 2) + "}";
+                  default ->
+                      "{\"items\":[{\"studentNumber\":\"R" + page + "\"}],\"totalElements\":2}";
+                });
+          }
+        };
+    var file = reports.render(actor, "student-records", Map.of("academicPeriodId", scope), i -> {});
+    try (var pdf = Loader.loadPDF(file.pdf())) {
+      assertThat(new PDFTextStripper().getText(pdf)).contains("AUG2027", "Registered");
+    }
+    assertThat(new String(reports.render(actor, "balances", Map.of(), i -> {}).csv()))
+        .contains("R0", "R1");
+    for (var search : List.of("empty", "missing", "changed", "extra", "invalid"))
+      assertThatThrownBy(() -> reports.render(actor, "balances", Map.of("search", search), i -> {}))
+          .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
   void checksPermissionsAndFormatsAcrossModules() throws Exception {
     var codes = reports.catalogue(actor);
     assertThat(codes).hasSize(13);

@@ -23,3 +23,16 @@ it("routes saved reports through preview without download shortcuts", () => {
     expect(result.to).toBeDefined();
   }
 });
+it("opens a read-only summary on the paged screen without file actions", () => {
+  const summary = backgroundTask(
+    "summaries",
+    { id: "saved", state: "SUCCEEDED", reportCode: "APPLICATION_DEMAND", label: "Demand" },
+    false,
+    false,
+  );
+  expect(summary.to).toEqual({
+    path: "/operations/admissions-reports/application-demand",
+    query: { job: "saved" },
+  });
+  expect(summary.file).toBeUndefined();
+});

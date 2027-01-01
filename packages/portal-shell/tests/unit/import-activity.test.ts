@@ -76,6 +76,37 @@ describe("Staff background tasks", () => {
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
+  it("opens the completed run from its notification", async () => {
+    vi.stubGlobal("navigateTo", vi.fn());
+    const run = {
+      id: "run",
+      code: "balances",
+      title: "Student balances",
+      createdAt: job.createdAt,
+      total: 4,
+    };
+    request.mockResolvedValue({
+      items: [{ ...run, state: "RUNNING", completed: 1 }],
+      totalElements: 1,
+      activeCount: 1,
+    });
+    view = render(["FINANCE_STUDENT_ACCOUNT_READ"]);
+    await open();
+    request.mockResolvedValue({
+      items: [{ ...run, state: "SUCCEEDED", completed: 4 }],
+      totalElements: 1,
+      activeCount: 0,
+    });
+    notifyTasksChanged();
+    await flushPromises();
+    const action = add.mock.calls.at(-1)?.[0].actions[0];
+    expect(action.label).toBe("Preview");
+    action.onClick();
+    expect(navigateTo).toHaveBeenCalledWith({
+      path: "/operations/report-preview",
+      query: { source: "overview", job: "run" },
+    });
+  });
   it.each(["SUCCEEDED", "RUNNING", "FAILED"])(
     "opens one report run from Tasks for %s",
     async (state) => {

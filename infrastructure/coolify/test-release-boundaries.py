@@ -87,6 +87,15 @@ class ReleaseBoundaries(unittest.TestCase):
                 variable = dashboard["templating"]["list"][0]
                 self.assertEqual(set(services), set(variable["query"].split(",")))
 
+    def test_staff_report_worker_is_served_as_a_javascript_module(self):
+        edge = (ROOT / "infrastructure/coolify/nginx.conf").read_text()
+        worker = r"location ~ ^/mhare/staff/_nuxt/[^/]+\.mjs$"
+        self.assertIn(worker, edge)
+        self.assertLess(edge.index(worker), edge.index("location ~ ^/mhare/(?:applicant/|staff/)?(?:_nuxt|images)/"))
+        block = edge.split(worker, 1)[1].split("}", 1)[0]
+        self.assertIn("default_type application/javascript;", block)
+        self.assertIn("try_files $uri =404;", block)
+
     def test_login_address_is_replaced_at_the_loopback_edge(self):
         edge = (ROOT / "infrastructure/coolify/nginx.conf").read_text()
         self.assertIn("map $http_x_forwarded_for $emhare_client_address", edge)
