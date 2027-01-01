@@ -70,9 +70,12 @@ test("applicant entry and the navy public portal bar retain UZ colours", async (
     }),
   );
   await page.goto(applicantUrl);
-  const continuation = page.getByRole("region", { name: "University of Zimbabwe admissions" });
-  await expect(continuation).toHaveCSS("background-color", dashboardNavy);
-  await expect(continuation.getByRole("button", { name: "Continue Application" })).toBeVisible();
+  const continuation = page.getByRole("region", { name: "Apply to the University of Zimbabwe" });
+  await expect(continuation.getByTestId("create-applicant-account")).toHaveCSS(
+    "background-color",
+    "rgb(0, 31, 110)",
+  );
+  await expect(continuation.getByTestId("applicant-sign-in")).toBeVisible();
   await expect(page.getByRole("region", { name: "Before you apply" })).toHaveCSS(
     "background-color",
     "rgb(255, 255, 255)",

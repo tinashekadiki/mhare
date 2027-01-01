@@ -31,7 +31,7 @@ test.describe("applicant public entry", () => {
     page.on("pageerror", (error) => pageErrors.push(error.message));
     await page.goto(applicantPortalUrl, { waitUntil: "networkidle" });
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "University of Zimbabwe admissions",
+      "Apply to the University of Zimbabwe",
     );
     const crest = page.locator("[data-emhare-institution-logo]");
     await expect(crest).toBeVisible();
@@ -39,29 +39,24 @@ test.describe("applicant public entry", () => {
       .poll(() => crest.evaluate((image: HTMLImageElement) => image.naturalWidth))
       .toBeGreaterThan(0);
     const applicantCrestPath = await crest.getAttribute("src");
-    await expect(crest).toHaveCSS("width", "135px");
-    await expect(crest).toHaveCSS("height", "120px");
+    const bar = page.getByRole("navigation", { name: "Portals" });
+    await expect(bar.getByRole("link")).toHaveCount(3);
+    await expect(bar.locator('[aria-current="page"]')).toContainText("Applicants");
+    await expect(page.locator("footer")).toHaveCount(1);
+    await expect(page.locator("header button")).toHaveText("Sign in");
     await expect(page.locator("#admissions button")).toHaveCount(2);
-    for (const action of ["applicant-sign-in", "create-applicant-account"]) {
-      await expect(page.getByTestId(action).locator(".emhare-icon-tile .iconify")).toHaveCSS(
-        "mask-image",
-        /url\(/,
-      );
-    }
-    await expect(page.getByTestId("applicant-sign-in")).toHaveAccessibleName(
-      "Continue Application",
-    );
+    await expect(page.getByTestId("applicant-sign-in")).toHaveAccessibleName("Sign in");
     await expect(page.getByTestId("create-applicant-account")).toHaveAccessibleName(
-      "Start a new Application",
+      "Create account",
     );
-    await expect(page.locator("main section").nth(1)).toHaveAttribute("id", "how-to-apply");
-
-    await expect(page.locator("header nav, header button")).toHaveCount(0);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("width", "1px");
+    await expect(page.locator("#admissions h1")).toBeInViewport();
+    await expect(page.getByTestId("applicant-sign-in")).toBeInViewport();
+    await expect(page.getByTestId("create-applicant-account")).toBeInViewport();
+    await expect(page.locator("#how-to-apply")).toBeVisible();
+    await expect(page.locator("#before-you-apply details").first()).toHaveAttribute("open", "");
+    await expect(page.locator("#admissions")).toHaveCSS("--hero-image", /student-laptop\.webp/);
     await expect(page.getByRole("heading", { name: "Before you apply" })).toBeVisible();
-    const question = page
-      .locator("summary")
-      .filter({ hasText: "Can I return to an unfinished application?" });
+    const question = page.locator("summary").filter({ hasText: "Can I finish later?" });
     await question.focus();
     await page.keyboard.press("Enter");
     await expect(
@@ -104,8 +99,8 @@ test.describe("applicant public entry", () => {
     );
     await page.goBack();
     await expect(page).toHaveURL(applicantHome);
-    await expect(page.getByRole("button", { name: "Continue Application" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Start a new Application" })).toBeVisible();
+    await expect(page.getByTestId("applicant-sign-in")).toBeVisible();
+    await expect(page.getByTestId("create-applicant-account")).toBeVisible();
   });
 
   test("sends new applicants to account registration", async ({ page }) => {
@@ -122,7 +117,7 @@ test.describe("applicant public entry", () => {
     );
     await page.goBack();
     await expect(page).toHaveURL(applicantHome);
-    await expect(page.getByRole("button", { name: "Continue Application" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Start a new Application" })).toBeVisible();
+    await expect(page.getByTestId("applicant-sign-in")).toBeVisible();
+    await expect(page.getByTestId("create-applicant-account")).toBeVisible();
   });
 });

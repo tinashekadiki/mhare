@@ -178,20 +178,25 @@ it("lets dashboard users reopen their settings through the account menu", async 
   expect(tag()).toBeNull();
 });
 
-it.each([true, false])("respects the page-owned footer flag %s", (ownFooter) => {
+it.each([
+  { ownFooter: true, name: "index", links: 0 },
+  { ownFooter: false, name: "index", links: 2 },
+  { ownFooter: false, name: "help", links: 1 },
+])("renders $links help links on $name with ownFooter=$ownFooter", ({ ownFooter, name, links }) => {
   view = mount(App, {
     global: {
       mocks: {
         $router: { hasRoute: () => true, resolve: () => ({ meta: { helpAudience: "student" } }) },
-        $route: { name: "index", path: "/", meta: { ownFooter } },
+        $route: { name, path: "/", meta: { ownFooter } },
       },
       stubs: {
         UApp: { template: "<div><slot/></div>" },
         NuxtLayout: true,
         NuxtPage: true,
-        NuxtLink: true,
+        NuxtLink: { props: ["to"], template: '<a :href="to"><slot/></a>' },
       },
     },
   });
   expect(view.find("footer").exists()).toBe(!ownFooter);
+  expect(view.findAll("footer a")).toHaveLength(links);
 });

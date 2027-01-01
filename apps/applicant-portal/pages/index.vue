@@ -2,7 +2,7 @@
 import { applicantDisplayNumber } from "@emhare/portal-shell/utils/applicant-identity";
 import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 import Swal from "sweetalert2";
-import EmharePublicGatewayHeader from "../../../packages/portal-shell/components/public/EmharePublicGatewayHeader.vue";
+import EmhareHelpFooter from "@emhare/portal-shell/components/shell/EmhareHelpFooter.vue";
 import EmhareApplicantPublicLanding from "../../../packages/portal-shell/components/public/EmhareApplicantPublicLanding.vue";
 import type {
   AdmissionOfferSummary,
@@ -12,7 +12,7 @@ import type {
 } from "@emhare/portal-shell/types/admissions";
 import type { UploadedDocumentSummary } from "@emhare/portal-shell/types/documents";
 
-definePageMeta({ public: true });
+definePageMeta({ public: true, ownFooter: true });
 
 const auth = useEmhareAuth();
 const api = useEmhareApi();
@@ -400,8 +400,7 @@ function formatDate(value: string | null) {
 
 <template>
   <div data-emhare-workspace>
-    <EmharePublicGatewayHeader v-if="!auth.authenticated.value" branding-only />
-    <header v-else class="border-b border-emhare-border bg-default">
+    <header v-if="auth.authenticated.value" class="border-b border-emhare-border bg-default">
       <UContainer class="flex h-16 items-center justify-between">
         <EmhareProductBrand label="eMhare" description="Admissions" />
         <div class="flex items-center gap-2">
@@ -962,5 +961,6 @@ function formatDate(value: string | null) {
         </div>
       </template>
     </EmhareRecordDrawer>
+    <EmhareHelpFooter v-if="auth.authenticated.value" />
   </div>
 </template>

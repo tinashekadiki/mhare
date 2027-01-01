@@ -7,11 +7,14 @@ import {
   publicGatewayUrl,
 } from "../../utils/portal-routing";
 
+const props = defineProps<{ applicant?: boolean }>();
+defineEmits<{ "sign-in": [] }>();
 const portals = [
   {
     title: "Applicants",
     action: "Apply or track an application",
-    href: portalDestinationUrl("applicant"),
+    href: props.applicant ? "#admissions" : portalDestinationUrl("applicant"),
+    current: props.applicant,
   },
   {
     title: "Students",
@@ -40,7 +43,11 @@ const portals = [
           alt="University of Zimbabwe"
         />
       </a>
-      <div class="utilities">
+      <div v-if="applicant" class="utilities">
+        <a class="email guide" href="#how-to-apply">How to apply</a>
+        <button type="button" class="login" @click="$emit('sign-in')">Sign in</button>
+      </div>
+      <div v-else class="utilities">
         <a
           class="email"
           :href="mountedPublicPath('/information/student-email')"
@@ -65,13 +72,18 @@ const portals = [
   </header>
   <nav id="portal-access" class="portal-bar" aria-label="Portals">
     <div>
-      <a v-for="portal in portals" :key="portal.title" :href="portal.href">
+      <a
+        v-for="portal in portals"
+        :key="portal.title"
+        :href="portal.href"
+        :aria-current="portal.current ? 'page' : undefined"
+      >
         <strong>{{ portal.title }}</strong>
         <span>{{ portal.action }}</span>
       </a>
     </div>
   </nav>
-  <div popover id="gateway-login" aria-label="Choose your portal">
+  <div v-if="!applicant" popover id="gateway-login" aria-label="Choose your portal">
     <a v-for="portal in portals" :key="portal.title" :href="portal.href">{{ portal.title }}</a>
   </div>
 </template>
@@ -206,6 +218,17 @@ const portals = [
   font-weight: 500;
   font-size: 15px;
 }
+.portal-bar a[aria-current] {
+  position: relative;
+  background: #133d89;
+}
+.portal-bar a[aria-current]::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  border: 7px solid transparent;
+  border-bottom-color: #cb920e;
+}
 .portal-bar a:is(:hover, :focus-visible) {
   background: #123d8e;
 }
@@ -271,6 +294,7 @@ const portals = [
   }
 }
 @media (max-width: 510px) {
+  .guide,
   .email span {
     display: none;
   }

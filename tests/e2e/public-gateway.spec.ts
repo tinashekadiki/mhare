@@ -124,7 +124,7 @@ test.describe("single public eMhare gateway", () => {
   test.beforeEach(async ({ page }) => {
     await page.route("**/api/communications/public/media/cover", (route) =>
       route.fulfill({
-        path: "apps/student-portal/public/images/gateway/student-laptop.webp",
+        path: "packages/portal-shell/public/images/gateway/student-laptop.webp",
         contentType: "image/webp",
       }),
     );
@@ -334,12 +334,15 @@ test.describe("single public eMhare gateway", () => {
       "href",
       /student-records\/registration$/,
     );
-    await services.getByRole("button", { name: "Next service" }).click();
-    await expect(services.getByRole("link", { name: /Graduation/ })).toHaveAttribute(
-      "href",
-      /student-records\/graduations$/,
-    );
+    // The first card is the only visible one on narrow screens.
     await services.getByRole("button", { name: "Previous service" }).click();
+    await expect(
+      services
+        .locator("article")
+        .first()
+        .getByRole("link", { name: /Graduation/ }),
+    ).toHaveAttribute("href", /student-records\/graduations$/);
+    await services.getByRole("button", { name: "Next service" }).click();
     await expect(services.locator("article").first()).toContainText("REGISTER");
     await expect(page.locator(".announcement a")).toHaveAttribute(
       "href",

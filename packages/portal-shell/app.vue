@@ -2,7 +2,7 @@
 // Author: Tinashe K
 import { provide, ref } from "vue";
 import { slowGatewayRequests } from "./utils/gateway";
-import { contextualHelpDestination } from "./utils/business-help";
+import EmhareHelpFooter from "./components/shell/EmhareHelpFooter.vue";
 import EmhareAnalyticsConsent from "./components/shell/EmhareAnalyticsConsent.vue";
 
 const clarityProjectId = import.meta.env.VITE_EMHARE_CLARITY_PROJECT_ID ?? "";
@@ -23,25 +23,7 @@ if (clarityProjectId) provide("openAnalyticsSettings", () => consent.value?.open
     <NuxtLayout>
       <NuxtPage />
     </NuxtLayout>
-    <footer
-      v-if="$router.hasRoute('help') && !$route.meta?.ownFooter"
-      class="flex flex-wrap justify-center gap-x-5 gap-y-2 border-t border-emhare-border bg-default px-5 py-3 text-sm"
-    >
-      <NuxtLink to="/help" class="font-semibold text-uzazure-800 underline"
-        >Business process help</NuxtLink
-      >
-      <NuxtLink
-        v-if="$route.name !== 'help'"
-        :to="
-          contextualHelpDestination(
-            String($router.resolve({ name: 'help' }).meta.helpAudience),
-            $route.path,
-          )
-        "
-        class="text-uzazure-800 underline"
-        >Help for this page</NuxtLink
-      >
-    </footer>
+    <EmhareHelpFooter v-if="$router.hasRoute('help') && !$route.meta?.ownFooter" />
     <EmhareAnalyticsConsent ref="consent" v-if="clarityProjectId" :project-id="clarityProjectId" />
   </UApp>
 </template>

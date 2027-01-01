@@ -320,7 +320,7 @@ test.describe("Core Identity authentication and RBAC", () => {
       (url) => url.origin === new URL(applicantPortalUrl).origin && url.pathname === "/",
       { timeout: 15_000 },
     );
-    await expect(page.getByRole("button", { name: "Continue Application" })).toBeVisible({
+    await expect(page.getByTestId("applicant-sign-in")).toBeVisible({
       timeout: 15_000,
     });
     expect(coreUsersRequests).toHaveLength(0);
@@ -1068,11 +1068,11 @@ test.describe("Core Identity authentication and RBAC", () => {
     page,
   }) => {
     await page.goto(applicantPortalUrl);
-    await expect(page.getByRole("button", { name: "Continue Application" })).toBeVisible({
+    await expect(page.getByTestId("applicant-sign-in")).toBeVisible({
       timeout: 15_000,
     });
 
-    await page.getByRole("button", { name: "Start a new Application" }).click();
+    await page.getByTestId("create-applicant-account").click();
 
     await expect(page).toHaveURL(/\/realms\/emhare\/protocol\/openid-connect\/auth/);
     await expect(page).toHaveURL(/[?&]prompt=create(?:&|$)/);

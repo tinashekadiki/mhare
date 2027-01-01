@@ -25,6 +25,7 @@ const stubs = {
   UAlert: Alert,
   UEmpty: Alert,
   EmhareProductBrand: true,
+  EmhareHelpFooter: true,
   EmhareStepList: true,
   USeparator: true,
   EmhareFormField: true,
@@ -172,16 +173,16 @@ describe("applicant home authenticated workspace", () => {
     expect(auth.loadUser).toHaveBeenCalledOnce();
     expect(auth.syncCoreUser).not.toHaveBeenCalled();
     expect(context.request).not.toHaveBeenCalled();
-    expect(wrapper.text()).toContain("University of Zimbabwe admissions");
+    expect(wrapper.text()).toContain("Apply to the University of Zimbabwe");
     expect(wrapper.get("#how-to-apply a[download]").attributes("href")).toBe(
       "/mhare/applicant/guides/how-to-apply-to-uz.pdf",
     );
-    expect(wrapper.find("header nav, header button").exists()).toBe(false);
-    expect(wrapper.get("#admissions-heading").classes()).toContain("sr-only");
+    expect(wrapper.get("header button").text()).toBe("Sign in");
+    expect(wrapper.get("#gateway-heading").classes()).not.toContain("sr-only");
     const actions = wrapper.findAll("#admissions button");
     expect(actions).toHaveLength(2);
-    expect(actions[0]!.text()).toContain("Continue Application");
-    expect(actions[1]!.text()).toContain("Start a new Application");
+    expect(actions[0]!.text()).toContain("Create account");
+    expect(actions[1]!.text()).toContain("Sign in");
     await actions[0]!.trigger("click");
     await actions[1]!.trigger("click");
     expect(auth.login).toHaveBeenCalledExactlyOnceWith("/");
@@ -192,6 +193,7 @@ describe("applicant home authenticated workspace", () => {
     applications = [];
     await render();
     expect(auth.syncCoreUser).toHaveBeenCalledOnce();
+    expect(wrapper.find("#portal-access").exists()).toBe(false);
     expect(wrapper.text()).toContain("No applications yet");
     expect(wrapper.get("header").text()).toContain("Sign out");
     expect(wrapper.find('input[type="search"]').exists()).toBe(false);

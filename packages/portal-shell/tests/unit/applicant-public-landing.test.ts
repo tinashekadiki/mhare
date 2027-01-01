@@ -62,7 +62,20 @@ describe("shared public admissions entry", () => {
   it("offers account creation and sign-in with concrete preparation and submission guidance", async () => {
     const landing = mount(EmhareApplicantPublicLanding, { global: globalComponents });
     expect(landing.findAll("h1")).toHaveLength(1);
-    expect(landing.text()).toContain("Create an eMhare account");
+    expect(landing.get("h1").text()).toBe("Apply to the University of Zimbabwe");
+    expect(landing.get("#portal-access [aria-current=page]").text()).toContain("Applicants");
+    expect(landing.findAll("#portal-access a").map((link) => link.attributes("href"))).toEqual([
+      "#admissions",
+      "http://localhost:3002/student#sign-in",
+      "http://localhost:3000/#sign-in",
+    ]);
+    expect(landing.get("header a[href='#how-to-apply']").text()).toBe("How to apply");
+    expect(landing.find("#gateway-login").exists()).toBe(false);
+    expect(landing.findAll("footer")).toHaveLength(1);
+    expect(landing.get("footer a[href='#before-you-apply']").text()).toBe("Before you apply");
+    expect(landing.text()).not.toContain("Student email");
+    await landing.get("header button").trigger("click");
+    expect(landing.emitted("sign-in")).toHaveLength(1);
     expect(landing.text()).not.toMatch(/\beGate\b/i);
     for (const section of ["admissions", "before-you-apply", "how-to-apply", "questions"]) {
       expect(landing.find(`#${section}`).exists()).toBe(true);
@@ -70,10 +83,10 @@ describe("shared public admissions entry", () => {
     await landing.get('[data-testid="create-applicant-account"]').trigger("click");
     await landing.get('[data-testid="applicant-sign-in"]').trigger("click");
     expect(landing.emitted("create-account")).toHaveLength(1);
-    expect(landing.emitted("sign-in")).toHaveLength(1);
+    expect(landing.emitted("sign-in")).toHaveLength(2);
     expect(landing.text()).toContain("confirmed payment or an authorised waiver");
     expect(landing.text()).toContain("PDF, JPEG or PNG");
-    expect(landing.findAll("details")).toHaveLength(3);
+    expect(landing.findAll("details")).toHaveLength(4);
     expect(landing.findAll("#how-to-apply ol > li")).toHaveLength(4);
   });
 });

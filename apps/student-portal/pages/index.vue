@@ -1,9 +1,8 @@
 <script setup lang="ts">
 // Author: Tinashe K
 import EmhareServiceCardArtwork from "@emhare/portal-shell/components/public/EmhareServiceCardArtwork.vue";
-import EmhareGatewayMasthead from "@emhare/portal-shell/components/public/EmhareGatewayMasthead.vue";
+import EmhareGatewayLayout from "@emhare/portal-shell/components/public/EmhareGatewayLayout.vue";
 import { mountedPublicPath } from "@emhare/portal-shell/utils/public-path";
-import { portalDestinationUrl } from "@emhare/portal-shell/utils/portal-routing";
 import type { PublicCommunicationItem } from "@emhare/portal-shell/types/communications";
 
 definePageMeta({ public: true, ownFooter: true });
@@ -14,17 +13,9 @@ const {
   error,
   refresh,
 } = await useAsyncData("public-communications-home", communications.home);
-const university = "https://www.uz.ac.zw/index.php/";
-const students = university + "current-students/";
-const terms = mountedPublicPath("/information/terms");
-const privacy = mountedPublicPath("/information/privacy");
-const wordmark = mountedPublicPath("/images/brand/emhare-wordmark-blue-gold.png");
-const images = [
-  "student-community",
-  "library-learning",
-  "research-innovation",
-  "student-laptop",
-].map((name) => mountedPublicPath("/images/gateway/" + name + ".webp"));
+const images = ["student-community", "library-learning", "research-innovation"].map((name) =>
+  mountedPublicPath("/images/gateway/" + name + ".webp"),
+);
 const services = computed(() => home.value?.serviceCards ?? []);
 const firstService = ref(0);
 const featuredServices = computed(() => {
@@ -56,196 +47,139 @@ function communicationHref(item: PublicCommunicationItem) {
 }
 </script>
 <template>
-  <div class="gateway">
-    <EmhareGatewayMasthead />
-    <main>
-      <section class="hero" :style="{ '--hero-image': 'url(' + images[3] + ')' }">
-        <div class="wrap">
-          <h1>Your UZ journey <br />starts here</h1>
-          <p>
-            Apply to the University of Zimbabwe, register for modules and manage your studies. Find
-            your results, fee statements and university notices in eMhare.
-          </p>
+  <EmhareGatewayLayout>
+    <template #heading>Your UZ journey <br />starts here</template>
+    <template #description>
+      Apply to the University of Zimbabwe, register for modules and manage your studies. Find your
+      results, fee statements and university notices in eMhare.
+    </template>
+    <template #important-links>
+      <a
+        v-for="link in home?.importantLinks"
+        :key="link.publicationId"
+        :href="communicationHref(link)"
+        >{{ link.title }}</a
+      >
+    </template>
+    <div class="wrap content" :aria-busy="pending">
+      <div v-if="error" role="status" class="announcement between">
+        <p>Public updates are temporarily unavailable. Portal access remains available.</p>
+        <button type="button" class="btn" @click="refresh()">Try again</button>
+      </div>
+      <section v-else-if="campaign" class="announcement between">
+        <div>
+          <h2>{{ campaign.title }}</h2>
+          <p>{{ campaign.summary }}</p>
+        </div>
+        <a
+          class="btn"
+          :href="communicationHref(campaign)"
+          :aria-label="'Read more about ' + campaign.title"
+          >Read more</a
+        >
+      </section>
+      <section
+        v-if="services.length"
+        aria-label="Featured services"
+        aria-roledescription="carousel"
+      >
+        <div class="track" aria-live="polite">
+          <article class="card" v-for="service in featuredServices" :key="service.publicationId">
+            <EmhareServiceCardArtwork
+              :layout="service.structuredContent[0]!"
+              :cover="service.mediaUrl ? mountedPublicPath(service.mediaUrl) : undefined"
+            />
+            <p>{{ service.summary }}</p>
+            <a
+              :href="service.externalUrl"
+              class="btn"
+              :aria-label="'Read more about ' + service.title"
+              >Read more</a
+            >
+          </article>
+        </div>
+        <div v-if="services.length > 1" class="arrows">
+          <button class="circle" aria-label="Previous service" @click="moveService(-1)">
+            <UIcon name="i-lucide-arrow-left" /></button
+          ><button class="circle" aria-label="Next service" @click="moveService(1)">
+            <UIcon name="i-lucide-arrow-right" />
+          </button>
         </div>
       </section>
-      <div class="wrap content" :aria-busy="pending">
-        <div v-if="error" role="status" class="announcement between">
-          <p>Public updates are temporarily unavailable. Portal access remains available.</p>
-          <button type="button" class="btn" @click="refresh()">Try again</button>
-        </div>
-        <section v-else-if="campaign" class="announcement between">
-          <div>
-            <h2>{{ campaign.title }}</h2>
-            <p>{{ campaign.summary }}</p>
-          </div>
-          <a
-            class="btn"
-            :href="communicationHref(campaign)"
-            :aria-label="'Read more about ' + campaign.title"
-            >Read more</a
+      <section v-if="notices.length" class="notices" id="notices" aria-labelledby="notices-heading">
+        <div class="title between">
+          <h2 id="notices-heading">Announcements</h2>
+          <button
+            v-if="notices.length > 5"
+            :aria-expanded="showAllNotices"
+            @click="showAllNotices = !showAllNotices"
           >
-        </section>
-        <section
-          v-if="services.length"
-          aria-label="Featured services"
-          aria-roledescription="carousel"
-        >
-          <div class="track" aria-live="polite">
-            <article class="card" v-for="service in featuredServices" :key="service.publicationId">
-              <EmhareServiceCardArtwork
-                :layout="service.structuredContent[0]!"
-                :cover="service.mediaUrl ? mountedPublicPath(service.mediaUrl) : undefined"
-              />
-              <p>{{ service.summary }}</p>
-              <a
-                :href="service.externalUrl"
-                class="btn"
-                :aria-label="'Read more about ' + service.title"
-                >Read more</a
-              >
-            </article>
-          </div>
-          <div v-if="services.length > 1" class="arrows">
-            <button class="circle" aria-label="Previous service" @click="moveService(-1)">
-              <UIcon name="i-lucide-arrow-left" /></button
-            ><button class="circle" aria-label="Next service" @click="moveService(1)">
-              <UIcon name="i-lucide-arrow-right" />
-            </button>
-          </div>
-        </section>
-        <section
-          v-if="notices.length"
-          class="notices"
-          id="notices"
-          aria-labelledby="notices-heading"
-        >
-          <div class="title between">
-            <h2 id="notices-heading">Announcements</h2>
-            <button
-              v-if="notices.length > 5"
-              :aria-expanded="showAllNotices"
-              @click="showAllNotices = !showAllNotices"
-            >
-              {{ showAllNotices ? "Show less" : "View all" }}
-            </button>
-          </div>
-          <ul class="list">
-            <li
-              v-for="item in notices.slice(0, showAllNotices ? notices.length : 5)"
-              :key="item.publicationId"
-            >
-              <a :href="communicationHref(item)"
-                ><UIcon class="chevron" name="i-lucide-chevron-right" />{{ item.title }}</a
-              >
-            </li>
-          </ul>
-        </section>
-        <section v-if="home?.upcomingEvents.length" class="notices" id="events">
-          <div class="title"><h2>Upcoming events</h2></div>
-          <ul class="list">
-            <li v-for="event in home.upcomingEvents" :key="event.publicationId">
-              <a :href="communicationHref(event)"
-                ><UIcon name="i-lucide-calendar-days" class="chevron" />{{ event.title
-                }}<time v-if="event.event" :datetime="event.event.startsAt">{{
-                  new Date(event.event.startsAt).toLocaleDateString("en-GB", {
-                    timeZone: event.event.timezone,
-                    dateStyle: "medium",
-                  })
-                }}</time></a
-              >
-            </li>
-          </ul>
-        </section>
-        <section v-if="news.length" class="latest" id="news" aria-labelledby="news-heading">
-          <div class="title between">
-            <h2 id="news-heading">Latest news</h2>
-            <button
-              v-if="news.length > 3"
-              :aria-expanded="showAllNews"
-              @click="showAllNews = !showAllNews"
-            >
-              {{ showAllNews ? "Show less" : "View all" }}
-            </button>
-          </div>
-          <div class="news">
-            <article
-              class="card"
-              v-for="(item, index) in news.slice(0, showAllNews ? news.length : 3)"
-              :key="item.publicationId"
-            >
-              <img
-                :src="item.mediaUrl ? mountedPublicPath(item.mediaUrl) : images[index % 3]"
-                loading="lazy"
-                alt=""
-              />
-              <h3>{{ item.title }}</h3>
-              <a
-                class="btn"
-                :href="communicationHref(item)"
-                :aria-label="'Read more about ' + item.title"
-                >Read more</a
-              >
-            </article>
-          </div>
-        </section>
-      </div>
-    </main>
-    <footer>
-      <div class="wrap foot">
-        <div class="logo">
-          <img :src="wordmark" alt="eMhare" /><img
-            :src="mountedPublicPath('/images/brand/university-of-zimbabwe-logo.png')"
-            alt="University of Zimbabwe"
-          />
+            {{ showAllNotices ? "Show less" : "View all" }}
+          </button>
         </div>
-        <div>
-          <h3>Important links</h3>
-          <a :href="students + 'student-affairs/ordinance30'">Student regulations</a
-          ><a :href="terms">Terms and conditions</a><a :href="privacy">Privacy policy</a
-          ><a
-            v-for="link in home?.importantLinks"
-            :key="link.publicationId"
-            :href="communicationHref(link)"
-            >{{ link.title }}</a
+        <ul class="list">
+          <li
+            v-for="item in notices.slice(0, showAllNotices ? notices.length : 5)"
+            :key="item.publicationId"
           >
+            <a :href="communicationHref(item)"
+              ><UIcon class="chevron" name="i-lucide-chevron-right" />{{ item.title }}</a
+            >
+          </li>
+        </ul>
+      </section>
+      <section v-if="home?.upcomingEvents.length" class="notices" id="events">
+        <div class="title"><h2>Upcoming events</h2></div>
+        <ul class="list">
+          <li v-for="event in home.upcomingEvents" :key="event.publicationId">
+            <a :href="communicationHref(event)"
+              ><UIcon name="i-lucide-calendar-days" class="chevron" />{{ event.title
+              }}<time v-if="event.event" :datetime="event.event.startsAt">{{
+                new Date(event.event.startsAt).toLocaleDateString("en-GB", {
+                  timeZone: event.event.timezone,
+                  dateStyle: "medium",
+                })
+              }}</time></a
+            >
+          </li>
+        </ul>
+      </section>
+      <section v-if="news.length" class="latest" id="news" aria-labelledby="news-heading">
+        <div class="title between">
+          <h2 id="news-heading">Latest news</h2>
+          <button
+            v-if="news.length > 3"
+            :aria-expanded="showAllNews"
+            @click="showAllNews = !showAllNews"
+          >
+            {{ showAllNews ? "Show less" : "View all" }}
+          </button>
         </div>
-        <div>
-          <h3>Find it fast</h3>
-          <a :href="mountedPublicPath('/information/student-email')">Student email</a
-          ><a :href="portalDestinationUrl('applicant') + '#how-to-apply'">How to apply</a
-          ><a :href="students + 'undergraduates/fees'">Fees and payments</a
-          ><a :href="students + 'student-affairs/student-residential-services'">Accommodation</a>
+        <div class="news">
+          <article
+            class="card"
+            v-for="(item, index) in news.slice(0, showAllNews ? news.length : 3)"
+            :key="item.publicationId"
+          >
+            <img
+              :src="item.mediaUrl ? mountedPublicPath(item.mediaUrl) : images[index % 3]"
+              loading="lazy"
+              alt=""
+            />
+            <h3>{{ item.title }}</h3>
+            <a
+              class="btn"
+              :href="communicationHref(item)"
+              :aria-label="'Read more about ' + item.title"
+              >Read more</a
+            >
+          </article>
         </div>
-        <div>
-          <h3>University of Zimbabwe</h3>
-          <a href="https://www.uz.ac.zw/">www.uz.ac.zw</a>
-          <h3>News</h3>
-          <a :href="university + 'news/uz-main-news'">News and events</a>
-        </div>
-      </div>
-      <div class="base">
-        <div class="wrap row">
-          © {{ new Date().getFullYear() }} University of Zimbabwe
-          <a :href="terms">• &nbsp; Terms and conditions</a><a :href="privacy">• &nbsp; Privacy</a>
-        </div>
-      </div>
-    </footer>
-  </div>
+      </section>
+    </div>
+  </EmhareGatewayLayout>
 </template>
 <style scoped>
-.gateway {
-  --navy: #001f6e;
-  --gold: #cb920e;
-  --muted: #344256;
-  min-height: 100vh;
-  background: #ededed;
-  color: #212529;
-  font:
-    16px/1.5 "Helvetica Neue",
-    Arial,
-    sans-serif;
-  overflow-wrap: anywhere;
-}
 h2,
 h3 {
   font-weight: bold;
@@ -266,9 +200,7 @@ button:focus-visible {
   width: min(100% - 48px, 1296px);
   margin: auto;
 }
-.row,
 .between,
-.logo,
 .arrows {
   display: flex;
   align-items: center;
@@ -315,46 +247,6 @@ button:focus-visible {
 }
 .content .latest {
   margin-bottom: 0;
-}
-.hero {
-  position: relative;
-  isolation: isolate;
-  color: #052556;
-  background: #c8d4db;
-  overflow: hidden;
-}
-.hero .wrap {
-  height: clamp(325px, 22.62vw, 470px);
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding-left: 36px;
-}
-.hero:after,
-.hero:before {
-  position: absolute;
-  inset: 0;
-  content: "";
-  z-index: -1;
-}
-.hero:before {
-  background: var(--hero-image) center 51% / cover;
-}
-.hero:after {
-  background: linear-gradient(90deg, #edf4fb 0%, #edf4fbf5 29%, #edf4fbd9 39%, #edf4fb00 58%);
-}
-h1 {
-  font-size: 41px;
-  font-weight: 700;
-  letter-spacing: 0.1px;
-  line-height: 1.16;
-}
-.hero p {
-  font-size: 23px;
-  line-height: 1.25;
-  font-weight: 400;
-  margin-top: 21px;
-  max-width: 395px;
 }
 .announcement {
   background: #fff9e8;
@@ -484,84 +376,10 @@ h1 {
 .list .chevron {
   flex: none;
 }
-.logo {
-  gap: 15px;
-}
-.logo img {
-  width: auto;
-  height: 44px;
-}
-.logo img + img {
-  height: 72px;
-  order: 2;
-}
-.logo:before {
-  content: "";
-  width: 1px;
-  height: 50px;
-  background: #acb4c3;
-  order: 1;
-}
-footer {
-  background: white;
-  color: #333;
-}
-.foot {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  padding: 48px 0;
-  min-height: 240px;
-}
-.foot .logo {
-  height: 80px;
-  margin-top: -12px;
-  margin-bottom: 18px;
-}
-.foot > div + div {
-  border-left: 1px solid var(--gold);
-  padding: 0 12px;
-}
-.foot h3 {
-  font-size: 20px;
-  color: var(--navy);
-  margin-bottom: 7px;
-}
-.foot a {
-  display: block;
-  margin-bottom: 16px;
-}
-.base {
-  background: #303030;
-  color: white;
-  padding: 25px 0;
-}
-.base a:focus-visible {
-  outline-color: white;
-}
-.base .row {
-  gap: 20px;
-  flex-wrap: wrap;
-}
 @media (max-width: 1150px) {
   .track {
     gap: 24px;
     padding: 0;
-  }
-  .foot {
-    grid-template-columns: 1.4fr 1fr 1fr 1fr;
-  }
-  .hero .wrap {
-    padding-left: 12px;
-  }
-  .hero:after {
-    background: linear-gradient(90deg, #eef4fb 0%, #eef4fbf5 43%, #eef4fbdb 51%, transparent 72%);
-  }
-  .hero p {
-    font-size: 21px;
-    max-width: 41vw;
-  }
-  h1 {
-    font-size: 36px;
   }
   .track .card p,
   .track .btn {
@@ -576,51 +394,16 @@ footer {
   .news {
     gap: 14px;
   }
-  .foot {
-    grid-template-columns: 1fr 1fr;
-    gap: 25px;
-  }
   .card {
     padding: 12px;
   }
-  .hero p {
-    max-width: 46vw;
-  }
   .notices {
     padding: 24px;
-  }
-  .foot > div:nth-child(3) {
-    border-left: 0;
-    padding-left: 0;
   }
 }
 @media (max-width: 700px) {
   .wrap {
     width: calc(100% - 32px);
-  }
-  .hero .wrap {
-    height: 325px;
-    padding: 20px 0;
-    justify-content: flex-end;
-  }
-  .hero:before {
-    background-position: 70% top;
-    background-size: auto 68%;
-    background-repeat: no-repeat;
-  }
-  .hero:after {
-    background: linear-gradient(0deg, #edf4fb 0%, #edf4fb 46%, #edf4fbe6 53%, transparent 71%);
-  }
-  h1 {
-    font-size: 26px;
-  }
-  h1 br {
-    display: none;
-  }
-  .hero p {
-    font-size: 16px;
-    margin-top: 9px;
-    max-width: 95%;
   }
   .announcement {
     margin: 24px 0;
@@ -633,8 +416,7 @@ footer {
     font-size: 21px;
   }
   .track,
-  .news,
-  .foot {
+  .news {
     grid-template-columns: 1fr;
   }
   .track .card:not(:first-child) {
@@ -665,29 +447,6 @@ footer {
   }
   .content {
     padding-bottom: 30px;
-  }
-  .foot {
-    padding: 28px 0;
-    gap: 12px;
-  }
-  .foot > div + div {
-    border: 0;
-    padding: 0;
-  }
-  .foot a {
-    margin-bottom: 10px;
-  }
-  .base .row {
-    gap: 10px;
-    font-size: 14px;
-  }
-}
-@media (max-width: 375px) {
-  .hero .wrap {
-    height: 355px;
-  }
-  .hero:after {
-    background: linear-gradient(0deg, #edf4fb 0%, #edf4fb 51%, #edf4fbe6 60%, transparent 75%);
   }
 }
 </style>

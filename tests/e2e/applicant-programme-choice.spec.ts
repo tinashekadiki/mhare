@@ -549,7 +549,7 @@ DELETE FROM academic_units WHERE id = '${fixture.academicUnitLeafId}'; DELETE FR
 }
 
 async function login(page: Page, fixture: ApplicantLoginFixture) {
-  await page.getByRole("button", { name: "Continue Application" }).click();
+  await page.getByTestId("applicant-sign-in").click();
   await page.locator("#username").fill(fixture.username);
   await page.locator("#password").fill(testPassword);
   await page.locator("#kc-login").click();

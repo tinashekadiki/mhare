@@ -140,6 +140,12 @@ describe("public gateway", () => {
     expect(page.get("#notices a").attributes("href")).toBe("/notices/registration-deadline");
     expect(page.get("#news a").attributes("href")).toBe("/news/research-week");
     expect(page.get("footer").text()).toContain("University library");
+    expect(page.get("footer a[href='http://localhost:3001/#how-to-apply']").text()).toBe(
+      "How to apply",
+    );
+    expect(page.find("#portal-access [aria-current]").exists()).toBe(false);
+    expect(page.findAll("#gateway-login a")).toHaveLength(3);
+    expect(page.get(".hero").attributes("style")).toContain("student-laptop.webp");
   });
   it("reflects published cover images, badge changes and withdrawals without static cards", async () => {
     const page = await renderHome();
