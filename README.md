@@ -340,6 +340,21 @@ Compare unmatched roles in **Legacy access** and **Roles and access**. A differe
 
 ### TEST monitoring
 
+Each push to `deploy-test` starts **Verify TEST release** in GitHub Actions. It checks
+eGate discovery, the public home response, the portal revision and the twelve
+College registrations from outside College. Three consecutive passes are required.
+Run `python3 infrastructure/coolify/verify_test_release.py` from a checkout with
+full history for a single check. A previous revision is valid only if its watched
+build inputs still match HEAD.
+
+If the portals load but the API fails, pause releases. Check the latest GitHub
+webhook delivery, eGate discovery and the College gateway before replacing
+anything. If the gateway works locally, check the Events relay and both loopback
+ports. The edge health check now includes the public API. The static
+`/mhare/healthz` route checks NGINX alone. After connectivity recovers, confirm
+no handoff is in progress and deploy only the latest missing revision for each
+affected resource. Verify the public checks and the signed Admissions probe.
+
 On College, place both monitoring Compose files and `infrastructure/monitoring`
 in `/var/lib/emhare-college`. Keep the same project and both files on updates.
 Run separately from application deployments. The Grafana password file must be

@@ -43,6 +43,13 @@ image=$(docker inspect --format '{{.Image}}' "$active")
 release=$(docker exec "$active" cat /usr/share/nginx/html/mhare/release.json)
 [ -n "$release" ] || fail "Missing portal release manifest."
 
+check_api() {
+    docker exec -i "$1" sh -s < infrastructure/coolify/check-portal-api.sh
+}
+
+# DNS and static pages still work during a College outage. Preserve both edges.
+check_api "$active" || fail "Events cannot reach the College public API. Keeping both edges."
+
 verify_standby() {
     docker exec "$standby" sh -ec '
         getent hosts emhare-college-gateway >/dev/null
@@ -50,7 +57,7 @@ verify_standby() {
         for path in healthz index.html staff/index.html applicant/index.html; do
             wget -T 3 -qO /dev/null "http://127.0.0.1/mhare/$path"
         done
-    ' && [ "$(docker exec "$standby" wget -T 3 -qO - http://127.0.0.1/mhare/release.json)" = "$release" ]
+    ' && check_api "$standby" && [ "$(docker exec "$standby" wget -T 3 -qO - http://127.0.0.1/mhare/release.json)" = "$release" ]
 }
 
 if docker container inspect "$standby" >/dev/null 2>&1; then
@@ -60,6 +67,7 @@ if docker container inspect "$standby" >/dev/null 2>&1; then
         [ "$(docker port "$standby" 80/tcp)" = "127.0.0.1:$port" ] && verify_standby; then
         exit 0
     fi
+    check_api "$active" || fail "Lost the public API. Keeping both edges."
     docker stop "$standby"
     docker rm "$standby"
 fi

@@ -1,0 +1,35 @@
+# Author: Tinashe K
+name: Verify TEST release
+on:
+  push:
+    branches: [deploy-test]
+
+permissions:
+  contents: read
+concurrency:
+  group: verify-emhare-test
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Wait for both Coolify resources and verify recovery
+        run: |
+          successes=0
+          for attempt in {1..60}; do
+            if python3 infrastructure/coolify/verify_test_release.py; then
+              successes=$((successes + 1))
+              if [ "$successes" -eq 3 ]; then exit 0; fi
+            else
+              successes=0
+            fi
+            sleep 30
+          done
+          echo "::error::TEST did not converge. Check webhook delivery, College handoff and the Events relay."
+          exit 1

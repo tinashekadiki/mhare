@@ -8,5 +8,6 @@ package-lock.json
 .dockerignore
 infrastructure/coolify/edge.Dockerfile
 infrastructure/coolify/nginx.conf
+infrastructure/coolify/check-portal-api.sh
 infrastructure/coolify/publish-portals.sh
 docker-compose.coolify.portals.yml

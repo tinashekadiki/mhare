@@ -16,8 +16,22 @@ docker network create "$network" >/dev/null
 trap cleanup EXIT
 docker run -d --network "$network" --network-alias emhare-college-gateway \
     --network-alias emhare-shared-link --name "$project-relay" nginx:stable-alpine >/dev/null
-docker build -q -t "$project" - <<'BUILD'
+docker exec -i "$project-relay" sh -ec 'cat >/etc/nginx/conf.d/default.conf && nginx -t && nginx -s reload' <<'CONFIG'
+server {
+    listen 8080;
+    location = /api/communications/public/home {
+        default_type application/json;
+        if (-f /tmp/outage) { return 502; }
+        if (-f /tmp/redirect) { return 302 /maintenance; }
+        if (-f /tmp/fallback) { return 200 "<html>maintenance</html>"; }
+        return 200 '{"latestNews":[],"importantLinks":[]}';
+    }
+}
+CONFIG
+docker build -q -t "$project" -f - infrastructure/coolify <<'BUILD'
 FROM nginx:stable-alpine
+ENV EMHARE_GATEWAY_AUTHORITY=emhare-college-gateway:8080 EMHARE_S3_AUTHORITY=emhare-shared-link:9000 NGINX_ENVSUBST_FILTER="^EMHARE_(S3|GATEWAY)_AUTHORITY$"
+COPY nginx.conf /etc/nginx/templates/default.conf.template
 RUN cd /usr/share/nginx/html && mkdir -p mhare/staff mhare/applicant && \
     for site in mhare mhare/staff mhare/applicant; do echo original > "$site/index.html"; done && \
     echo ok > mhare/healthz && echo fixture >mhare/release.json
@@ -62,6 +76,15 @@ probe() {
     done
 }
 probe original
+# The old edge can stay healthy and serve all three sites while the relay fails.
+for fault in outage fallback redirect; do
+    docker exec "$project-relay" touch "/tmp/$fault"
+    probe original
+    if publish; then echo "Published with broken API ($fault)"; exit 1; fi
+    [ "$previous" = "$(docker inspect --format '{{.Id}}' "$standby")" ]
+    docker exec "$project-relay" rm "/tmp/$fault"
+    publish
+done
 docker stop "$project-edge"
 if publish; then echo "Missing primary accepted"; exit 1; fi
 probe original

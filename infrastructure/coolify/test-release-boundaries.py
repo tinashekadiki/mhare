@@ -262,6 +262,9 @@ elif command=="exec":
         if os.environ.get("FAULT")=="stale" and any(state.glob("*.drained")) and not (state/"retried").exists():
             (state/"retried").touch()
             sys.exit(22)
+        if os.environ.get("FAULT")=="incomplete":
+            print('{"latestNews":[]}')
+            sys.exit(0)
         print('{"latestNews":[],"importantLinks":[]}')
     else:
         assert "127.0.0.1:"+service_ports[args[1].removeprefix("emhare-handoff-")]+"/" in args[-1]
@@ -281,6 +284,9 @@ else:raise ValueError(command)
             self.assertNotEqual(0,run("prepare","build").returncode)
             events=path/"events"
             self.assertEqual(["build"],events.read_text().splitlines())
+            self.assertNotEqual(0,run("prepare","incomplete").returncode)
+            self.assertEqual(["build"], events.read_text().splitlines(), "Skip even the build during an outage")
+            self.assertNotIn("warm ",events.read_text())
             self.assertNotEqual(0,run("prepare","readiness").returncode)
             self.assertNotIn("drain ",events.read_text())
             warmed=run("prepare","stale")
@@ -313,6 +319,68 @@ else:raise ValueError(command)
             self.assertEqual(12,sum(e.startswith("stop emhare-handoff-") for e in rest))
             self.assertFalse(any("stop active-" in e for e in rest))
 
+    def test_college_health_requires_an_up_response_even_with_http_success(self):
+        # Compose config escapes dollar signs for a second Compose parse.
+        check = render("college")["services"]["admissions-service"]["healthcheck"]["test"][1].replace("$$", "$")
+        with tempfile.TemporaryDirectory() as work:
+            curl = Path(work) / "curl"
+            curl.write_text('#!/bin/sh\necho "$BODY"\nexit "$EXIT"\n')
+            curl.chmod(0o755)
+            for body, code, expected in [('{"status":"UP"}', 0, True), ('{"status":"DOWN"}', 0, False),
+                                         ('<html>offline</html>', 0, False), ('{"status":"UP"}', 22, False)]:
+                result = subprocess.run(["sh", "-c", check], env=dict(os.environ, BODY=body, EXIT=str(code),
+                                        PATH=work+":"+os.environ["PATH"], SERVER_PORT="8083"))
+                self.assertEqual(expected, result.returncode == 0, body)
+
+    def test_public_verification_rejects_partial_stale_or_unreachable_test(self):
+        import verify_test_release as verify
+
+        sha = "a" * 40
+        old = "b" * 40
+        workers = {name: {sha: 1} for name in render("college")["services"]}
+        replies = {
+            verify.BASE + "/release.json": {"portals": old},
+            verify.BASE + "/api/release": {"services": workers},
+            verify.BASE + verify.PUBLIC: {"latestNews": [], "importantLinks": []},
+            verify.ISSUER + "/.well-known/openid-configuration": {"issuer": verify.ISSUER},
+        }
+        with patch.object(verify, "get_json", side_effect=replies.__getitem__), \
+                patch.object(verify, "current", return_value=True) as current:
+            self.assertEqual([], verify.problems())
+            current.assert_any_call("portals", old)
+            current.assert_any_call("college", sha)
+            current.return_value = False
+            self.assertEqual(2, len(verify.problems()))
+            current.return_value = True
+            workers["admissions-service"][old] = 1
+            self.assertEqual(1, len(verify.problems()))
+            del workers["admissions-service"]
+            replies[verify.BASE + verify.PUBLIC] = {"latestNews": []}
+            replies[verify.ISSUER + "/.well-known/openid-configuration"] = {"issuer": "wrong"}
+            self.assertEqual(3, len(verify.problems()))
+        with patch.object(verify, "get_json", side_effect=TimeoutError):
+            self.assertEqual(4, len(verify.problems()))
+
+    def test_public_verification_limits_revision_comparison_to_owner(self):
+        import verify_test_release as verify
+
+        with patch.object(verify.subprocess, "run") as run:
+            self.assertFalse(verify.current("portals", "--help"))
+            run.assert_not_called()
+            run.return_value.returncode = 0
+            self.assertTrue(verify.current("portals", "a" * 40))
+            self.assertIn("apps/admin-portal/**", run.call_args.args[0])
+            self.assertNotIn("services/*/src/main/**", run.call_args.args[0])
+            run.return_value.returncode = 1
+            self.assertFalse(verify.current("college", "b" * 40))
+            self.assertIn("services/*/src/main/**", run.call_args.args[0])
+
+    def test_events_health_includes_the_same_api_probe_as_publication(self):
+        test = render("portals")["services"]["edge"]["healthcheck"]["test"]
+        self.assertIn("sh /usr/local/bin/check-portal-api.sh", test[1])
+        recipe = (ROOT / "infrastructure/coolify/edge.Dockerfile").read_text()
+        self.assertIn("COPY infrastructure/coolify/check-portal-api.sh /usr/local/bin/check-portal-api.sh", recipe)
+
     def test_deploy_test_webhook_routes_only_build_inputs_to_their_owners(self):
         rules = {name: (ROOT / f"infrastructure/coolify/{name}.watch-paths").read_text().splitlines()
                  for name in ("college", "portals")}
@@ -325,6 +393,7 @@ else:raise ValueError(command)
                      "apps/applicant-portal/app.vue", "apps/ui-workbench/package.json",
                      "packages/portal-shell/components/DataTable.vue", "package.json", "package-lock.json",
                      "infrastructure/coolify/nginx.conf", "infrastructure/coolify/edge.Dockerfile",
+                     "infrastructure/coolify/check-portal-api.sh",
                      "infrastructure/coolify/publish-portals.sh", "docker-compose.coolify.portals.yml"):
             self.assertEqual({"portals"}, owners(path), path)
         for path in ("pom.xml", "libraries/common/pom.xml", "libraries/common/src/main/java/Shared.java",

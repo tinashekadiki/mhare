@@ -26,9 +26,10 @@ services:
           test -s /usr/share/nginx/html/mhare/staff/index.html &&
           getent hosts emhare-college-gateway >/dev/null &&
           getent hosts emhare-shared-link >/dev/null &&
-          wget -qO /dev/null http://127.0.0.1/mhare/healthz
+          wget -T 2 -qO /dev/null http://127.0.0.1/mhare/healthz &&
+          sh /usr/local/bin/check-portal-api.sh
       interval: 10s
-      timeout: 3s
+      timeout: 8s
       retries: 6
 
 networks:

@@ -45,6 +45,7 @@ FROM nginx:stable-alpine
 ENV EMHARE_S3_AUTHORITY=rustfs:9000 \
     EMHARE_GATEWAY_AUTHORITY=api-gateway:8080 \
     NGINX_ENVSUBST_FILTER="^EMHARE_(S3|GATEWAY)_AUTHORITY$"
+COPY infrastructure/coolify/check-portal-api.sh /usr/local/bin/check-portal-api.sh
 COPY infrastructure/coolify/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=student-portal /workspace/apps/student-portal/.output/public/ /usr/share/nginx/html/mhare/
 COPY --from=applicant-portal /workspace/apps/applicant-portal/.output/public/ /usr/share/nginx/html/mhare/applicant/

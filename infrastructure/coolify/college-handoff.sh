@@ -33,8 +33,9 @@ instance() {
         END {if(found!=1)exit 1}'
 }
 public_ready() {
-    docker exec "$gateway" curl -fsS --max-time 8 http://127.0.0.1:8080/api/communications/public/home |
-        grep -q '"latestNews"'
+    home=$(docker exec "$gateway" curl -fsS --max-time 8 http://127.0.0.1:8080/api/communications/public/home) || return 1
+    printf '%s\n' "$home" | grep -Eq '"latestNews"[[:space:]]*:[[:space:]]*\[' &&
+        printf '%s\n' "$home" | grep -Eq '"importantLinks"[[:space:]]*:[[:space:]]*\['
 }
 managed_ready() {
     for service in $services; do
@@ -200,6 +201,7 @@ case "$phase" in
         for service in $services; do
             echo "$images" | grep -Fxq "${project}_$service:$revision" || fail "Missing image $service."
         done
+        public_ready || fail "Public API unavailable before build. Keeping the serving fleet."
         build_compose build --build-arg "EMHARE_SOURCE_REVISION=$revision"
         managed_ready
         public_ready || fail "Public API unavailable before handoff."
