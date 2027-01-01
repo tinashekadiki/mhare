@@ -8,6 +8,7 @@ import zw.ac.uz.emhare.admissions.domain.model.Application;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationClearance;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationPaymentReference;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationProgrammeChoice;
+import zw.ac.uz.emhare.admissions.domain.model.EntryType;
 
 public record ApplicationSummary(
     UUID id,
@@ -24,6 +25,7 @@ public record ApplicationSummary(
     String intakeCode,
     UUID applicationTypeId,
     String applicationTypeName,
+    EntryType entryType,
     String status,
     boolean paymentRequired,
     ApplicationFeePolicySummary feePolicy,
@@ -67,6 +69,7 @@ public record ApplicationSummary(
         application.getIntakeCode(),
         application.getApplicationType().getId(),
         application.getApplicationType().getName(),
+        application.getEntryType(),
         application.getStatus().name(),
         application.isPaymentRequired(),
         ApplicationFeePolicySummary.from(application.getApplicationFeePolicySnapshot()),

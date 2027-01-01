@@ -30,6 +30,7 @@ import zw.ac.uz.emhare.admissions.api.model.ApplicantWorkspaceRequests.SaveQuali
 import zw.ac.uz.emhare.admissions.api.model.ApplicantWorkspaceRequests.SaveQualificationResultRequest;
 import zw.ac.uz.emhare.admissions.api.model.ApplicantWorkspaceRequests.SaveQualificationSittingRequest;
 import zw.ac.uz.emhare.admissions.api.model.ApplicantWorkspaceRequests.SaveRefereeRequest;
+import zw.ac.uz.emhare.admissions.api.model.QualificationStageRequest;
 import zw.ac.uz.emhare.admissions.api.model.SchoolAttendanceRequest;
 import zw.ac.uz.emhare.admissions.application.AdmissionsRollingWorkflowService;
 import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceService;
@@ -341,6 +342,16 @@ public class ApplicantApplicationWorkspaceController {
       @RequestParam("expectedVersion") long expectedVersion) {
     return workspaceService.deleteQualificationSitting(
         applicationId, currentUser(authentication).user().id(), sittingId, expectedVersion);
+  }
+
+  @SelfServiceEndpoint
+  @PutMapping("/applications/{applicationId}/qualification-stage")
+  public ApplicationWorkspace saveQualificationStage(
+      Authentication authentication,
+      @PathVariable("applicationId") UUID applicationId,
+      @Valid @RequestBody QualificationStageRequest request) {
+    return workspaceService.saveQualificationStage(
+        applicationId, currentUser(authentication).user().id(), request);
   }
 
   @SelfServiceEndpoint

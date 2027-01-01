@@ -280,6 +280,7 @@ public final class ApplicantApplicationWorkspaceViews {
 
   public record QualificationSittingSummary(
       UUID id,
+      UUID schoolAttendanceId,
       String level,
       ReferenceOption examBody,
       String institutionName,
@@ -300,6 +301,8 @@ public final class ApplicantApplicationWorkspaceViews {
 
   public record QualificationResultSummary(
       UUID id,
+      ReferenceOption examBody,
+      Integer yearWritten,
       ReferenceOption subject,
       String subjectNameSnapshot,
       String grade,

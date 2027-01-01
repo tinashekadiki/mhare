@@ -87,6 +87,35 @@ public class ApplicantQualificationResult extends AuditableEntity {
     this.resultStatus = QualificationResultStatus.CAPTURED;
   }
 
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "exam_body_id")
+  private ExamBody examBody;
+
+  @Column(name = "exam_year")
+  private Integer examYear;
+
+  public static ApplicantQualificationResult awardSubject(
+      ApplicantQualificationSitting sitting,
+      ExamBody examBody,
+      int year,
+      String subject,
+      String grade) {
+    if (subject == null || subject.isBlank())
+      throw new IllegalArgumentException("Enter the subject name.");
+    var result = new ApplicantQualificationResult(sitting, null, subject.trim(), grade.trim());
+    result.examBody = examBody;
+    result.examYear = year;
+    return result;
+  }
+
+  public ExamBody getExamBody() {
+    return examBody;
+  }
+
+  public Integer getExamYear() {
+    return examYear;
+  }
+
   public void applyCalculatedPoints(BigDecimal calculatedPoints) {
     this.points = calculatedPoints;
   }

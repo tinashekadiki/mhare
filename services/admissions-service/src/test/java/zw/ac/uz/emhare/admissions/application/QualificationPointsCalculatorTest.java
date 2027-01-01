@@ -98,7 +98,7 @@ class QualificationPointsCalculatorTest {
   }
 
   @Test
-  void appliesCompleteZimsecALevelGradeMapping() {
+  void countsOnlyTheHighestThreeButRetainsAllPassesForProgrammeRequirements() {
     ApplicantQualificationSitting aLevelSitting = sitting(QualificationLevel.A_LEVEL);
     EligibilitySnapshot snapshot =
         QualificationPointsCalculator.compute(
@@ -110,7 +110,8 @@ class QualificationPointsCalculatorTest {
                 result(aLevelSitting, "E")),
             STUB_RESOLVER);
 
-    assertEquals(new BigDecimal("15.00"), snapshot.totalPoints());
+    assertEquals(new BigDecimal("12.00"), snapshot.totalPoints());
+    assertEquals(5, snapshot.consideredResults().size());
   }
 
   @Test

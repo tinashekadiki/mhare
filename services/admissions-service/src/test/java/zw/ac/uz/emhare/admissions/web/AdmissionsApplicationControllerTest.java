@@ -26,6 +26,7 @@ import zw.ac.uz.emhare.admissions.application.ApplicantApplicationConfigurationS
 import zw.ac.uz.emhare.admissions.application.ApplicationSummary;
 import zw.ac.uz.emhare.admissions.application.command.*;
 import zw.ac.uz.emhare.admissions.application.command.CreateApplicationCommand;
+import zw.ac.uz.emhare.admissions.domain.model.EntryType;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreCurrentUserProfile;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreUserSummary;
@@ -85,6 +86,7 @@ class AdmissionsApplicationControllerTest {
             "2027-AUG",
             UUID.randomUUID(),
             "Undergraduate",
+            null,
             "DRAFT",
             true,
             null,
@@ -110,13 +112,15 @@ class AdmissionsApplicationControllerTest {
     ApplicationSummary actualSummary =
         controller.startApplication(
             authentication,
-            new CreateApplicationRequest("LOCAL", admissionCycleId, applicationTypeId, List.of()));
+            new CreateApplicationRequest(
+                "LOCAL", admissionCycleId, applicationTypeId, EntryType.SPECIAL, List.of()));
 
     ArgumentCaptor<CreateApplicationCommand> commandCaptor =
         ArgumentCaptor.forClass(CreateApplicationCommand.class);
     verify(admissionsApplicationService)
         .startApplication(commandCaptor.capture(), org.mockito.ArgumentMatchers.eq("Bearer token"));
     CreateApplicationCommand command = commandCaptor.getValue();
+    assertEquals(EntryType.SPECIAL, commandCaptor.getValue().entryType());
     assertEquals(expectedSummary, actualSummary);
     assertEquals(coreUserId, command.applicantUserId());
     assertEquals(keycloakUserId, command.applicantKeycloakUserId());
@@ -129,7 +133,8 @@ class AdmissionsApplicationControllerTest {
   @Test
   void createApplicationRequest_shouldAllowProgrammeChoicesToBeCapturedInTheWorkspace() {
     CreateApplicationRequest request =
-        new CreateApplicationRequest("LOCAL", UUID.randomUUID(), UUID.randomUUID(), List.of());
+        new CreateApplicationRequest(
+            "LOCAL", UUID.randomUUID(), UUID.randomUUID(), null, List.of());
 
     try (ValidatorFactory validatorFactory = Validation.buildDefaultValidatorFactory()) {
       assertTrue(validatorFactory.getValidator().validate(request).isEmpty());

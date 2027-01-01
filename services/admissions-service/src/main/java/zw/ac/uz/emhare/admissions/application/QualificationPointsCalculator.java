@@ -34,7 +34,6 @@ public final class QualificationPointsCalculator {
       List<ApplicantQualificationResult> results, GradingScaleResolver resolver) {
     List<ConsideredResult> considered = new ArrayList<>();
     List<ExcludedResult> excluded = new ArrayList<>();
-    BigDecimal totalPoints = BigDecimal.ZERO;
 
     Set<String> seenALevelSubjects = new HashSet<>();
     for (ApplicantQualificationResult result :
@@ -57,11 +56,25 @@ public final class QualificationPointsCalculator {
         continue;
       }
       considered.add(new ConsideredResult(result, value));
-      if (sitting.getLevel() == QualificationLevel.A_LEVEL && value.getPoints() != null) {
-        totalPoints = totalPoints.add(value.getPoints());
-      }
     }
+    BigDecimal totalPoints =
+        bestThree(considered).stream()
+            .map(item -> item.gradingScaleValue().getPoints())
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
     return new EligibilitySnapshot(totalPoints, considered, excluded);
+  }
+
+  static List<ConsideredResult> bestThree(List<ConsideredResult> considered) {
+    return considered.stream()
+        .filter(
+            item ->
+                item.result().getQualificationSitting().getLevel() == QualificationLevel.A_LEVEL)
+        .filter(item -> item.gradingScaleValue().getPoints() != null)
+        .sorted(
+            Comparator.comparing((ConsideredResult item) -> item.gradingScaleValue().getPoints())
+                .reversed())
+        .limit(3)
+        .toList();
   }
 
   @FunctionalInterface

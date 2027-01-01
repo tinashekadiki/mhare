@@ -170,6 +170,7 @@ public class ApplicantApplicationConfigurationService {
         applicationType.getId(),
         applicationType.getCode(),
         applicationType.getName(),
+        applicationType.supportsEntryTypes(),
         applicationType.requiresEmploymentHistory(),
         applicationType.requiresReferees(),
         resolveApplicationFeeOption(applicationType),

@@ -165,6 +165,18 @@ public class ApplicantQualificationSitting extends AuditableEntity {
     rejectionReason = null;
   }
 
+  @Column(name = "school_attendance_id")
+  private UUID schoolAttendanceId;
+
+  public UUID getSchoolAttendanceId() {
+    return schoolAttendanceId;
+  }
+
+  public void linkAttendance(UUID attendanceId) {
+    requireEditable();
+    schoolAttendanceId = attendanceId;
+  }
+
   private void requireEditable() {
     if (verificationStatus == QualificationResultStatus.VERIFIED) {
       throw new IllegalStateException("A verified qualification sitting cannot be edited.");

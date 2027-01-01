@@ -82,16 +82,24 @@ class QualificationEligibilityServiceTest {
     QualificationPointsCalculator.EligibilitySnapshot snapshot =
         service.recalculateApplicationPoints(applicationId);
 
-    assertEquals(new BigDecimal("15.00"), snapshot.totalPoints());
+    assertEquals(new BigDecimal("12.00"), snapshot.totalPoints());
     assertEquals(
-        List.of(
-            new BigDecimal("5.00"),
-            new BigDecimal("4.00"),
-            new BigDecimal("3.00"),
-            new BigDecimal("2.00"),
-            new BigDecimal("1.00")),
+        java.util.Arrays.asList(
+            new BigDecimal("5.00"), new BigDecimal("4.00"), new BigDecimal("3.00"), null, null),
         results.stream().map(ApplicantQualificationResult::getPoints).toList());
-    verify(resultRepository).saveAll(results);
+    verify(resultRepository).saveAll(results.subList(0, 3));
+    service.requirePassingGrade(sitting, "E");
+    org.junit.jupiter.api.Assertions.assertThrows(
+        IllegalArgumentException.class, () -> service.requirePassingGrade(sitting, "F"));
+    var application = mock(Application.class);
+    when(application.getId()).thenReturn(applicationId);
+    when(application.getApplicant()).thenReturn(mock(Applicant.class));
+    when(application.getCalculatedTotalPoints()).thenReturn(new BigDecimal("15.00"));
+    var requirements = mock(AdmissionRequirementSet.class);
+    when(requirements.getMinimumTotalPoints()).thenReturn(new BigDecimal("13.00"));
+    var assessment = service.evaluateRequirements(application, requirements);
+    assertEquals(new BigDecimal("12.00"), assessment.totalPoints());
+    assertEquals(List.of("minimum total points"), assessment.missingRequirements());
   }
 
   @Test

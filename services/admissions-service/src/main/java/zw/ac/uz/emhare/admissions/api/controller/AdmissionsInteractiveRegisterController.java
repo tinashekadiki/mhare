@@ -151,14 +151,16 @@ public class AdmissionsInteractiveRegisterController {
     return register.startIntakes(identity.syncCurrentUser(authentication).user().id(), params);
   }
 
-  public record Grade(String id, String name) {}
+  public record Grade(String id, String name, boolean pass, java.math.BigDecimal points) {}
 
   @SelfServiceEndpoint
   @GetMapping("/lookups/grades")
   public Result<Grade> grades(@RequestParam Map<String, String> params) {
     var page = register.grades(params);
     return new Result<>(
-        page.items().stream().map(row -> new Grade(row.grade(), row.grade())).toList(),
+        page.items().stream()
+            .map(row -> new Grade(row.grade(), row.grade(), row.pass(), row.points()))
+            .toList(),
         page.totalElements());
   }
 }

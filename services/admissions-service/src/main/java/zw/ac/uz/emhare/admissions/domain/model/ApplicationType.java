@@ -129,6 +129,13 @@ public class ApplicationType extends AuditableEntity {
     this.referenceLetterRequired = required;
   }
 
+  public boolean supportsEntryTypes() {
+    return !researchOnly
+        && ("UG".equalsIgnoreCase(code)
+            || code.toUpperCase(java.util.Locale.ROOT).startsWith("UNDERGRAD")
+            || name.toUpperCase(java.util.Locale.ROOT).startsWith("UNDERGRAD"));
+  }
+
   public boolean isResearchOnly() {
     return researchOnly;
   }

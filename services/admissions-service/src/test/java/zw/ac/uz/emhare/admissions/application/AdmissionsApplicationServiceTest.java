@@ -171,6 +171,7 @@ class AdmissionsApplicationServiceTest {
             "nyasha@example.test",
             UUID.randomUUID(),
             UUID.randomUUID(),
+            null,
             List.of());
     when(existing.getIntakeId()).thenReturn(command.intakeId());
     var exception =
@@ -215,6 +216,7 @@ class AdmissionsApplicationServiceTest {
             "nyasha@example.test",
             intakeId,
             applicationTypeId,
+            null,
             List.of(programmeId));
     when(applicantRepository.findByUserIdForApplicationCreation(userId))
         .thenReturn(Optional.empty());
@@ -345,6 +347,7 @@ class AdmissionsApplicationServiceTest {
             "nyasha@example.test",
             intakeId,
             applicationTypeId,
+            null,
             List.of());
 
     when(applicantRepository.findByUserIdForApplicationCreation(userId))
@@ -397,6 +400,7 @@ class AdmissionsApplicationServiceTest {
             "nyasha@example.test",
             intakeId,
             UUID.randomUUID(),
+            null,
             List.of(UUID.randomUUID()));
 
     when(admissionsIntakeProjectionService.requireOpenIntake(intakeId))
@@ -442,6 +446,7 @@ class AdmissionsApplicationServiceTest {
             "nyasha@example.test",
             intakeId,
             applicationTypeId,
+            null,
             List.of(programmeId));
     Applicant existingApplicant =
         new Applicant(userId, "APP-0001", "LOCAL", "Nyasha", "Moyo", "nyasha@example.test");
@@ -498,6 +503,7 @@ class AdmissionsApplicationServiceTest {
             "nyasha@example.test",
             intakeId,
             applicationTypeId,
+            null,
             List.of(programmeId, programmeId));
     when(admissionsIntakeProjectionService.requireOpenIntake(intakeId))
         .thenReturn(resolvedIntake(admissionCycle, List.of(programmeId)));
@@ -540,6 +546,7 @@ class AdmissionsApplicationServiceTest {
             "nyasha@example.test",
             intakeId,
             applicationTypeId,
+            null,
             List.of(unrelatedProgrammeId));
     when(admissionsIntakeProjectionService.requireOpenIntake(intakeId))
         .thenReturn(resolvedIntake(admissionCycle, List.of(mbaProgrammeId, unrelatedProgrammeId)));
@@ -597,6 +604,7 @@ class AdmissionsApplicationServiceTest {
             "nyasha@example.test",
             intakeId,
             typeId,
+            null,
             List.of());
     assertThrows(
         IllegalStateException.class,
@@ -648,6 +656,7 @@ class AdmissionsApplicationServiceTest {
             "nyasha@example.test",
             intakeId,
             routeId,
+            null,
             List.of(excluded));
     var error =
         assertThrows(

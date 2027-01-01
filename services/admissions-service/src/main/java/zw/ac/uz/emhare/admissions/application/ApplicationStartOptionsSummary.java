@@ -80,6 +80,7 @@ public record ApplicationStartOptionsSummary(
       UUID id,
       String code,
       String name,
+      boolean entryTypeRequired,
       boolean requiresEmploymentHistory,
       boolean requiresReferees,
       ApplicationFeeOption fee,

@@ -24,6 +24,7 @@ import zw.ac.uz.emhare.admissions.api.model.ApplicantWorkspaceRequests.AddQualif
 import zw.ac.uz.emhare.admissions.api.model.ApplicantWorkspaceRequests.AddQualificationResultsRequest;
 import zw.ac.uz.emhare.admissions.api.model.ApplicantWorkspaceRequests.QualificationDecisionRequest;
 import zw.ac.uz.emhare.admissions.api.model.ApplicantWorkspaceRequests.SaveOwnProfileRequest;
+import zw.ac.uz.emhare.admissions.api.model.QualificationStageRequest;
 import zw.ac.uz.emhare.admissions.application.AdmissionsRollingWorkflowService;
 import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceService;
 import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceViews.QualificationSittingSummary;
@@ -111,6 +112,27 @@ class ApplicantApplicationWorkspaceControllerTest {
     verify(workspaceService).saveOwnProfile(eq(applicationId), eq(userId), commandCaptor.capture());
     assertEquals("Reviewed", commandCaptor.getValue().firstName());
     assertEquals("Document", commandCaptor.getValue().lastName());
+  }
+
+  @Test
+  void qualificationStageUsesAuthenticatedOwner() {
+    var id = UUID.randomUUID();
+    var owner = UUID.randomUUID();
+    var authentication = new JwtAuthenticationToken(jwt());
+    when(coreIdentityClient.syncCurrentUser(authentication))
+        .thenReturn(
+            new CoreCurrentUserProfile(
+                new CoreUserSummary(
+                    owner,
+                    UUID.randomUUID(),
+                    "applicant",
+                    "applicant@example.test",
+                    "Applicant",
+                    "ACTIVE"),
+                List.of()));
+    var request = org.mockito.Mockito.mock(QualificationStageRequest.class);
+    controller.saveQualificationStage(authentication, id, request);
+    verify(workspaceService).saveQualificationStage(id, owner, request);
   }
 
   @Test

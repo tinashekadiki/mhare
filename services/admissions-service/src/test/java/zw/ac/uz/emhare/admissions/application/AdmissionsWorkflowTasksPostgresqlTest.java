@@ -218,6 +218,9 @@ class AdmissionsWorkflowTasksPostgresqlTest {
     assertThat(controller.offers(null, Map.of()).items()).isEmpty();
     assertThat(controller.managedGrades(Map.of()).items()).hasSizeLessThanOrEqualTo(25);
     assertThat(controller.grades(Map.of("level", "O_LEVEL")).items()).hasSizeLessThanOrEqualTo(25);
+    assertThat(controller.grades(Map.of("level", "A_LEVEL")).items())
+        .anyMatch(
+            grade -> grade.pass() && grade.id().equals("A") && grade.points().intValue() == 5);
     assertThat(controller.bodies(Map.of("code", "NotConfigured")).items()).isEmpty();
     assertThat(controller.subjects(Map.of("ids", subject.getId().toString())).items()).hasSize(1);
     assertThat(

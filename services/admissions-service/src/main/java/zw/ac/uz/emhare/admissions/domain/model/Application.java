@@ -708,6 +708,22 @@ public class Application extends AuditableEntity {
     return applicant;
   }
 
+  @Enumerated(EnumType.STRING)
+  @Column(name = "entry_type", length = 16)
+  private EntryType entryType;
+
+  public EntryType getEntryType() {
+    return entryType;
+  }
+
+  public void recordEntryType(EntryType selected) {
+    if (applicationType.supportsEntryTypes())
+      entryType = selected == null ? EntryType.NORMAL : selected;
+    else if (selected != null)
+      throw new IllegalArgumentException(
+          "Entry type is only available for undergraduate applications.");
+  }
+
   public ApplicationType getApplicationType() {
     return applicationType;
   }

@@ -508,6 +508,27 @@ class QualificationEligibilityEvidenceTest {
     assertThat(result.missingRequirements().isEmpty()).isEqualTo(expected);
   }
 
+  @Test
+  void qualificationGroupCutoffUsesTheBestThreeEligiblePasses() {
+    var requirement = requirement(null, null, null, false);
+    var sitting = sitting(QualificationLevel.A_LEVEL, zimsec(), 2025, null);
+    for (String grade : List.of("E", "C", "A", "B")) addResult(sitting, null, grade);
+    var group =
+        identified(
+            new AdmissionQualificationRequirementGroup(requirement, "ADVANCED", "A Level", 1, 1));
+    when(groups.findAllByRequirementSetIdAndDeletedAtIsNullOrderBySortOrderAsc(requirement.getId()))
+        .thenReturn(List.of(group));
+    when(items.findAllByRequirementGroupIdAndDeletedAtIsNullOrderBySortOrderAsc(group.getId()))
+        .thenReturn(
+            List.of(
+                new AdmissionQualificationRequirementItem(
+                    group, QualificationLevel.A_LEVEL, 1, new BigDecimal("13"), null, 1)));
+    var assessment = service.evaluateRequirements(application, requirement);
+    assertThat(assessment.totalPoints()).isEqualByComparingTo("12");
+    assertThat(evidence(assessment, "qualificationGroups").getFirst().get("satisfied"))
+        .isEqualTo(false);
+  }
+
   @ParameterizedTest
   @ValueSource(booleans = {true, false})
   void advancedEvaluationReceivesOwnedRouteFactsAndRetainsFailureEvidence(boolean satisfied) {

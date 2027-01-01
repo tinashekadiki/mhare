@@ -106,16 +106,8 @@ public class QualificationEligibilityService {
     Map<ApplicantQualificationResult, BigDecimal> calculatedPoints =
         new java.util.IdentityHashMap<>();
     results.forEach(result -> calculatedPoints.put(result, null));
-    snapshot
-        .consideredResults()
-        .forEach(
-            considered ->
-                calculatedPoints.put(
-                    considered.result(),
-                    considered.result().getQualificationSitting().getLevel()
-                            == QualificationLevel.A_LEVEL
-                        ? considered.gradingScaleValue().getPoints()
-                        : null));
+    QualificationPointsCalculator.bestThree(snapshot.consideredResults())
+        .forEach(item -> calculatedPoints.put(item.result(), item.gradingScaleValue().getPoints()));
     List<ApplicantQualificationResult> changedResults =
         results.stream()
             .filter(result -> !Objects.equals(result.getPoints(), calculatedPoints.get(result)))
@@ -139,6 +131,13 @@ public class QualificationEligibilityService {
         QualificationPointsCalculator.compute(results, this::resolveGradingScaleValue);
     java.math.BigDecimal submittedTotalPoints =
         application.getCalculatedTotalPoints() == null
+                || snapshot.consideredResults().stream()
+                        .filter(
+                            result ->
+                                result.result().getQualificationSitting().getLevel()
+                                    == QualificationLevel.A_LEVEL)
+                        .count()
+                    > 3
                 || snapshot.excludedResults().stream()
                     .anyMatch(
                         excluded ->
@@ -315,11 +314,14 @@ public class QualificationEligibilityService {
         long qualificationCount = durationEligibleSittings.size();
         BigDecimal totalPoints =
             item.getQualificationLevel() == QualificationLevel.A_LEVEL
-                ? snapshot.consideredResults().stream()
-                    .filter(
-                        considered ->
-                            durationEligibleSittings.contains(
-                                considered.result().getQualificationSitting()))
+                ? QualificationPointsCalculator.bestThree(
+                        snapshot.consideredResults().stream()
+                            .filter(
+                                considered ->
+                                    durationEligibleSittings.contains(
+                                        considered.result().getQualificationSitting()))
+                            .toList())
+                    .stream()
                     .map(considered -> considered.gradingScaleValue().getPoints())
                     .filter(Objects::nonNull)
                     .reduce(BigDecimal.ZERO, BigDecimal::add)
@@ -591,6 +593,11 @@ public class QualificationEligibilityService {
         "entryOption.count",
         programmeChoiceRepository.countEntryOptionSelections(application.getId()));
     return facts;
+  }
+
+  void requirePassingGrade(ApplicantQualificationSitting sitting, String grade) {
+    if (resolveGradingScaleValue(sitting, grade).filter(GradingScaleValue::isPass).isEmpty())
+      throw new IllegalArgumentException("Select a passing grade for this exam body and year.");
   }
 
   private Optional<GradingScaleValue> resolveGradingScaleValue(

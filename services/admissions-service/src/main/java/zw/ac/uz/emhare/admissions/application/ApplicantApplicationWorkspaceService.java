@@ -15,6 +15,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import zw.ac.uz.emhare.admissions.api.model.ApplicantWorkspaceRequests.SaveRefereeRequest;
+import zw.ac.uz.emhare.admissions.api.model.QualificationStageRequest;
 import zw.ac.uz.emhare.admissions.api.model.SchoolAttendanceRequest;
 import zw.ac.uz.emhare.admissions.application.AdmissionsDocumentViews.ApplicationDocumentRegister;
 import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceViews.ApplicationDocumentVerificationRow;
@@ -695,11 +696,145 @@ public class ApplicantApplicationWorkspaceService {
     return saveDraftQualification(draft, actor, sittingId, command);
   }
 
+  @Transactional
+  public ApplicationWorkspace saveQualificationStage(
+      UUID applicationId, UUID userId, QualificationStageRequest request) {
+    var draft = lockOwnedDraft(applicationId, userId);
+    if (draft.getEntryType() == null) throw new IllegalArgumentException("No entry type selected.");
+    var level = request.level();
+    draft.getEntryType().requireAllowed(level);
+    boolean ordinary = level == QualificationLevel.O_LEVEL;
+    var existing =
+        qualificationSittingRepository
+            .findAllByApplicationIdAndDeletedAtIsNullOrderByYearWrittenDesc(applicationId)
+            .stream()
+            .filter(item -> (item.getLevel() == QualificationLevel.O_LEVEL) == ordinary)
+            .toList();
+    var versions =
+        existing.stream()
+            .collect(
+                Collectors.toMap(
+                    ApplicantQualificationSitting::getId,
+                    ApplicantQualificationSitting::getVersion));
+    if (!versions.equals(request.versions())
+        || existing.isEmpty() != (request.schoolId() == null)
+        || existing.stream()
+            .anyMatch(item -> !request.schoolId().equals(item.getSchoolAttendanceId()))) {
+      throw new IllegalStateException("Qualifications changed. Refresh before retrying.");
+    }
+    var groups = stageGroups(request);
+    validateQualificationEvidence(draft, level, awardCode(request), request.documentId());
+    var school = saveSchool(applicationId, userId, request.schoolId(), request.school());
+    var remaining = new ArrayList<>(existing);
+    for (var group : groups.entrySet()) {
+      var key = group.getKey();
+      var previous =
+          existing.stream()
+              .filter(
+                  item ->
+                      item.getLevel() == level
+                          && java.util.Objects.equals(item.getYearWritten(), key.year())
+                          && java.util.Objects.equals(
+                              item.getExamBody() == null ? null : item.getExamBody().getId(),
+                              key.body()))
+              .findFirst()
+              .orElse(null);
+      remaining.remove(previous);
+      var command =
+          new SaveQualificationAggregateCommand(
+              level.name(),
+              awardCode(request),
+              request.qualificationName(),
+              key.body(),
+              school.schoolName(),
+              null,
+              null,
+              key.year(),
+              request.durationMonths(),
+              request.countryId(),
+              request.documentId(),
+              group.getValue(),
+              previous == null ? 0 : previous.getVersion());
+      var saved =
+          persistQualification(
+              draft, userId, previous == null ? null : previous.getId(), command, school.id());
+      if (request.awardTypeCode() != null && !request.results().isEmpty()) {
+        qualificationResultRepository.saveAllAndFlush(
+            request.results().stream()
+                .map(
+                    row ->
+                        ApplicantQualificationResult.awardSubject(
+                            saved,
+                            requireExamBody(level, row.examBodyId()),
+                            row.yearWritten(),
+                            row.subjectName(),
+                            row.grade()))
+                .toList());
+      }
+    }
+    for (var obsolete : remaining) {
+      if (obsolete.getVerificationStatus() == QualificationResultStatus.VERIFIED)
+        throw new IllegalStateException("A verified qualification cannot be replaced.");
+      qualificationResultRepository
+          .findAllByQualificationSittingIdAndDeletedAtIsNullOrderBySubjectNameSnapshotAsc(
+              obsolete.getId())
+          .forEach(result -> result.markDeleted(userId));
+      obsolete.markDeleted(userId);
+    }
+    return workspace(draft);
+  }
+
+  private record ExamSession(UUID body, Integer year) {}
+
+  private String awardCode(QualificationStageRequest request) {
+    return request.awardTypeCode() == null ? null : request.awardTypeCode().name();
+  }
+
+  private Map<ExamSession, List<CreateQualificationResultCommand>> stageGroups(
+      QualificationStageRequest request) {
+    if (request.level() != QualificationLevel.O_LEVEL
+        && request.level() != QualificationLevel.A_LEVEL) {
+      if (request.awardTypeCode() == null)
+        throw new IllegalArgumentException("Choose the qualification awarded.");
+      return Map.of(new ExamSession(null, request.yearWritten()), List.of());
+    }
+    if (request.results().isEmpty()
+        || request.awardTypeCode() != null
+        || request.results().stream().anyMatch(row -> row.subjectId() == null))
+      throw new IllegalArgumentException("Enter subject results for this level.");
+    var groups = new LinkedHashMap<ExamSession, List<CreateQualificationResultCommand>>();
+    request.results().stream()
+        .sorted(java.util.Comparator.comparing(QualificationStageRequest.SubjectRow::yearWritten))
+        .forEach(
+            row ->
+                groups
+                    .computeIfAbsent(
+                        new ExamSession(row.examBodyId(), row.yearWritten()),
+                        key -> new ArrayList<>())
+                    .add(
+                        new CreateQualificationResultCommand(
+                            row.subjectId(),
+                            row.grade(),
+                            request.level() == QualificationLevel.A_LEVEL)));
+    return groups;
+  }
+
   private ApplicationWorkspace saveDraftQualification(
       Application application,
       UUID actor,
       UUID sittingId,
       SaveQualificationAggregateCommand command) {
+    persistQualification(application, actor, sittingId, command, null);
+    invalidateDeclaration(application);
+    return workspace(application);
+  }
+
+  private ApplicantQualificationSitting persistQualification(
+      Application application,
+      UUID actor,
+      UUID sittingId,
+      SaveQualificationAggregateCommand command,
+      UUID schoolId) {
     UUID applicationId = application.getId();
     QualificationLevel level = qualificationLevel(command.level());
     List<CreateQualificationResultCommand> resultCommands =
@@ -718,12 +853,13 @@ public class ApplicantApplicationWorkspaceService {
       throw new IllegalArgumentException("Qualification evidence is required.");
     }
     if (schoolQualification) {
-      requireSchoolQualificationMetadata(command);
+      if (schoolId == null) requireSchoolQualificationMetadata(command);
     } else {
       requireNonSchoolAwardMetadata(command);
     }
-    validateQualificationEvidence(
-        application, level, command.awardTypeCode(), command.documentId());
+    if (schoolId == null)
+      validateQualificationEvidence(
+          application, level, command.awardTypeCode(), command.documentId());
 
     ExamBody examBody = requireExamBody(level, command.examBodyId());
     QualificationAwardType awardType = normalizeAwardType(level, command.awardTypeCode());
@@ -764,6 +900,11 @@ public class ApplicantApplicationWorkspaceService {
         command.countryId(),
         command.documentId(),
         command.durationMonths());
+    if (schoolId != null) {
+      sitting.linkAttendance(schoolId);
+      resultCommands.forEach(
+          row -> qualificationEligibilityService.requirePassingGrade(sitting, row.grade()));
+    }
     sitting.updateAwardDetails(awardType, command.qualificationName());
     ApplicantQualificationSitting savedSitting =
         qualificationSittingRepository.saveAndFlush(sitting);
@@ -771,8 +912,7 @@ public class ApplicantApplicationWorkspaceService {
       qualificationResultRepository.saveAllAndFlush(
           createQualificationResults(savedSitting, resultCommands));
     }
-    invalidateDeclaration(application);
-    return workspace(application);
+    return savedSitting;
   }
 
   private ExamBody requireExamBody(QualificationLevel level, UUID examBodyId) {
@@ -1503,7 +1643,7 @@ public class ApplicantApplicationWorkspaceService {
         byCode.get("NEXT_OF_KIN"),
         nextOfKinRepository.countByApplicantIdAndDeletedAtIsNull(applicant.getId()),
         now);
-    long completeSittings =
+    var completeSittings =
         qualificationSittingRepository
             .findAllByApplicationIdAndDeletedAtIsNullOrderByYearWrittenDesc(application.getId())
             .stream()
@@ -1512,8 +1652,26 @@ public class ApplicantApplicationWorkspaceService {
                     sitting.hasCompleteEvidence(
                         qualificationResultRepository
                             .countByQualificationSittingIdAndDeletedAtIsNull(sitting.getId())))
-            .count();
-    updateCountSection(byCode.get("QUALIFICATIONS"), completeSittings, now);
+            .filter(
+                sitting ->
+                    application.getEntryType() == null || sitting.getSchoolAttendanceId() != null)
+            .map(ApplicantQualificationSitting::getLevel)
+            .toList();
+    var qualificationSection = byCode.get("QUALIFICATIONS");
+    String missingQualification =
+        application.getEntryType() == null
+            ? null
+            : application.getEntryType().missing(completeSittings);
+    if (application.getEntryType() == null) {
+      updateCountSection(qualificationSection, completeSittings.size(), now);
+    } else if (qualificationSection != null) {
+      qualificationSection.recordStatus(
+          missingQualification == null
+              ? ApplicationSectionStatus.COMPLETE
+              : ApplicationSectionStatus.IN_PROGRESS,
+          missingQualification == null ? "Qualifications captured." : missingQualification,
+          now);
+    }
     updateCountSection(
         byCode.get("EMPLOYMENT_HISTORY"),
         employmentRepository.countByApplicantIdAndDeletedAtIsNull(applicant.getId()),
@@ -1575,7 +1733,7 @@ public class ApplicantApplicationWorkspaceService {
         sections.stream()
             .filter(ApplicationSection::isRequired)
             .allMatch(ApplicationSection::isComplete);
-    application.recordSectionCompleteness(complete);
+    application.recordSectionCompleteness(complete && missingQualification == null);
     applicationRepository.save(application);
     return sections;
   }
@@ -1599,6 +1757,16 @@ public class ApplicantApplicationWorkspaceService {
         .forEach(
             excluded ->
                 scoringExclusions.put(excluded.result().getId(), excluded.reason().description()));
+    var counted = QualificationPointsCalculator.bestThree(pointsSnapshot.consideredResults());
+    pointsSnapshot.consideredResults().stream()
+        .filter(
+            item ->
+                item.result().getQualificationSitting().getLevel() == QualificationLevel.A_LEVEL
+                    && !counted.contains(item))
+        .forEach(
+            item ->
+                scoringExclusions.put(
+                    item.result().getId(), "Outside the best three A Level subjects"));
     return scoringExclusions;
   }
 
@@ -1688,6 +1856,14 @@ public class ApplicantApplicationWorkspaceService {
                 result ->
                     new QualificationResultSummary(
                         result.getId(),
+                        result.getExamBody() == null
+                            ? null
+                            : new ReferenceOption(
+                                result.getExamBody().getId(),
+                                result.getExamBody().getCode(),
+                                result.getExamBody().getName(),
+                                null),
+                        result.getExamYear(),
                         result.getSubject() == null
                             ? null
                             : new ReferenceOption(
@@ -1706,6 +1882,7 @@ public class ApplicantApplicationWorkspaceService {
             .toList();
     return new QualificationSittingSummary(
         sitting.getId(),
+        sitting.getSchoolAttendanceId(),
         sitting.getLevel().name(),
         examBody,
         sitting.getInstitutionName(),

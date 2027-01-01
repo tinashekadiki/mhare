@@ -21,11 +21,16 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.test.util.ReflectionTestUtils;
 import zw.ac.uz.emhare.admissions.api.model.ApplicantWorkspaceRequests.SaveRefereeRequest;
+import zw.ac.uz.emhare.admissions.api.model.QualificationStageRequest;
+import zw.ac.uz.emhare.admissions.api.model.SchoolAttendanceRequest;
 import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceService.*;
 import zw.ac.uz.emhare.admissions.application.command.CreateQualificationResultCommand;
 import zw.ac.uz.emhare.admissions.application.command.SaveQualificationAggregateCommand;
 import zw.ac.uz.emhare.admissions.application.command.UpdateApplicantProfileCommand;
 import zw.ac.uz.emhare.admissions.domain.model.*;
+import zw.ac.uz.emhare.admissions.domain.model.ApplicantSchoolAttendance;
+import zw.ac.uz.emhare.admissions.domain.model.EntryType;
+import zw.ac.uz.emhare.admissions.domain.model.QualificationAwardType;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.*;
 import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.AcademicProgrammeOption;
 import zw.ac.uz.emhare.admissions.integration.DocumentsReportingClient;
@@ -943,6 +948,230 @@ class ApplicantApplicationWorkspaceServiceTest {
         OTHER,
         OTHER,
         version);
+  }
+
+  @Test
+  void qualificationStagesFollowTheUndergraduateRoute() {
+    var ordinary = List.of(QualificationLevel.O_LEVEL);
+    assertTrue(type.supportsEntryTypes());
+    assertTrue(new ApplicationType("UG", "Bachelor", false, false).supportsEntryTypes());
+    assertTrue(
+        new ApplicationType("BSC", "Undergraduate programmes", false, false).supportsEntryTypes());
+    type.setResearchOnly(true);
+    application.recordEntryType(null);
+    assertNull(application.getEntryType());
+    assertThrows(
+        IllegalArgumentException.class, () -> application.recordEntryType(EntryType.NORMAL));
+    assertFalse(new ApplicationType("PG", "Postgraduate", false, false).supportsEntryTypes());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> EntryType.SPECIAL.requireAllowed(QualificationLevel.A_LEVEL));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> EntryType.NORMAL.requireAllowed(QualificationLevel.DEGREE));
+    EntryType.MATURE.requireAllowed(QualificationLevel.DEGREE);
+    EntryType.NORMAL.requireAllowed(QualificationLevel.A_LEVEL);
+    assertNotNull(EntryType.MATURE.missing(List.of()));
+    assertNull(EntryType.MATURE.missing(ordinary));
+    assertNotNull(EntryType.NORMAL.missing(ordinary));
+    assertNotNull(EntryType.SPECIAL.missing(ordinary));
+    assertNull(
+        EntryType.NORMAL.missing(List.of(QualificationLevel.O_LEVEL, QualificationLevel.A_LEVEL)));
+    assertNull(
+        EntryType.SPECIAL.missing(List.of(QualificationLevel.O_LEVEL, QualificationLevel.DIPLOMA)));
+    assertNotNull(
+        EntryType.SPECIAL.missing(List.of(QualificationLevel.O_LEVEL, QualificationLevel.A_LEVEL)));
+  }
+
+  @Test
+  void inlineResultsShareAttendanceAndEvidenceAcrossYearsAndCanBeRevised() {
+    qualificationReference("O_LEVEL");
+    application.recordEntryType(EntryType.NORMAL);
+    var school = new SchoolAttendanceRequest("School", "ZW", LocalDate.of(2020, 1, 1), null, 0);
+    var attendance = identify(new ApplicantSchoolAttendance(application), OTHER);
+    attendance.update(
+        school.schoolName(), school.countryCode(), school.startedOn(), school.endedOn(), 0);
+    when(schools.saveAndFlush(any())).thenReturn(attendance);
+    when(schools.findByIdAndApplicationId(OTHER, APPLICATION)).thenReturn(Optional.of(attendance));
+    when(qualificationResultRepository.countByQualificationSittingIdAndDeletedAtIsNull(any()))
+        .thenReturn(1L);
+    var first = new QualificationStageRequest.SubjectRow(ENTRY, 2024, PROGRAMME, null, "A");
+    var next = new QualificationStageRequest.SubjectRow(ENTRY, 2025, PROGRAMME, null, "B");
+    var request =
+        new QualificationStageRequest(
+            QualificationLevel.O_LEVEL,
+            null,
+            school,
+            OTHER,
+            OTHER,
+            null,
+            null,
+            null,
+            null,
+            List.of(first, next),
+            Map.of());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> service.saveQualificationStage(APPLICATION, OTHER, request));
+    service.saveQualificationStage(APPLICATION, USER, request);
+    assertEquals(2, sittings.size());
+    assertTrue(sittings.stream().allMatch(item -> item.getSchoolAttendanceId().equals(OTHER)));
+    assertThrows(
+        IllegalStateException.class,
+        () -> service.saveQualificationStage(APPLICATION, USER, request));
+    var versions = Map.of(sittings.getFirst().getId(), 0L, sittings.getLast().getId(), 0L);
+    var change =
+        new QualificationStageRequest(
+            QualificationLevel.O_LEVEL,
+            OTHER,
+            school,
+            OTHER,
+            OTHER,
+            null,
+            null,
+            null,
+            null,
+            List.of(next),
+            versions);
+    service.saveQualificationStage(APPLICATION, USER, change);
+    assertEquals(1, sittings.stream().filter(item -> !item.isDeleted()).count());
+    assertEquals(1, results.stream().filter(item -> !item.isDeleted()).count());
+    assertEquals(EntryType.NORMAL, application.getEntryType());
+    qualificationReference("A_LEVEL");
+    var advanced =
+        new QualificationStageRequest(
+            QualificationLevel.A_LEVEL,
+            null,
+            school,
+            OTHER,
+            OTHER,
+            null,
+            null,
+            null,
+            null,
+            List.of(next),
+            Map.of());
+    var saved = service.saveQualificationStage(APPLICATION, USER, advanced);
+    assertTrue(
+        saved.sections().stream()
+            .anyMatch(
+                item -> item.code().equals("QUALIFICATIONS") && item.status().equals("COMPLETE")));
+  }
+
+  @Test
+  void specialEntryRequiresAnAwardAndRejectsStaleOrCrossStageEdits() {
+    var school = new SchoolAttendanceRequest("College", "ZW", LocalDate.of(2020, 1, 1), null, 0);
+    var award =
+        new QualificationStageRequest(
+            QualificationLevel.DIPLOMA,
+            null,
+            school,
+            OTHER,
+            OTHER,
+            QualificationAwardType.DIPLOMA,
+            "Accounting",
+            2023,
+            36,
+            List.of(
+                new QualificationStageRequest.SubjectRow(ENTRY, 2022, null, "Taxation", "Merit")),
+            Map.of());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> service.saveQualificationStage(APPLICATION, USER, award));
+    application.recordEntryType(EntryType.SPECIAL);
+    qualificationReference("DIPLOMA");
+    var attendance = identify(new ApplicantSchoolAttendance(application), OTHER);
+    attendance.update(
+        school.schoolName(), school.countryCode(), school.startedOn(), school.endedOn(), 0);
+    when(schools.saveAndFlush(any())).thenReturn(attendance);
+    when(schools.findByIdAndApplicationId(OTHER, APPLICATION)).thenReturn(Optional.of(attendance));
+    var empty =
+        new QualificationStageRequest(
+            QualificationLevel.O_LEVEL,
+            null,
+            school,
+            OTHER,
+            OTHER,
+            null,
+            null,
+            null,
+            null,
+            List.of(),
+            Map.of());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> service.saveQualificationStage(APPLICATION, USER, empty));
+    var incomplete =
+        new QualificationStageRequest(
+            QualificationLevel.OTHER,
+            null,
+            school,
+            OTHER,
+            OTHER,
+            null,
+            null,
+            null,
+            null,
+            List.of(),
+            Map.of());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> service.saveQualificationStage(APPLICATION, USER, incomplete));
+    service.saveQualificationStage(APPLICATION, USER, award);
+    var sitting = sittings.getFirst();
+    assertEquals("Accounting", sitting.getQualificationName());
+    assertEquals("Taxation", results.getFirst().getSubjectNameSnapshot());
+    assertEquals(2022, results.getFirst().getExamYear());
+    assertEquals(ENTRY, results.getFirst().getExamBody().getId());
+    var versions = Map.of(sitting.getId(), 0L);
+    var wrong =
+        new QualificationStageRequest(
+            QualificationLevel.DIPLOMA,
+            USER,
+            school,
+            OTHER,
+            OTHER,
+            QualificationAwardType.DIPLOMA,
+            "Accounting",
+            2023,
+            36,
+            List.of(),
+            versions);
+    assertThrows(
+        IllegalStateException.class,
+        () -> service.saveQualificationStage(APPLICATION, USER, wrong));
+    var edit =
+        new QualificationStageRequest(
+            QualificationLevel.DIPLOMA,
+            OTHER,
+            school,
+            OTHER,
+            OTHER,
+            QualificationAwardType.DIPLOMA,
+            "Business",
+            2023,
+            36,
+            List.of(),
+            versions);
+    service.saveQualificationStage(APPLICATION, USER, edit);
+    assertEquals("Business", sitting.getQualificationName());
+    sitting.verify(USER, NOW);
+    var replacement =
+        new QualificationStageRequest(
+            QualificationLevel.DEGREE,
+            OTHER,
+            school,
+            OTHER,
+            OTHER,
+            QualificationAwardType.DEGREE,
+            "Business",
+            2024,
+            36,
+            List.of(),
+            versions);
+    assertThrows(
+        IllegalStateException.class,
+        () -> service.saveQualificationStage(APPLICATION, USER, replacement));
   }
 
   private void qualificationReference(String level) {

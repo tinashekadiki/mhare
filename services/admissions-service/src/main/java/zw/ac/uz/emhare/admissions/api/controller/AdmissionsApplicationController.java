@@ -120,6 +120,7 @@ public class AdmissionsApplicationController {
             profile.user().email(),
             request.intakeId(),
             request.applicationTypeId(),
+            request.entryType(),
             request.programmeIds()),
         authorization(authentication));
   }
