@@ -547,7 +547,14 @@ function statusTone(status: string) {
     <template #header>
       <UDashboardNavbar title="Communications">
         <template #right
-          ><UButton label="New public item" icon="i-lucide-plus" @click="startDraft"
+          ><UButton
+            label="Reports"
+            variant="outline"
+            icon="i-lucide-file-chart-column"
+            to="/operations/module-reports/communications" /><UButton
+            label="New public item"
+            icon="i-lucide-plus"
+            @click="startDraft"
         /></template>
       </UDashboardNavbar>
     </template>

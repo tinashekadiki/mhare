@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import EmhareReportPage from "@emhare/portal-shell/components/reports/EmhareReportPage.vue";
-import {
-  type ReportFormat,
-  reportPhase,
-  type ReportPhase,
-} from "@emhare/portal-shell/utils/report-downloads";
 import { notifyTasksChanged } from "@emhare/portal-shell/utils/task-events";
+import EmhareReportPage from "@emhare/portal-shell/components/reports/EmhareReportPage.vue";
+import { useReportRuns } from "@emhare/portal-shell/composables/useReportRuns";
+import EmhareRecentReports from "@emhare/portal-shell/components/reports/EmhareRecentReports.vue";
+
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import { watch, onBeforeUnmount } from "vue";
 import { columnParameters, type ColumnQuery } from "@emhare/portal-shell/utils/table-records";
@@ -20,21 +18,11 @@ definePageMeta({ layout: "dashboard", key: (route) => route.fullPath });
 const api = useEmhareApi();
 const auth = useEmhareAuth();
 const route = useRoute();
-const toast = useToast();
+
 const ALL_FILTER_OPTION_VALUE = "__ALL__";
-const loading = ref(true);
-type ExportFormat = ReportFormat | `register-${ReportFormat}`;
-const reportFormat = ref<ReportFormat>("pdf");
-function extension(format: ExportFormat) {
-  return format.replace(/^register-/, "");
-}
-function formatLabel(format: ExportFormat) {
-  const suffix = extension(format);
-  return suffix === "xlsx" ? "Excel" : suffix.toUpperCase();
-}
-const exportingFormat = ref<ExportFormat | null>(null);
+const loading = ref(false);
+const { generate, starting, startError } = useReportRuns();
 const errorMessage = ref("");
-const exportErrorMessage = ref("");
 const report = ref<AdmissionsOperationalReport | null>(null);
 
 const initialFilters = {
@@ -72,11 +60,6 @@ const canExport = computed(
     auth.hasPermission("ADMISSIONS_APPLICATION_REVIEW") ||
     auth.hasPermission("ADMISSIONS_REPORT_EXPORT"),
 );
-const availableExportFormats = computed(() =>
-  (canExport.value ? (report.value?.definition.formats ?? []) : []).filter(
-    (format) => format === "XLSX" || format === "PDF" || format === "CSV",
-  ),
-);
 const maximumChartValue = computed(() =>
   Math.max(1, ...(report.value?.chart.map((point) => point.value) ?? [1])),
 );
@@ -100,7 +83,7 @@ type ReportJob = {
     | null;
 };
 const linkedJob = route.query?.job;
-let openingLink = linkedJob !== undefined;
+const openingLink = linkedJob !== undefined;
 const unknownFilters = ref(false);
 const canDownloadRegister = computed(
   () =>
@@ -108,173 +91,95 @@ const canDownloadRegister = computed(
     auth.hasPermission("ADMISSIONS_APPLICATION_REVIEW") &&
     !unknownFilters.value,
 );
-const preparedExport = ref<{ id: string; format: ExportFormat }>();
-const phase = ref<ReportPhase>("starting");
-const jobState = ref(""),
-  jobDetail = ref(""),
-  snapshot = ref("");
-const jobsPath = computed(() => `/api/admissions/reports/${reportCode.value}/jobs`);
-const storageKey = () =>
-  `admissions-report:${auth.currentUserProfile?.value?.user?.id ?? "session"}:${reportCode.value}`;
+const snapshot = ref("");
+const readStep = ref(0);
+const pendingJob = ref("");
+const jobsPath = computed(() => "/api/admissions/reports/" + reportCode.value + "/jobs");
 let detached = false;
-let appliedFilters = "";
-let preparing = false;
-let failedFormat: ExportFormat | undefined;
-let interruptedPoll = false;
-async function retryJob() {
-  if (openingLink || interruptedPoll) {
-    interruptedPoll = false;
-    loading.value = true;
-    jobState.value = "RUNNING";
-    jobDetail.value = "Checking the existing task.";
-    errorMessage.value = "";
-    exportErrorMessage.value = "";
-    return resumeReport();
-  }
-  const format = failedFormat;
-  if (!format || !snapshot.value) await refreshReport();
-  if (format && snapshot.value && !detached) await exportReport(format);
-}
-function keepTask(reportId: string, exportId?: string, format?: ExportFormat) {
-  sessionStorage.setItem(
-    storageKey(),
-    JSON.stringify({ reportId, exportId, format, appliedFilters }),
-  );
-}
-async function waitForTask(initial: ReportJob) {
-  let task = initial;
-  while (!detached) {
-    interruptedPoll = false;
-    jobState.value = task.state;
-    phase.value = reportPhase(task.state);
-    jobDetail.value =
-      task.detail ??
-      (task.state === "SUCCEEDED"
-        ? "Ready."
-        : "You can leave this page and return while processing continues.");
-    if (task.state === "SUCCEEDED" || task.state === "FAILED") notifyTasksChanged();
-    if (task.state === "SUCCEEDED") return task;
-    if (task.state === "FAILED") throw Error(jobDetail.value);
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    if (detached) return;
-    try {
-      task = await api.request<ReportJob>(jobsPath.value + "/" + encodeURIComponent(task.id));
-    } catch (error) {
-      interruptedPoll = true;
-      throw error;
-    }
-  }
-}
 onBeforeUnmount(() => {
   detached = true;
   requestId++;
 });
-onMounted(resumeReport);
-async function resumeReport() {
-  const stored = sessionStorage.getItem(storageKey());
-  if (!openingLink && !stored) return refreshReport();
-  try {
+const definition = ref<AdmissionsReportDefinition>();
+const reportTitle = computed(
+  () =>
+    definition.value?.title ||
+    reportCode.value
+      .toLowerCase()
+      .replaceAll("_", " ")
+      .replace(/^./, (c) => c.toUpperCase()),
+);
+onMounted(async () => {
+  if (openingLink) {
     if (
-      openingLink &&
-      (typeof linkedJob !== "string" ||
-        !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(linkedJob))
+      typeof linkedJob !== "string" ||
+      !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(linkedJob)
     ) {
-      throw Error("Invalid task reference");
+      errorMessage.value = "Invalid report link.";
+      return;
     }
-    const saved = openingLink ? { reportId: linkedJob } : JSON.parse(stored!);
-    const query = new URLSearchParams(saved.appliedFilters);
-    const filterKeys = Object.keys(filters.value) as (keyof typeof filters.value)[];
-    for (const key of filterKeys) filters.value[key] = query.get(key) ?? ALL_FILTER_OPTION_VALUE;
-    const task = await api.request<ReportJob>(
-      jobsPath.value + "/" + encodeURIComponent(saved.reportId),
-    );
-    if (openingLink && (task.id !== saved.reportId || task.format))
-      throw Error("Not the requested report.");
-    const completed = await waitForTask(task);
-    if (!completed || detached) return;
-    unknownFilters.value = openingLink && !completed.filters;
-    if (completed.filters) {
-      const unit = completed.filters.academicUnit;
-      if (unit)
-        units.value = unit.path.map((id, index) => ({
-          id,
-          hasChildren: index < unit.path.length - 1 || unit.hasChildren,
-        }));
-      for (const key of filterKeys)
-        filters.value[key] = completed.filters[key] || ALL_FILTER_OPTION_VALUE;
-    }
-    appliedFilters = reportQueryParameters().toString();
-    snapshot.value = completed.id;
-    await loadReport();
-    if (openingLink || detached) return;
-    if (saved.format === "register") saved.format = "register-pdf";
-    if (
-      saved.exportId &&
-      canExport.value &&
-      (saved.format === "pdf" ||
-        saved.format === "xlsx" ||
-        saved.format === "csv" ||
-        (["register-pdf", "register-xlsx", "register-csv"].includes(saved.format) &&
-          canDownloadRegister.value))
-    )
-      await exportReport(saved.format, saved.exportId);
-    else sessionStorage.removeItem(storageKey());
-  } catch (error) {
-    if (!detached) reportFailure(error);
+    return readSnapshot(linkedJob);
   }
+  try {
+    const catalogue = await api.request<AdmissionsReportDefinition[]>(
+      "/api/admissions/reports/catalogue",
+    );
+    definition.value = catalogue.find((item) => item.code === reportCode.value);
+  } catch (error) {
+    errorMessage.value = api.errorMessage(error);
+  }
+});
+async function generateReport() {
+  if (canExport.value)
+    return generate("reports", reportCode.value, Object.fromEntries(reportQueryParameters()));
+  return readSnapshot(pendingJob.value || undefined);
 }
-function reportFailure(error: unknown) {
-  if (!openingLink && !interruptedPoll) sessionStorage.removeItem(storageKey());
-  jobDetail.value = interruptedPoll
-    ? "Status temporarily unavailable. Retry to check the existing task."
-    : jobState.value === "FAILED"
-      ? jobDetail.value
-      : api.errorMessage(
-          error,
-          "This report expired or could not be loaded. Refresh to run it again.",
-        );
-  phase.value = "failed";
-  jobState.value = "FAILED";
-  errorMessage.value = jobDetail.value;
-  loading.value = false;
-}
-async function refreshReport() {
-  if (preparing) return;
-  interruptedPoll = false;
-  openingLink = false;
-  unknownFilters.value = false;
-  preparedExport.value = undefined;
-  preparing = true;
-  requestId++;
-  phase.value = "starting";
-  jobState.value = "QUEUED";
-  jobDetail.value = "Preparing a new snapshot.";
-  exportErrorMessage.value = "";
-  failedFormat = undefined;
+async function readSnapshot(id?: string) {
   loading.value = true;
   errorMessage.value = "";
-  snapshot.value = "";
-  page.value = 1;
   try {
-    appliedFilters = reportQueryParameters().toString();
-    const task = await api.request<ReportJob>(
-      jobsPath.value + (appliedFilters ? "?" + appliedFilters : ""),
-      { method: "POST" },
+    const query = reportQueryParameters().toString();
+    let job = await api.request<ReportJob>(
+      id ? jobsPath.value + "/" + id : jobsPath.value + (query ? "?" + query : ""),
+      id ? {} : { method: "POST", retry: 0 },
     );
-    notifyTasksChanged();
-    keepTask(task.id);
-    await waitForTask(task);
+    readStep.value = 1;
+    if (!id) notifyTasksChanged();
+    if ((id && job.id !== id) || (job.format && job.format !== "RUN"))
+      throw Error("Invalid report");
+    if (id) {
+      unknownFilters.value = !job.filters;
+      if (job.filters) {
+        const unit = job.filters.academicUnit;
+        if (unit)
+          units.value = unit.path.map((id, i) => ({
+            id,
+            hasChildren: i < unit.path.length - 1 || unit.hasChildren,
+          }));
+        for (const key of Object.keys(filters.value) as (keyof typeof filters.value)[])
+          filters.value[key] = job.filters[key] || ALL_FILTER_OPTION_VALUE;
+      }
+    }
+    pendingJob.value = job.id;
+    while (!detached && (job.state === "QUEUED" || job.state === "RUNNING")) {
+      readStep.value = job.state === "RUNNING" ? 2 : 1;
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      if (detached) return;
+      job = await api.request<ReportJob>(jobsPath.value + "/" + job.id);
+    }
     if (detached) return;
-    snapshot.value = task.id;
-    sessionStorage.removeItem(storageKey());
+    notifyTasksChanged();
+    pendingJob.value = "";
+    if (job.state !== "SUCCEEDED") throw Error("Report unavailable");
+    readStep.value = 3;
+    snapshot.value = job.id;
     await loadReport();
   } catch (error) {
-    if (!detached) reportFailure(error);
+    errorMessage.value = api.errorMessage(error, "Report unavailable.");
   } finally {
-    preparing = false;
+    loading.value = false;
   }
 }
-
 watch(search, (_, __, onCleanup) => {
   searchTimer = setTimeout(resetReport, 250);
   onCleanup(() => clearTimeout(searchTimer));
@@ -285,7 +190,7 @@ function resetReport() {
 }
 async function loadReport() {
   if (!snapshot.value || detached) return;
-  phase.value = "preview";
+
   const ticket = ++requestId;
   loading.value = true;
   errorMessage.value = "";
@@ -301,123 +206,18 @@ async function loadReport() {
     );
     if (ticket !== requestId) return;
     report.value = response;
-    phase.value = "ready";
+    readStep.value = 4;
+
     total.value = response.totalElements;
   } catch (error) {
     if (ticket !== requestId) return;
     snapshot.value = "";
     report.value = null;
-    reportFailure(error);
+    errorMessage.value = api.errorMessage(error);
   } finally {
     if (ticket !== requestId) return;
     loading.value = false;
   }
-}
-
-async function exportReport(format: ExportFormat, resumeId?: string) {
-  if (
-    !report.value ||
-    !canExport.value ||
-    (format.startsWith("register-") && !canDownloadRegister.value)
-  )
-    return;
-  openingLink = false;
-  preparedExport.value = undefined;
-  exportingFormat.value = format;
-  failedFormat = undefined;
-  phase.value = "starting";
-  jobState.value = "QUEUED";
-  jobDetail.value = "Preparing the export.";
-  exportErrorMessage.value = "";
-  try {
-    if (reportQueryParameters().toString() !== appliedFilters) await refreshReport();
-    if (!snapshot.value || detached) return;
-    phase.value = "starting";
-    const task = resumeId
-      ? await api.request<ReportJob>(jobsPath.value + "/" + encodeURIComponent(resumeId))
-      : await api.request<ReportJob>(
-          format.startsWith("register-")
-            ? `/api/admissions/reports/detailed-export/jobs?format=${extension(format)}` +
-                (appliedFilters ? "&" + appliedFilters : "")
-            : `${jobsPath.value}/${snapshot.value}/exports?format=${format}`,
-          { method: "POST" },
-        );
-    if (!resumeId) notifyTasksChanged();
-    keepTask(snapshot.value, task.id, format);
-    await waitForTask(task);
-    if (detached) return;
-    preparedExport.value = { id: task.id, format };
-    phase.value = "complete";
-    if (!resumeId) await downloadPrepared();
-  } catch (error) {
-    if (detached) return;
-    if (!interruptedPoll) sessionStorage.removeItem(storageKey());
-    failedFormat = format;
-    exportErrorMessage.value = interruptedPoll
-      ? "Status temporarily unavailable. Retry to check the existing task."
-      : jobState.value === "FAILED"
-        ? jobDetail.value
-        : api.errorMessage(error, "The selected report could not be exported.");
-    jobDetail.value = exportErrorMessage.value;
-    phase.value = "failed";
-    jobState.value = "FAILED";
-  } finally {
-    exportingFormat.value = null;
-  }
-}
-
-async function downloadPrepared() {
-  if (!preparedExport.value || !canExport.value) return;
-  const { id, format } = preparedExport.value;
-  exportingFormat.value = format;
-  exportErrorMessage.value = "";
-  try {
-    phase.value = "downloading";
-    const reportBlob = await api.request<Blob>(`${jobsPath.value}/${id}/file`, {
-      responseType: "blob",
-    });
-    if (detached) return;
-    preparedExport.value = undefined;
-    sessionStorage.removeItem(storageKey());
-    phase.value = "complete";
-    downloadBlob(reportBlob, exportFileName(reportCode.value, format));
-    toast.add({
-      title: "Report download started",
-      description: `${formatLabel(format)} export is being downloaded.`,
-      color: "success",
-      icon: "i-lucide-download",
-    });
-  } catch (error) {
-    phase.value = "failed";
-    exportErrorMessage.value = api.errorMessage(
-      error,
-      "Download unavailable. Retry the prepared file from Tasks.",
-    );
-  } finally {
-    exportingFormat.value = null;
-  }
-}
-
-function downloadBlob(reportBlob: Blob, fileName: string) {
-  const downloadUrl = URL.createObjectURL(reportBlob);
-  const link = document.createElement("a");
-  link.href = downloadUrl;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(downloadUrl);
-}
-
-function exportFileName(code: AdmissionsReportDefinition["code"], format: ExportFormat) {
-  const timestamp = new Date()
-    .toISOString()
-    .replace(/[-:]/g, "")
-    .replace(/\.\d{3}Z$/, "Z");
-  if (format.startsWith("register-"))
-    return `admissions-application-register-${timestamp}.${extension(format)}`;
-  if (code === "OFFER_LETTERS") return `offer-status-${timestamp}.${format}`;
-  return `${code.toLowerCase().replaceAll("_", "-")}-${timestamp}.${format}`;
 }
 
 function reportQueryParameters() {
@@ -432,85 +232,48 @@ function reportQueryParameters() {
 function clearFilters() {
   filters.value = { ...initialFilters };
   units.value = [];
-  void refreshReport();
+  report.value = null;
+  snapshot.value = "";
+  unknownFilters.value = false;
+  pendingJob.value = "";
+  readStep.value = 0;
 }
-
-const exportAction = computed(() => {
-  const format = reportFormat.value;
-  if (!availableExportFormats.value.some((item) => item.toLowerCase() === format)) return undefined;
-  return format === "xlsx" ? "Export Excel workbook" : "Export " + formatLabel(format);
-});
 </script>
-
 <template>
-  <UDashboardPanel>
-    <template #header>
-      <UDashboardNavbar :title="report?.definition.title ?? 'Admissions report'">
-        <template #leading>
-          <UButton
+  <UDashboardPanel
+    ><template #header
+      ><UDashboardNavbar :title="report?.definition.title || reportTitle"
+        ><template #leading
+          ><UButton
             to="/operations/admissions-reports"
             icon="i-lucide-arrow-left"
             label="Reports"
-            color="neutral"
-            variant="ghost"
-          />
-        </template>
-        <template #right>
-          <UButton
-            v-if="preparedExport && canExport"
-            :label="'Download prepared ' + formatLabel(preparedExport.format)"
-            icon="i-lucide-download"
-            :disabled="Boolean(exportingFormat)"
-            @click="downloadPrepared"
-          />
-        </template>
-      </UDashboardNavbar>
-      <UDashboardToolbar>
-        <template #left>
-          <UButton
-            label="Refresh"
-            icon="i-lucide-refresh-cw"
-            color="neutral"
-            variant="outline"
-            :loading="loading"
-            @click="refreshReport"
-            :disabled="Boolean(exportingFormat)"
-          />
-          <span v-if="availableExportFormats.length" class="text-xs text-muted"
-            >PDF up to 5,000 rows. CSV and Excel up to 50,000. Files up to 16 MiB expire after 30
-            minutes.</span
-          >
-        </template>
-      </UDashboardToolbar>
-    </template>
-
+            variant="ghost" /></template></UDashboardNavbar
+    ></template>
     <template #body>
       <EmhareReportPage
-        :phase="phase"
-        :action="exportAction"
-        v-model:format="reportFormat"
-        :disabled="loading || Boolean(exportingFormat) || !snapshot || !report?.rows.length"
-        @generate="exportReport(reportFormat)"
+        :action="pendingJob && errorMessage ? 'Retry preview' : 'Generate'"
+        :loading="loading || starting"
+        :error="startError || errorMessage"
+        @generate="generateReport"
       >
-        <template v-if="canDownloadRegister" #secondary>
-          <UButton
-            :label="'Detailed register ' + formatLabel(reportFormat)"
-            icon="i-lucide-file-down"
+        <template v-if="!canExport && readStep && !errorMessage" #messages
+          ><progress
+            aria-label="Report progress"
+            class="h-1 w-full accent-primary"
+            max="4"
+            :value="readStep"
+        /></template>
+        <template #secondary
+          ><UButton
+            v-if="canDownloadRegister"
+            label="Generate detailed register"
             variant="outline"
-            :loading="exportingFormat?.startsWith('register-')"
-            :disabled="loading || Boolean(exportingFormat) || !snapshot"
-            @click="exportReport(`register-${reportFormat}`)"
-          />
-        </template>
-        <template v-if="report" #filters>
-          <UAlert
-            v-if="unknownFilters"
-            title="Filters unavailable"
-            description="This saved snapshot predates filter history. Refresh to prepare a new report using all records you can access."
-            color="warning"
-          />
+            :disabled="loading || starting"
+            @click="generate('reports', 'detailed', Object.fromEntries(reportQueryParameters()))"
+        /></template>
+        <template #filters>
           <section
-            v-else
             aria-label="Report filters"
             class="emhare-panel grid gap-3 p-4 sm:grid-cols-2"
             :class="
@@ -609,59 +372,19 @@ const exportAction = computed(() => {
                 class="w-full"
               />
             </UFormField>
-            <div class="flex items-end gap-2">
-              <UButton
-                label="Apply filters"
-                icon="i-lucide-filter"
-                class="flex-1 justify-center"
-                :loading="loading"
-                @click="refreshReport"
-                :disabled="Boolean(exportingFormat)"
-              />
-              <UButton
-                icon="i-lucide-rotate-ccw"
-                aria-label="Clear report filters"
-                :disabled="loading || Boolean(exportingFormat)"
-                color="neutral"
-                variant="outline"
-                @click="clearFilters"
-              />
-            </div>
-          </section>
-        </template>
-        <template #messages>
-          <EmhareJobProgress
-            v-if="jobState === 'FAILED'"
-            :state="jobState"
-            :title="
-              exportingFormat
-                ? 'Preparing ' + formatLabel(exportingFormat) + ' export'
-                : 'Preparing admissions report'
-            "
-            :detail="jobDetail"
-            @retry="retryJob"
-            @dismiss="jobState = ''"
-          />
-          <div v-if="loading && !report" class="space-y-3">
-            <USkeleton class="h-24" />
-            <USkeleton class="h-72" />
-          </div>
-
-          <UAlert
-            v-if="errorMessage"
-            color="error"
-            variant="soft"
-            title="Report unavailable"
-            :description="errorMessage"
-          />
-          <UAlert
-            v-if="exportErrorMessage"
-            color="error"
-            variant="soft"
-            title="Export unavailable"
-            :description="exportErrorMessage"
-          />
-        </template>
+            <UButton
+              label="Clear filters"
+              color="neutral"
+              variant="ghost"
+              icon="i-lucide-rotate-ccw"
+              @click="clearFilters"
+            /></section
+        ></template>
+        <EmhareRecentReports
+          v-if="canExport && !snapshot"
+          source="reports"
+          :codes="canDownloadRegister ? [reportCode, 'detailed'] : [reportCode]"
+        />
         <template v-if="report && snapshot">
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <div

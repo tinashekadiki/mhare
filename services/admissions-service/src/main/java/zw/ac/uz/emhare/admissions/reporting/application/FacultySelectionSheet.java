@@ -160,7 +160,7 @@ public class FacultySelectionSheet {
     var choice = review.getProgrammeChoice();
     return new FacultySelectionPdf.Preference(
         path.getFirst().name(),
-        path.size() > 1 ? path.getLast().name() : "",
+        String.join(" > ", path.stream().skip(1).map(FacultySelection.Unit::name).toList()),
         choice.getProgrammeCode(),
         choice.getProgrammeName(),
         choice.getChoiceRank());
@@ -171,6 +171,18 @@ public class FacultySelectionSheet {
       CoreCurrentUserProfile profile,
       Map<String, String> params,
       AdmissionsDetailedExportFormat format) {
+    var file = prepare(profile, params).write(format);
+    var job =
+        snapshots.create(
+            "faculty-selection/" + profile.user().id(),
+            AdmissionsReportCode.SELECTION_SCHEDULES,
+            format.name());
+    snapshots.running(job.id());
+    snapshots.saveFile(job.id(), file);
+    return file;
+  }
+
+  AdmissionsRunRenderer.Writer prepare(CoreCurrentUserProfile profile, Map<String, String> params) {
     var filter =
         cases.filtered(
             params.get("search"),
@@ -279,25 +291,23 @@ from sittings group by application_id
     var code = AdmissionsReportCode.SELECTION_SCHEDULES;
     var now = Instant.now();
     if (unit == null && units.size() == 1) unit = units.iterator().next();
-    try {
-      var sheet = new FacultySelectionPdf(rows, ranks);
-      var fileName = sheet.fileName();
-      var file =
-          format == AdmissionsDetailedExportFormat.PDF
-              ? new AdmissionsDetailedExport(
-                  sheet.render(now, signatories.resolve(code.name(), now, unit)),
-                  "application/pdf",
-                  fileName)
-              : spreadsheet(rows)
-                  .generate(
-                      fileName.substring(0, fileName.lastIndexOf('.')), format, sheet.header(now));
-      var job = snapshots.create("faculty-selection/" + profile.user().id(), code, format.name());
-      snapshots.running(job.id());
-      snapshots.saveFile(job.id(), file);
-      return file;
-    } catch (IOException failure) {
-      throw new IllegalStateException("Could not generate the selection sheet.", failure);
-    }
+    var selectedUnit = unit;
+    var sheet = new FacultySelectionPdf(rows, ranks);
+    return format -> {
+      try {
+        var fileName = sheet.fileName();
+        return format == AdmissionsDetailedExportFormat.PDF
+            ? new AdmissionsDetailedExport(
+                sheet.render(now, signatories.resolve(code.name(), now, selectedUnit)),
+                "application/pdf",
+                fileName)
+            : spreadsheet(rows)
+                .generate(
+                    fileName.substring(0, fileName.lastIndexOf('.')), format, sheet.header(now));
+      } catch (IOException failure) {
+        throw new IllegalStateException("Could not generate the selection sheet.", failure);
+      }
+    };
   }
 
   private static AdmissionsSpreadsheet<FacultySelectionPdf.Row> spreadsheet(

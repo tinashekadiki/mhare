@@ -227,6 +227,9 @@ class AdmissionsReportControllerTest {
         () -> controller.start(reader, code, null, null, null, null, null, status, null));
     assertEquals(job, controller.export(reader, code, id, "pdf").getBody());
     assertEquals(job, controller.status(reader, code, id).getBody());
+    var preview = new Job(id, "SUCCEEDED", "RUN", null, query);
+    when(snapshots.status(id, "owner", code)).thenReturn(preview);
+    assertEquals(preview, controller.status(reader, code, id).getBody());
     var params = java.util.Map.of("page", "3");
     controller.page(reader, code, id, params);
     verify(snapshots).page(id, "owner", code, params);

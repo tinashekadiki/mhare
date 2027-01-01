@@ -1419,12 +1419,24 @@
         ]
       },
       {
+        "id": "module-reports",
+        "title": "Generate and preview reports",
+        "path": "/operations/module-reports/[module]",
+        "steps": [
+          "Open Reports in the module, select a report and set the available filters.",
+          "Choose Generate. You can leave the page and use Tasks to reopen the same run or retry a failure.",
+          "Check the scope and pages in Preview. Choose Download and select CSV, Excel or PDF."
+        ],
+        "outcome": "The file contains the records shown in the saved preview.",
+        "detailRoutes": ["/operations/report-preview"]
+      },
+      {
         "id": "admissions-reports",
         "title": "Run an admissions report",
         "path": "/operations/admissions-reports",
         "steps": [
           "Open the report catalogue, choose the report family and read its scope.",
-          "Set intake, route, programme and other applicable filters. Apply them, inspect the result and export an available format when needed."
+          "Set filters and choose Generate. Check the preview, then choose Download and select CSV, Excel or PDF if permitted."
         ],
         "outcome": "The report or generated export reflects the filters you selected.",
         "detailRoutes": ["/operations/admissions-reports/[reportCode]"],
@@ -1440,7 +1452,7 @@
         "path": "/operations/registration-reports",
         "steps": [
           "Choose the report, academic period and programme, unit or Module filters.",
-          "Apply the filters, check the result and generate the required available export format.",
+          "Choose Generate. Check the preview and choose Download to save CSV, Excel or PDF.",
           "Use View record details and audit beside a record, then choose Details or Audit."
         ],
         "outcome": "The generated report matches the period and scope shown on screen.",

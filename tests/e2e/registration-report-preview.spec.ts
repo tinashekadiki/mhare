@@ -1,3 +1,4 @@
+import { verifyDownload, previewPdf } from "./support/report-run";
 // Author: Tinashe K
 import { expect, test } from "@playwright/test";
 import { installStaffSession } from "./support/staff-session-fixture";
@@ -31,7 +32,7 @@ test("registration previews, generates and reopens an export without resubmittin
   };
   const job = {
     id,
-    outputFormat: "XLSX",
+    outputFormat: "PDF",
     reportType: "REGISTRATION_PROGRESS",
     scopeJson: "{}",
     status: "REQUESTED",
@@ -46,7 +47,7 @@ test("registration previews, generates and reopens an export without resubmittin
   await page.route(base + "requests", (route) => {
     expect(route.request().postDataJSON()).toMatchObject({
       reportType: job.reportType,
-      outputFormat: "XLSX",
+      outputFormat: "PDF",
     });
     submitted++;
     return route.fulfill({ json: job });
@@ -61,20 +62,21 @@ test("registration previews, generates and reopens an export without resubmittin
       },
     }),
   );
+  const pdf = await previewPdf(page);
+  await page.route("**/api/documents/file/registration-report/pdf", (route) =>
+    route.fulfill({ body: pdf, contentType: "application/pdf" }),
+  );
+  await page.route("**/api/documents/file/registration-report/xlsx", (route) =>
+    route.fulfill({ body: "sample", contentType: "application/octet-stream" }),
+  );
   await page.goto("/operations/registration-reports");
-  const progress = page.getByRole("progressbar", { name: "Report progress" });
-  await expect(page.getByText("Mathematics", { exact: true })).toBeVisible({ timeout: 30000 });
-  await expect(progress).toHaveAttribute("value", "4");
-  await page.getByLabel("Download format", { exact: true }).click();
-  for (const name of ["CSV", "Excel", "PDF"])
-    await expect(page.getByRole("option", { name, exact: true })).toBeVisible();
-  await page.getByRole("option", { name: "Excel", exact: true }).click();
-  await page.getByRole("button", { name: "Generate export" }).click();
-  await expect(progress).toHaveAttribute("value", "1");
-  await expect(progress).toHaveAttribute("value", "2");
-  await expect(progress).toHaveAttribute("value", "4");
-  await expect(page.getByRole("button", { name: "Download Excel" })).toBeVisible();
+  await page.getByRole("button", { name: "Generate", exact: true }).click();
+  await expect(page.getByRole("progressbar", { name: "Report progress" })).toHaveAttribute(
+    "value",
+    "2",
+  );
+  await verifyDownload(page, "registration-progress", "Excel");
   await page.goto("/operations/registration-reports?job=" + id);
-  await expect(page.getByRole("button", { name: "Download Excel" })).toBeVisible();
+  await verifyDownload(page, "registration-progress", "PDF");
   expect(submitted).toBe(1);
 });

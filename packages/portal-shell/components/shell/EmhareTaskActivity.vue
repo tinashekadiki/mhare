@@ -32,7 +32,7 @@ const badgeTone = {
     v-model:open="open"
     side="right"
     title="Background tasks"
-    description="Reopen results or download completed files. Imports and offer letter exports are available for 24 hours."
+    description="Reports open in preview. Admissions and module previews are available for 30 minutes."
     :ui="{
       content: 'w-screen max-w-full sm:max-w-[32rem]',
       body: 'p-0 sm:p-0',
@@ -120,7 +120,7 @@ const badgeTone = {
                 :value="
                   job.total
                     ? job.completed
-                    : job.source === 'registration' || job.source === 'reports'
+                    : job.source === 'summaries'
                       ? reportStages[reportPhase(job.state)][0]
                       : undefined
                 "
@@ -152,6 +152,27 @@ const badgeTone = {
               </div>
             </div>
             <UButton
+              v-if="job.to?.path === '/operations/report-preview'"
+              :to="job.to"
+              :label="
+                isActiveTask(job)
+                  ? 'View progress'
+                  : job.state === 'FAILED'
+                    ? 'Review failure'
+                    : 'Preview'
+              "
+              :icon="
+                isActiveTask(job)
+                  ? 'i-lucide-clock'
+                  : job.state === 'FAILED'
+                    ? 'i-lucide-rotate-ccw'
+                    : 'i-lucide-eye'
+              "
+              variant="outline"
+              size="sm"
+              @click="open = false"
+            />
+            <UButton
               v-if="job.file"
               label="Download"
               icon="i-lucide-download"
@@ -162,20 +183,6 @@ const badgeTone = {
               :loading="pending === job.id"
               :disabled="!!pending"
               @click="perform(job)"
-            />
-          </div>
-          <div v-if="job.exportPath" class="mt-2 flex gap-2">
-            <UButton
-              v-for="format in ['CSV', 'XLSX', 'PDF'] as const"
-              :key="format"
-              :label="'Export ' + (format === 'XLSX' ? 'Excel' : format)"
-              :aria-label="'Export ' + job.title + ' as ' + format"
-              :disabled="!!pending"
-              :loading="pending === job.id"
-              variant="outline"
-              color="neutral"
-              size="xs"
-              @click="perform(job, format)"
             />
           </div>
         </li>

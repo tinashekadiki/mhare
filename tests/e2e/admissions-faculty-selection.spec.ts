@@ -1,3 +1,4 @@
+import { reportRun, verifyDownload, reportId as previewId } from "./support/report-run";
 // Author: Tinashe K
 import { expect, test } from "@playwright/test";
 import { installStaffSession } from "./support/staff-session-fixture";
@@ -202,13 +203,6 @@ test("faculty selection cascades, expands ranked programmes per applicant and do
   await page.route("**/api/admissions/work-items/selection/*", (route) => {
     const url = new URL(route.request().url());
     const parent = url.searchParams.get("parentId");
-    if (url.pathname.endsWith("/pdf")) {
-      expect(parent).toBeNull();
-      downloadIntakes.push(url.searchParams.get("intakeId"));
-      expect(url.searchParams.get("academicUnitId")).toBe("dept");
-      expect(url.searchParams.get("programmeId")).toBe("hcs");
-      return route.fulfill({ contentType: "application/pdf", body: "%PDF-1.4" });
-    }
     const option = url.pathname.endsWith("/programmes")
       ? { id: "hcs", name: "HCS" }
       : parent
@@ -244,9 +238,14 @@ test("faculty selection cascades, expands ranked programmes per applicant and do
     await page.getByRole("option", { name, exact: true }).click();
   }
   await expect(page.getByLabel("Filter by intake", { exact: true })).toHaveCount(0);
-  const controls = page.getByRole("group", { name: "Selection list download" });
+  await reportRun(page, "selection", "faculty-selection", "admissions/reports", (body) => {
+    downloadIntakes.push(body.intakeId ?? null);
+    expect(body.academicUnitId).toBe("dept");
+    expect(body.programmeId).toBe("hcs");
+  });
+  const controls = page.getByLabel("Generate report", { exact: true });
   const intakeSelector = controls.getByLabel("Selection list intake", { exact: true });
-  const downloadButton = controls.getByRole("button", { name: "Download selection list" });
+  const downloadButton = controls.getByRole("button", { name: "Generate", exact: true });
   await expect(intakeSelector).toBeVisible();
   await expect(downloadButton).toBeVisible();
   if ((page.viewportSize()?.width ?? 0) >= 768) {
@@ -262,11 +261,10 @@ test("faculty selection cascades, expands ranked programmes per applicant and do
     await intakeSelector.click();
     await page.getByRole("option", { name, exact: true }).click();
     await expect(page.getByText(code, { exact: true })).toBeVisible();
-    const download = page.waitForEvent("download");
-    await downloadButton.click();
-    expect((await download).suggestedFilename()).toBe("faculty-selection.pdf");
   }
-  expect(downloadIntakes).toEqual(["feb", "aug", null]);
+  await downloadButton.click();
+  await verifyDownload(page, "faculty-selection");
+  expect(downloadIntakes).toEqual([null]);
 });
 
 test("Outcomes report downloads the selected programme decision in each format", async ({
@@ -327,19 +325,14 @@ test("Outcomes report downloads the selected programme decision in each format",
   await page.route(register + "/programmes?**", (route) =>
     route.fulfill({ json: { items: [{ id: "hcs", name: "HCS" }], totalElements: 1 } }),
   );
-  for (const extension of ["pdf", "xlsx", "csv"]) {
-    await page.route(register + "/" + extension + "?**", (route) => {
-      const url = new URL(route.request().url());
-      expect(route.request().method()).toBe("POST");
-      expect(Object.fromEntries(url.searchParams)).toEqual({
-        academicUnitId: "sci",
-        programmeId: "hcs",
-        outcome: "REJECTED",
-        search: "APP-97",
-      });
-      return route.fulfill({ contentType: "application/octet-stream", body: "fixture" });
-    });
-  }
+  const runs = await reportRun(page, "outcomes", "outcomes-report", "admissions/reports", (body) =>
+    expect(body).toEqual({
+      academicUnitId: "sci",
+      programmeId: "hcs",
+      outcome: "REJECTED",
+      search: "APP-97",
+    }),
+  );
   await page.goto("/operations/admissions");
   await page.getByRole("link", { name: "Outcomes report", exact: true }).click();
   await expect(page).toHaveURL(/admissions\/outcomes-report\/?$/);
@@ -362,17 +355,10 @@ test("Outcomes report downloads the selected programme decision in each format",
   await page.getByLabel("Outcome", { exact: true }).click();
   await page.getByRole("option", { name: "Rejected", exact: true }).click();
   await expect(page.getByRole("row").filter({ hasText: "APP-97" })).toContainText("Rejected");
-  for (const [label, extension] of [
-    ["CSV", "csv"],
-    ["Excel", "xlsx"],
-    ["PDF", "pdf"],
-  ] as const) {
-    await page.getByLabel("Download format", { exact: true }).click();
-    await page.getByRole("option", { name: label, exact: true }).click();
-    const download = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Download outcomes" }).click();
-    expect((await download).suggestedFilename()).toBe("outcomes-report." + extension);
-  }
+  await page.getByRole("button", { name: "Generate", exact: true }).click();
+  for (const format of ["CSV", "Excel", "PDF"])
+    await verifyDownload(page, "outcomes-report", format);
+  expect(runs()).toBe(1);
   await page.goto("/operations/admissions/accepted-students");
   await expect(page).toHaveURL(/admissions\/outcomes-report\/?$/);
 });

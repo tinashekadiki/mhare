@@ -790,6 +790,13 @@
   {
     "audience": "staff",
     "topic": "reports",
+    "process": "module-reports",
+    "path": "/operations/module-reports/[module]",
+    "detailRoutes": ["/operations/report-preview"]
+  },
+  {
+    "audience": "staff",
+    "topic": "reports",
     "process": "admissions-reports",
     "path": "/operations/admissions-reports",
     "detailRoutes": ["/operations/admissions-reports/[reportCode]"]

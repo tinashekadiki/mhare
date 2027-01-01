@@ -116,7 +116,13 @@ bindWorkflow(
   <UDashboardPanel>
     <template #header>
       <EmhareRegisterToolbar title="Student accounts">
-        <template #actions>
+        <template #actions
+          ><UButton
+            label="Reports"
+            variant="outline"
+            icon="i-lucide-file-chart-column"
+            to="/operations/module-reports/finance?report=balances"
+          />
           <UButton
             label="Refresh"
             icon="i-lucide-refresh-cw"

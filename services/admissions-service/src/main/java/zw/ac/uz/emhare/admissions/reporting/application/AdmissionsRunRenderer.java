@@ -49,7 +49,7 @@ public class AdmissionsRunRenderer {
   }
 
   interface Writer {
-    AdmissionsDetailedExport write(AdmissionsDetailedExportFormat format) throws Exception;
+    AdmissionsDetailedExport write(AdmissionsDetailedExportFormat format);
   }
 
   @Transactional(
@@ -68,8 +68,8 @@ public class AdmissionsRunRenderer {
       var profile = identity.syncCurrentUser(actor);
       writer =
           code.equals("selection")
-              ? format -> selection.export(profile, parameters, format)
-              : format -> outcomes.export(profile, parameters, format);
+              ? selection.prepare(profile, parameters)
+              : outcomes.prepare(profile, parameters);
     } else {
       var register = code.equals("detailed") || code.equals("APPLICANT_REGISTERS");
       if (!register
@@ -88,7 +88,7 @@ public class AdmissionsRunRenderer {
                   parameters.containsKey("applicationStatus")
                       ? ApplicationStatus.valueOf(parameters.get("applicationStatus"))
                       : null);
-      if (code.equals("detailed")) writer = format -> registers.export(query, format);
+      if (code.equals("detailed")) writer = registers.prepare(query);
       else {
         var family = AdmissionsReportCode.valueOf(code);
         var owner = actor.getName();
@@ -114,7 +114,7 @@ public class AdmissionsRunRenderer {
                 rows,
                 first.chart(),
                 first.notes());
-        writer = format -> exports.render(report, format, query);
+        writer = exports.prepare(report, query);
       }
     }
     var pdf = writer.write(AdmissionsDetailedExportFormat.PDF);

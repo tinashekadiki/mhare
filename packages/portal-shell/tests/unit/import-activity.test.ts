@@ -76,123 +76,55 @@ describe("Staff background tasks", () => {
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
-  it("merges authorised tasks, opens the exact snapshot and requests a file only on click", async () => {
-    const snapshot = {
-      id: "report1",
-      label: "Intake demand",
-      reportCode: "APPLICATION_DEMAND",
-      state: "SUCCEEDED",
-      createdAt: "2026-12-02T10:00:00Z",
-    };
-    const file = { ...snapshot, id: "file1", format: "PDF", filename: "demand.pdf" };
-    const create = vi.fn(() => "blob:test");
-    vi.stubGlobal("URL", { createObjectURL: create, revokeObjectURL: vi.fn() });
-    const clicked = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    request.mockImplementation((url: string) =>
-      url.endsWith("/file")
-        ? new Blob(["%PDF"])
-        : url.includes("admissions")
-          ? { items: [file, snapshot], totalElements: 2, activeCount: 0 }
-          : result([job], 1),
-    );
-    view = render(["ADMISSIONS_APPLICATION_REVIEW", "ACADEMIC_SETUP_MODULE_CREATE"]);
-    await open();
-    expect(view.text()).toContain("Intake demand");
-    expect(view.get("a").attributes("href")).toBe("report1");
-    expect(view.text()).toContain("degrees.csv");
-    expect(clicked).not.toHaveBeenCalled();
-    await view.get('button[aria-label="Download demand.pdf"]').trigger("click");
-    await flushPromises();
-    expect(request.mock.calls.at(-1)?.[0]).toBe(
-      "/api/admissions/reports/APPLICATION_DEMAND/jobs/file1/file",
-    );
-    expect(clicked).toHaveBeenCalledOnce();
-    expect(create).toHaveBeenCalledOnce();
-    expect(
-      request.mock.calls.every(
-        ([path]) => path.startsWith("/api/academic/") || path.startsWith("/api/admissions/"),
-      ),
-    ).toBe(true);
-  });
-  it("exports the chosen snapshot once and limits the controls to authorised reports", async () => {
-    const report = {
-      id: "last",
-      reportCode: "APPLICATION_DEMAND",
-      label: "Demand",
-      createdAt: job.createdAt,
-      state: "SUCCEEDED",
-      expiresAt: "2027-02-10T11:40:00Z",
-    };
+  it.each(["SUCCEEDED", "RUNNING", "FAILED"])(
+    "opens one report run from Tasks for %s",
+    async (state) => {
+      const run = {
+        id: "report1",
+        title: "Intake demand",
+        code: "APPLICATION_DEMAND",
+        state,
+        createdAt: job.createdAt,
+        total: 4,
+        completed: 1,
+      };
+      request.mockResolvedValue({
+        items: [run],
+        totalElements: 1,
+        activeCount: state === "RUNNING" ? 1 : 0,
+      });
+      view = render(["ADMISSIONS_APPLICATION_REVIEW"]);
+      await open();
+      expect(view.text()).toContain("Intake demand");
+      expect(view.get("a").attributes("href")).toBe("report1");
+      expect(view.text()).not.toContain("Download");
+      expect(view.text()).toContain(
+        state === "SUCCEEDED" ? "Preview" : state === "FAILED" ? "Review failure" : "View progress",
+      );
+      expect(
+        request.mock.calls.every(([url]) => url.startsWith("/api/admissions/reports/runs?")),
+      ).toBe(true);
+    },
+  );
+  it("reopens registration snapshot through the same preview", async () => {
     request.mockResolvedValue({
       items: [
-        report,
-        { ...report, id: "a", label: "Offer status", reportCode: "OFFER_LETTERS" },
-        { ...report, id: "b", state: "RUNNING" },
-        { ...report, id: "c", state: "FAILED", detail: "No rows" },
+        {
+          id: "request",
+          reportType: "ENROLMENT",
+          status: "COMPLETED",
+          requestedAt: job.createdAt,
+          generatedDocumentId: "doc",
+        },
       ],
-      totalElements: 4,
-      activeCount: 1,
+      totalElements: 1,
+      activeCount: 0,
     });
-    view = render(["ADMISSIONS_REPORT_APPLICATION_DEMAND_READ"]);
-    await open();
-    expect(view.text()).toContain("Expires");
-    expect(view.text()).not.toContain("Export PDF");
-    view.unmount();
-    view = render(["ADMISSIONS_REPORT_APPLICATION_DEMAND_READ", "ADMISSIONS_REPORT_EXPORT"]);
-    await open();
-    expect(view.findAll('[aria-label="Export Demand as PDF"]')).toHaveLength(1);
-    expect(view.findAll('[aria-label="Export Demand as CSV"]')).toHaveLength(1);
-    expect(view.findAll('[aria-label="Export Offer status as CSV"]')).toHaveLength(1);
-    const submit = view.get('[aria-label="Export Demand as XLSX"]');
-    await Promise.all([submit.trigger("click"), submit.trigger("click")]);
-    await flushPromises();
-    expect(request.mock.calls.filter(([, options]) => options.method === "POST")).toEqual([
-      [
-        "/api/admissions/reports/APPLICATION_DEMAND/jobs/last/exports?format=xlsx",
-        { method: "POST", retry: 0 },
-      ],
-    ]);
-    expect(add).toHaveBeenCalledWith(expect.objectContaining({ title: "XLSX export queued" }));
-    request.mockRejectedValueOnce(new Error("outage"));
-    await view.get('[aria-label="Export Demand as PDF"]').trigger("click");
-    await flushPromises();
-    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ color: "error" }));
-  });
-
-  it("requests a fresh document URL on every download and never opens invalid links", async () => {
-    const completed = {
-      id: "doc",
-      requestedAt: job.createdAt,
-      outputFormat: "CSV",
-      reportType: "ENROLMENT",
-      status: "COMPLETED",
-      generatedDocumentId: "published",
-    };
-    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    const items = [
-      completed,
-      { ...completed, id: "other", status: "GENERATING" },
-      { ...completed, id: "bad", status: "FAILED", failureReason: "Unavailable data" },
-    ];
-    request.mockResolvedValue({ items, totalElements: 3, activeCount: 1 });
     view = render(["STUDENT_RECORDS_REPORT_READ"]);
     await open();
-    expect(view.text()).toContain("Unavailable data");
-    expect(view.text()).toContain("Enrolment");
-    const download = view.get('[aria-label="Download ENROLMENT.csv"]');
-    for (const downloadUrl of ["https://storage.example/signed", "javascript:unsafe"]) {
-      request.mockResolvedValueOnce({ downloadUrl });
-      await download.trigger("click");
-      await flushPromises();
-    }
-    expect(
-      request.mock.calls.filter(
-        ([path]) =>
-          path === "/api/documents/published/registration-report-download?disposition=attachment",
-      ),
-    ).toHaveLength(2);
-    expect(click).toHaveBeenCalledOnce();
-    expect(add).toHaveBeenCalledWith(expect.objectContaining({ title: "Download unavailable" }));
+    expect(view.get("a").attributes("href")).toBe("request");
+    expect(view.text()).toContain("Preview");
+    expect(view.text()).not.toContain("Download");
   });
   it("keeps successful histories usable and refuses to save an HTML failure as an archive", async () => {
     const file = {
@@ -487,16 +419,16 @@ it("maps detailed exports, incomplete calculation outcomes and requests still aw
       false,
     ).file,
   ).toBeUndefined();
-  const file = {
-    reportCode: "APPLICANT_REGISTERS",
-    format: "D_CSV",
+  const detailed = {
+    code: "detailed",
     id: "app",
     state: "SUCCEEDED",
-    filename: "all.csv",
+    title: "Detailed register",
+    filename: "all",
   };
-  expect(backgroundTask("reports", file, true, false)).toMatchObject({
-    label: "Detailed export · CSV",
-    file: { path: "/api/admissions/reports/APPLICANT_REGISTERS/jobs/app/file" },
+  expect(backgroundTask("reports", detailed, true, false)).toMatchObject({
+    label: "Admissions report",
+    to: { path: "/operations/report-preview", query: { source: "reports", job: "app" } },
   });
-  expect(backgroundTask("reports", { ...file, state: "QUEUED" }, true, false).file).toBeUndefined();
+  expect(backgroundTask("reports", detailed, true, false).file).toBeUndefined();
 });

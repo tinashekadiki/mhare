@@ -97,7 +97,9 @@ public class AdmissionsReportController {
 
   private Job authorizedJob(Authentication auth, AdmissionsReportCode reportCode, UUID id) {
     var job = snapshots.status(id, auth.getName(), reportCode);
-    if (job.format() != null && !allowedFormats(auth).contains(job.format()))
+    if (job.format() != null
+        && !("RUN".equals(job.format()) && !allowedFormats(auth).isEmpty())
+        && !allowedFormats(auth).contains(job.format()))
       throw new AccessDeniedException("Export permission required.");
     return job;
   }

@@ -145,6 +145,11 @@ const navigationGroups = [
         to: "/operations/dashboard/finance",
       },
       {
+        label: "Finance reports",
+        icon: "i-lucide-file-chart-column",
+        to: "/operations/module-reports/finance",
+      },
+      {
         label: "Defaults",
         icon: "i-lucide-sliders-horizontal",
         to: "/operations/finance-defaults",

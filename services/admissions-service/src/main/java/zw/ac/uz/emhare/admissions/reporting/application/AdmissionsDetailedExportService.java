@@ -61,40 +61,46 @@ public class AdmissionsDetailedExportService {
       timeout = 480)
   public AdmissionsDetailedExport export(
       AdmissionsPipelineReportQuery query, AdmissionsDetailedExportFormat format) {
+    return prepare(query).write(format);
+  }
+
+  AdmissionsRunRenderer.Writer prepare(AdmissionsPipelineReportQuery query) {
     Instant generatedAt = Instant.now(clock);
     List<AdmissionsDetailedExportRow> rows = reportRepository.findDetailedExportRows(query);
-    AdmissionsReportJobs.checkLimit(format, rows.size());
-    String stem =
-        "admissions-applications-" + FILE_TIMESTAMP.withZone(clock.getZone()).format(generatedAt);
-    if (format == AdmissionsDetailedExportFormat.PDF)
-      return new AdmissionsDetailedExport(
-          pdf(rows, generatedAt, query), "application/pdf", stem + ".pdf");
-    return new AdmissionsSpreadsheet<>(
-            "Applications", List.of(HEADERS), rows, AdmissionsDetailedExportService::values)
-        .generate(
-            stem,
-            format,
-            ReportHeader.snapshot(
-                "Admissions application register",
-                Orientation.LANDSCAPE,
-                generatedAt,
-                generatedAt,
-                AdmissionsReportFilters.labels(query, reportRepository)));
+    var labels = AdmissionsReportFilters.labels(query, reportRepository);
+    return format -> {
+      AdmissionsReportJobs.checkLimit(format, rows.size());
+      String stem =
+          "admissions-applications-" + FILE_TIMESTAMP.withZone(clock.getZone()).format(generatedAt);
+      if (format == AdmissionsDetailedExportFormat.PDF)
+        return new AdmissionsDetailedExport(
+            pdf(rows, generatedAt, query, labels), "application/pdf", stem + ".pdf");
+      return new AdmissionsSpreadsheet<>(
+              "Applications", List.of(HEADERS), rows, AdmissionsDetailedExportService::values)
+          .generate(
+              stem,
+              format,
+              ReportHeader.snapshot(
+                  "Admissions application register",
+                  Orientation.LANDSCAPE,
+                  generatedAt,
+                  generatedAt,
+                  labels));
+    };
   }
 
   private byte[] pdf(
       List<AdmissionsDetailedExportRow> rows,
       Instant generatedAt,
-      AdmissionsPipelineReportQuery query) {
-    var register =
-        new AdmissionsApplicationRegister(
-            rows, AdmissionsReportFilters.labels(query, reportRepository));
+      AdmissionsPipelineReportQuery query,
+      List<Field> labels) {
+    var register = new AdmissionsApplicationRegister(rows, labels);
     var header =
         ReportHeader.snapshot(
                 "Admissions application register",
                 Orientation.LANDSCAPE,
                 generatedAt,
-                clock.instant(),
+                generatedAt,
                 register.filters())
             .withSignatories(
                 signatories

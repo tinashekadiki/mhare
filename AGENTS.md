@@ -105,6 +105,14 @@ Keep each service's database private to that service. Cross-service access must 
 - Use the standard shared table layout. When a row or action group has more than three actions, keep the primary actions visible and put the rest in a labelled More (…) menu. Count the More icon toward the three visible controls.
 - Make approval mockups interactive. Include creation, line items and the actions under review so users can try the workflow before approving it.
 
+## System-wide report standard
+
+- Every existing and future staff report in every module, including Finance and background reports, follows **Generate → Preview → Download**. Use the shared portal-shell `EmhareReportPage`, `useReportRuns` and `EmhareReportPreview` at `/operations/report-preview`. Filter first and start only on explicit Generate. Show the generated PDF with pagination and zoom before offering CSV, Excel (.xlsx) or PDF in the Download dialog. Keep read-only permissions intact.
+- Use one requester-scoped task per run. Check the owning service's current permissions and data scope before generating or retrieving files. Freeze rows, totals, filter labels and generation time once. Generate every format from that snapshot. Never rerun a live query when reopening a preview or choosing another format.
+- Progress must reflect measured work or confirmed server milestones, including loading the preview. Never simulate it with timers. Let staff leave, resume from Tasks or Recent reports, and retry failures. A transient polling error must recheck the same job. Completed reports always reopen Preview. Never expose direct download shortcuts in Tasks.
+- Use the shared `ReportHeader`, `ReportWorkbook.write` and `ReportPdf.write` for Excel and PDF. Include the UZ crest, university, title, reporting period or snapshot date, generation time in Harare, selected Unit tree from parent to child and programme code and name when selected. Resolve labels before saving a run. Keep CSV a plain machine-readable table and guard against spreadsheet formulas. Freeze and repeat headings in Excel.
+- Register every report with its module, provide the shared history and task links, and verify authorisation, retry, snapshot consistency, all three actual files and the browser flow. Dedicated official documents keep their own templates and workflows.
+
 ## Report PDF Standard
 
 - Use the shared `libraries/report-pdf` writer (`ReportHeader` and `ReportPdf.write`) for every existing and future report PDF, including background exports. Use A4 portrait only when the table fits comfortably. Switch to A4 landscape for wide tables before reducing legibility. Keep report data, calculations, permissions and storage in the owning service.

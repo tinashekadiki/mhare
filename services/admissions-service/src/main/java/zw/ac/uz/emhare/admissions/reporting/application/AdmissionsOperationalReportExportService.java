@@ -44,30 +44,38 @@ public class AdmissionsOperationalReportExportService {
       AdmissionsOperationalReport report,
       AdmissionsDetailedExportFormat format,
       AdmissionsPipelineReportQuery filters) {
-    AdmissionsReportCode reportCode = report.definition().code();
-    String formatCode = format.name();
-    if (!report.definition().formats().contains(formatCode)) {
-      throw new IllegalArgumentException(formatCode + " is not enabled for this report family.");
-    }
-    String stem =
-        (reportCode == AdmissionsReportCode.OFFER_LETTERS
-                ? "offer-status"
-                : reportCode.name().toLowerCase(Locale.ROOT).replace('_', '-'))
-            + "-"
-            + FILE_TIME.withZone(clock.getZone()).format(report.generatedAt());
-    if (format == AdmissionsDetailedExportFormat.PDF)
-      return new AdmissionsDetailedExport(pdf(report, filters), "application/pdf", stem + ".pdf");
-    return new AdmissionsSpreadsheet<>(
-            "Report",
-            report.columns().stream().map(AdmissionsOperationalReport.Column::label).toList(),
-            report.rows(),
-            row -> row)
-        .generate(stem, format, header(report, filters));
+    return prepare(report, filters).write(format);
   }
 
-  private byte[] pdf(AdmissionsOperationalReport report, AdmissionsPipelineReportQuery query) {
+  AdmissionsRunRenderer.Writer prepare(
+      AdmissionsOperationalReport report, AdmissionsPipelineReportQuery filters) {
+    var preparedHeader = header(report, filters);
+    return format -> {
+      AdmissionsReportCode reportCode = report.definition().code();
+      String formatCode = format.name();
+      if (!report.definition().formats().contains(formatCode)) {
+        throw new IllegalArgumentException(formatCode + " is not enabled for this report family.");
+      }
+      String stem =
+          (reportCode == AdmissionsReportCode.OFFER_LETTERS
+                  ? "offer-status"
+                  : reportCode.name().toLowerCase(Locale.ROOT).replace('_', '-'))
+              + "-"
+              + FILE_TIME.withZone(clock.getZone()).format(report.generatedAt());
+      if (format == AdmissionsDetailedExportFormat.PDF)
+        return new AdmissionsDetailedExport(
+            pdf(report, preparedHeader), "application/pdf", stem + ".pdf");
+      return new AdmissionsSpreadsheet<>(
+              "Report",
+              report.columns().stream().map(AdmissionsOperationalReport.Column::label).toList(),
+              report.rows(),
+              row -> row)
+          .generate(stem, format, preparedHeader);
+    };
+  }
+
+  private byte[] pdf(AdmissionsOperationalReport report, ReportHeader header) {
     try {
-      var header = header(report, query);
       return AdmissionsOperationalReportPdfRenderer.render(report, header);
     } catch (IOException exception) {
       throw new IllegalStateException(

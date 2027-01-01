@@ -475,6 +475,11 @@ bindWorkflow(
       ><UDashboardNavbar title="Cash collection and reconciliation"
         ><template #right
           ><UButton
+            label="Reports"
+            variant="outline"
+            icon="i-lucide-file-chart-column"
+            to="/operations/module-reports/finance?report=payments"
+          /><UButton
             label="Refresh"
             icon="i-lucide-refresh-cw"
             color="neutral"

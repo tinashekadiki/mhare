@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Author: Tinashe K
 import EmhareReportPage from "@emhare/portal-shell/components/reports/EmhareReportPage.vue";
-import { type ReportFormat, type ReportPhase } from "@emhare/portal-shell/utils/report-downloads";
+import { useReportRuns } from "@emhare/portal-shell/composables/useReportRuns";
 import EmhareInfoTip from "@emhare/portal-shell/components/actions/EmhareInfoTip.vue";
 import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
@@ -74,9 +74,7 @@ const unitLevels = computed(
   () => units.value.length + (units.value.at(-1)?.hasChildren === false ? 0 : 1),
 );
 const academicUnitId = computed(() => units.value.at(-1)?.id);
-const downloading = ref(false);
-const downloadFormat = ref<ReportFormat>("pdf");
-const previewPhase = ref<ReportPhase>("starting");
+const { generate, starting, startError } = useReportRuns();
 const previewFilters = ref("");
 const outcomeOptions = [
   { label: "All outcomes", value: "ALL" },
@@ -118,19 +116,6 @@ async function loadChoices() {
   const kept = choiceRanks.value.filter((rank) => available.has(rank));
   if (kept.length !== choiceRanks.value.length) choiceRanks.value = kept;
 }
-/** The server names the file after its programme, department and faculty. */
-function attachmentName(disposition: string | null | undefined) {
-  if (!disposition) return "";
-  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
-  if (encoded) {
-    try {
-      return decodeURIComponent(encoded);
-    } catch {
-      return "";
-    }
-  }
-  return /filename="?([^";]+)"?/i.exec(disposition)?.[1] ?? "";
-}
 function filters() {
   const query = new URLSearchParams(columnParameters(columnsQuery.value));
   if (search.value.trim()) query.set("search", search.value.trim());
@@ -143,37 +128,8 @@ function filters() {
   if (selection && choiceRanks.value.length) query.set("choiceRanks", choiceRanks.value.join(","));
   return query;
 }
-async function downloadSelection() {
-  if (downloading.value) return;
-  downloading.value = true;
-  previewPhase.value = "running";
-  try {
-    let fileName = "";
-    const format = downloadFormat.value;
-    const file = await api.request<Blob>(selectionResource + "/" + format + "?" + filters(), {
-      method: "POST",
-      responseType: "blob",
-      retry: 0,
-      onResponse({ response }) {
-        fileName = attachmentName(response.headers?.get?.("content-disposition"));
-      },
-    });
-    previewPhase.value = "complete";
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(file);
-    link.download = fileName || (outcomes ? "outcomes-report." : "faculty-selection.") + format;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  } catch (error) {
-    previewPhase.value = "failed";
-    toast.add({
-      title: listLabel + " unavailable",
-      description: api.errorMessage(error, "Check the filters and retry."),
-      color: "error",
-    });
-  } finally {
-    downloading.value = false;
-  }
+function generateList() {
+  return generate("reports", outcomes ? "outcomes" : "selection", Object.fromEntries(filters()));
 }
 const printOpen = ref(false);
 const printIntakeId = ref("");
@@ -218,7 +174,6 @@ watch(search, () => {
 async function load() {
   const requestId = ++requestSequence;
   loading.value = true;
-  previewPhase.value = "running";
   errorMessage.value = "";
   try {
     const query = filters();
@@ -230,7 +185,6 @@ async function load() {
     );
     if (requestId !== requestSequence) return;
     previewFilters.value = requestedFilters;
-    previewPhase.value = "ready";
     expandedChoices.value.clear();
     rows.value = response.content;
     selectedForMove.value = selectedForMove.value.filter((id) =>
@@ -239,7 +193,6 @@ async function load() {
     total.value = response.totalElements;
   } catch (error) {
     if (requestId !== requestSequence) return;
-    previewPhase.value = "failed";
     rows.value = [];
     selectedForMove.value = [];
     total.value = 0;
@@ -385,24 +338,11 @@ function tone(value: string) {
     <template #body>
       <EmhareReportPage
         :plain="!specialisedList"
-        :phase="previewPhase"
-        :action-group="listLabel + ' download'"
-        :action="
-          specialisedList && canDownload
-            ? outcomes
-              ? 'Download outcomes'
-              : 'Download selection list'
-            : undefined
-        "
-        v-model:format="downloadFormat"
-        :disabled="
-          loading ||
-          downloading ||
-          !total ||
-          total > 5000 ||
-          previewFilters !== filters().toString()
-        "
-        @generate="downloadSelection"
+        :loading="starting"
+        :error="startError"
+        :action="canDownload ? 'Generate' : undefined"
+        :disabled="loading || !total || total > 5000 || previewFilters !== filters().toString()"
+        @generate="generateList"
       >
         <template #filters>
           <div v-if="specialisedList" class="flex flex-wrap items-center gap-2">

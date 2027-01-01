@@ -61,14 +61,28 @@ public class AdmissionsOutcomesService {
       Map<String, String> filters,
       AdmissionsDetailedExportFormat format)
       throws IOException {
+    var file = prepare(profile, filters).write(format);
+    var job =
+        snapshots.create(
+            "outcomes/" + profile.user().id(),
+            AdmissionsReportCode.APPLICANT_REGISTERS,
+            format.name());
+    snapshots.running(job.id());
+    snapshots.saveFile(job.id(), file);
+    return file;
+  }
+
+  AdmissionsRunRenderer.Writer prepare(CoreCurrentUserProfile profile, Map<String, String> filters)
+      throws IOException {
     requireAccess(profile);
     var results = register.outcomes(filters, AdmissionsReportJobs.LIST_LIMIT + 1, 0);
     AdmissionsReportJobs.checkLimit(AdmissionsReportJobs.LIST_LIMIT, results.totalElements());
     if (results.content().isEmpty())
       throw new IllegalArgumentException("No outcomes match these filters.");
     var header = header(filters, results);
-    var file =
-        format == AdmissionsDetailedExportFormat.PDF
+    return format -> {
+      try {
+        return format == AdmissionsDetailedExportFormat.PDF
             ? pdf(header, results)
             : new AdmissionsSpreadsheet<>(
                     "Outcomes",
@@ -99,14 +113,10 @@ public class AdmissionsOutcomesService {
                             row.outcome().equals("REJECTED") ? "Rejected" : "Accepted",
                             label(row.outcome())))
                 .generate("outcomes-report", format, header);
-    var job =
-        snapshots.create(
-            "outcomes/" + profile.user().id(),
-            AdmissionsReportCode.APPLICANT_REGISTERS,
-            format.name());
-    snapshots.running(job.id());
-    snapshots.saveFile(job.id(), file);
-    return file;
+      } catch (IOException failure) {
+        throw new java.io.UncheckedIOException(failure);
+      }
+    };
   }
 
   private static String label(String status) {

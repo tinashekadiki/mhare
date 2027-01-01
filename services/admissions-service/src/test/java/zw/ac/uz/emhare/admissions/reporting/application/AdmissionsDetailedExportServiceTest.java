@@ -35,6 +35,17 @@ class AdmissionsDetailedExportServiceTest {
   @Mock private AdmissionsPipelineReportRepository reportRepository;
 
   @Test
+  void preparedRegisterReadsTheRowsOnceForEveryFormat() throws Exception {
+    var query = AdmissionsPipelineReportQuery.empty();
+    when(reportRepository.findDetailedExportRows(query)).thenReturn(List.of(row("A123456")));
+    var prepared = service().prepare(query);
+    for (var format : AdmissionsDetailedExportFormat.values()) {
+      assertTrue(prepared.write(format).content().length > 100);
+    }
+    org.mockito.Mockito.verify(reportRepository).findDetailedExportRows(query);
+  }
+
+  @Test
   void export_shouldCreateAnExcelCompatibleCsvWithoutFormulaInjection() {
     AdmissionsPipelineReportQuery query = AdmissionsPipelineReportQuery.empty();
     when(reportRepository.findDetailedExportRows(query)).thenReturn(List.of(row("=A123456")));
