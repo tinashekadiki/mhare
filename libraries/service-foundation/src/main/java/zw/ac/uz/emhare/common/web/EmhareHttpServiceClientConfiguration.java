@@ -5,12 +5,15 @@ import org.slf4j.MDC;
 import org.slf4j.event.Level;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.client.support.RestClientHttpServiceGroupConfigurer;
+import org.springframework.web.service.registry.HttpServiceGroupConfigurer;
 
 /**
  * Propagates user and correlation context through internal HTTP Service Clients. @author Tinashe K
@@ -20,7 +23,15 @@ public class EmhareHttpServiceClientConfiguration {
 
   @Bean
   RestClientHttpServiceGroupConfigurer emhareHttpServiceContextConfigurer() {
-    return groups ->
+    return new RestClientHttpServiceGroupConfigurer() {
+      @Override
+      public int getOrder() {
+        // Relay the caller first. Named service clients must set their own identity last.
+        return Ordered.LOWEST_PRECEDENCE - 1;
+      }
+
+      @Override
+      public void configureGroups(HttpServiceGroupConfigurer.Groups<RestClient.Builder> groups) {
         groups.forEachClient(
             (group, builder) ->
                 builder.requestInterceptor(
@@ -35,6 +46,8 @@ public class EmhareHttpServiceClientConfiguration {
                       request.getHeaders().set(HttpHeaders.ACCEPT, "application/json");
                       return observe(group.name()).intercept(request, body, execution);
                     }));
+      }
+    };
   }
 
   public static ClientHttpRequestInterceptor observe(String dependency) {
