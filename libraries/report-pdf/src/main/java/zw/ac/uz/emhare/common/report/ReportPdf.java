@@ -48,8 +48,14 @@ public final class ReportPdf {
     }
 
     public void table(List<Column> columns, List<List<String>> rows, List<String> totals) {
+      table(List.of(), columns, rows, totals);
+    }
+
+    /** Keep the captions with the first row and repeat them above continuation rows. */
+    public void table(
+        List<String> captions, List<Column> columns, List<List<String>> rows, List<String> totals) {
       tables.add(columns);
-      sections.add(writer -> writer.table(columns, rows, totals));
+      sections.add(writer -> writer.table(captions, columns, rows, totals));
     }
   }
 
@@ -57,6 +63,7 @@ public final class ReportPdf {
 
   public record Bar(String label, long value) {}
 
+  private static final float PARAGRAPH_LEADING = 12, PARAGRAPH_GAP = 6;
   private static final java.util.regex.Pattern NUMBER =
       java.util.regex.Pattern.compile("-?[0-9,.]+%?");
   private final ReportPage page;
@@ -118,35 +125,42 @@ public final class ReportPdf {
   }
 
   private void paragraph(String value) throws IOException {
-    for (String line : wrap(value, page.regular, 8.5f, page.width)) {
-      reserve(12);
+    paragraph(wrap(value, page.regular, 8.5f, page.width));
+  }
+
+  private void paragraph(List<String> lines) throws IOException {
+    for (String line : lines) {
+      reserve(PARAGRAPH_LEADING);
       page.text(line, LEFT, page.y + 9, page.regular, 8.5f, MUTED);
-      page.y += 12;
+      page.y += PARAGRAPH_LEADING;
     }
-    page.y += 6;
+    page.y += PARAGRAPH_GAP;
   }
 
   private void reserve(float required) throws IOException {
     if (page.y + required > page.bottom) page.next();
   }
 
-  private void table(List<Column> columns, List<List<String>> rows, List<String> totals)
+  private void table(
+      List<String> captions, List<Column> columns, List<List<String>> rows, List<String> totals)
       throws IOException {
     if (rows.isEmpty()) {
       paragraph("No records match the selected filters.");
       return;
     }
-    new Table(columns).render(rows, totals);
+    new Table(captions, columns).render(rows, totals);
   }
 
   private final class Table {
     private final float[] widths;
     private final float size, leading;
     private final Cells headings;
+    private final List<List<String>> captions = new ArrayList<>();
 
     private record Cells(List<List<String>> values, int lines) {}
 
-    Table(List<Column> columns) throws IOException {
+    Table(List<String> titles, List<Column> columns) throws IOException {
+      for (String title : titles) captions.add(wrap(title, page.regular, 8.5f, page.width));
       double sum = columns.stream().mapToDouble(Column::weight).sum();
       widths = new float[columns.size()];
       for (int i = 0; i < widths.length; i++) {
@@ -191,16 +205,17 @@ public final class ReportPdf {
     private void render(List<List<String>> rows, List<String> totals) throws IOException {
       Cells total = totals.isEmpty() ? null : cells(totals, page.bold);
       float headHeight = height(headings.lines);
+      for (var lines : captions) headHeight += lines.size() * PARAGRAPH_LEADING + PARAGRAPH_GAP;
       float lastSpace = page.signatureSpace() + (total == null ? 0 : height(total.lines));
       for (int index = 0; index < rows.size(); index++) {
         var row = cells(rows.get(index), page.regular);
         float extra = index == rows.size() - 1 ? lastSpace : 0;
         if (index == 0) {
           if (page.y > page.contentStart) reserve(headHeight + height(row.lines) + extra);
-          header();
+          header(headHeight);
         } else if (page.y + height(row.lines) + extra > page.bottom) {
           page.next();
-          header();
+          header(headHeight);
         }
         int offset = 0;
         while (offset < row.lines) {
@@ -216,7 +231,7 @@ public final class ReportPdf {
           offset += count;
           if (offset < row.lines) {
             page.next();
-            header();
+            header(headHeight);
           }
         }
       }
@@ -230,7 +245,10 @@ public final class ReportPdf {
       return count * leading + 9;
     }
 
-    private void header() throws IOException {
+    private void header(float headHeight) throws IOException {
+      if (page.y + headHeight + height(1) > page.bottom)
+        throw new IllegalArgumentException("Report heading leaves no room for data");
+      for (var lines : captions) paragraph(lines);
       draw(headings, 0, headings.lines, page.bold, Color.WHITE, NAVY);
     }
 

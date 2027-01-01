@@ -201,6 +201,63 @@ class ReportPdfTest {
   }
 
   @Test
+  void repeatsWrappedCaptionsWithTheRowAndKeepsPaperSignaturesOnTheFinalPage() throws Exception {
+    for (var orientation : Orientation.values()) {
+      var output = new ByteArrayOutputStream();
+      var header =
+          ReportHeader.snapshot("Selections", orientation, NOW, NOW, List.of())
+              .withSignatories(
+                  List.of(
+                      new Signatory("Reviewed by", "", ""), new Signatory("Selected by", "", "")));
+      ReportPdf.write(
+          header,
+          output,
+          body -> {
+            body.signatureRows();
+            body.table(
+                List.of("1. " + "Applied Mathematics ".repeat(12) + "Honours", "2. Physics"),
+                List.of(new Column("Applicant", 1), new Column("Subjects", 2)),
+                List.of(List.of("APP-123", "Mathematics A\n".repeat(100) + "English B")),
+                List.of());
+          });
+      try (var pdf = Loader.loadPDF(output.toByteArray())) {
+        var reader = new PDFTextStripper();
+        assertThat(pdf.getNumberOfPages()).isGreaterThan(1);
+        for (int i = 1; i <= pdf.getNumberOfPages(); i++) {
+          reader.setStartPage(i);
+          reader.setEndPage(i);
+          var text = reader.getText(pdf);
+          assertThat(text)
+              .containsSubsequence("1. Applied", "Honours", "2. Physics", "Applicant", "APP-123")
+              .doesNotContain("Role", "Designation");
+          if (i == pdf.getNumberOfPages()) {
+            assertThat(text)
+                .contains("English B", "Name", "Signature", "Date", "Reviewed by", "Selected by");
+          } else assertThat(text).doesNotContain("Signature", "Reviewed by");
+        }
+      }
+    }
+  }
+
+  @Test
+  void rejectsCaptionsThatWouldFillAnEntirePage() {
+    var header = ReportHeader.snapshot("Selections", Orientation.LANDSCAPE, NOW, NOW, List.of());
+    assertThatThrownBy(
+            () ->
+                ReportPdf.write(
+                    header,
+                    new ByteArrayOutputStream(),
+                    body ->
+                        body.table(
+                            Collections.nCopies(40, "Heading"),
+                            List.of(new Column("Applicant", 1)),
+                            List.of(List.of("APP-123")),
+                            List.of())))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("no room for data");
+  }
+
+  @Test
   void keepsSignatureRowsOnTheLastPageWithWrappedOfficesInBothOrientations() throws Exception {
     for (var orientation : Orientation.values()) {
       var output = new ByteArrayOutputStream();

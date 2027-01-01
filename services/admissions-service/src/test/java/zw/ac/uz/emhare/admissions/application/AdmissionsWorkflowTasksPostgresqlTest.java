@@ -1495,7 +1495,8 @@ class AdmissionsWorkflowTasksPostgresqlTest {
               "UNIVERSITY OF ZIMBABWE",
               "Decision",
               "Signature",
-              "Designation");
+              "Reviewed by",
+              "Selected by");
     }
   }
 
@@ -1842,7 +1843,8 @@ class AdmissionsWorkflowTasksPostgresqlTest {
               "Computing",
               "Mathematics A (0)",
               "Signature",
-              "Designation",
+              "Reviewed by",
+              "Selected by",
               "CAT",
               "Page 1 of 1",
               "AS AT")

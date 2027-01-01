@@ -135,8 +135,11 @@ final class FacultySelectionPdf {
           body.signatureRows();
           if (groups.isEmpty()) body.table(columns, List.of(), List.of());
           for (var group : groups.entrySet()) {
-            if (programme == null) group.getKey().forEach(body::paragraph);
-            body.table(columns, group.getValue(), List.of());
+            body.table(
+                programme == null ? group.getKey() : List.of(),
+                columns,
+                group.getValue(),
+                List.of());
           }
         });
     return output.toByteArray();

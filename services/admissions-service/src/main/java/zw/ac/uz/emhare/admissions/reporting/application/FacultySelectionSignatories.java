@@ -25,7 +25,7 @@ public class FacultySelectionSignatories implements ReportSignatories<UUID> {
     if (!AdmissionsReportCode.SELECTION_SCHEDULES.name().equals(reportCode)) return List.of();
     // Faculty selection is signed on paper until the university supplies appointments.
     if (appointments.isEmpty()) {
-      return List.of(new Signatory("Faculty review", "", ""), new Signatory("Selection", "", ""));
+      return List.of(new Signatory("Reviewed by", "", ""), new Signatory("Selected by", "", ""));
     }
     if (unitId == null) return List.of();
     var date = asAt.atZone(ZoneId.of("Africa/Harare")).toLocalDate();

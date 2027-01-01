@@ -245,6 +245,67 @@ class FacultySelectionPdfTest {
   }
 
   @Test
+  void programmeHeadingsMoveWithTheFirstApplicantAndRepeatOnContinuationPages() throws Exception {
+    var students = new ArrayList<FacultySelectionPdf.Row>();
+    students.add(row(1, 1, "August 2027", "Physics A\n".repeat(18) + "Chemistry B"));
+    var preferences =
+        List.of(
+            new FacultySelectionPdf.Preference(
+                "Engineering", "Engineering", "AEROV", "Avionics", 1),
+            new FacultySelectionPdf.Preference("Education", "Education", "BEDHSMPA", "Physics", 2),
+            new FacultySelectionPdf.Preference(
+                "Education", "Education", "BEDMWK", "Metal Technology", 3));
+    for (int i = 1; i <= 5; i++) {
+      students.add(
+          new FacultySelectionPdf.Row(
+              "APP-" + i,
+              "Example applicant",
+              "August 2027",
+              preferences,
+              "Mathematics A",
+              "Biology B\n".repeat(6) + "English B",
+              "",
+              "12"));
+    }
+    var bytes =
+        new FacultySelectionPdf(students, List.of())
+            .render(SNAPSHOT, new FacultySelectionSignatories().resolve(REPORT, SNAPSHOT, null));
+    Files.write(Path.of("target/faculty-selection-pages.pdf"), bytes);
+    try (var pdf = Loader.loadPDF(bytes)) {
+      var reader = new PDFTextStripper();
+      var text = reader.getText(pdf);
+      for (int i = 1; i <= 5; i++) assertThat(text).containsOnlyOnce("APP-" + i);
+      assertThat(pdf.getNumberOfPages()).isGreaterThanOrEqualTo(3);
+      for (int i = 1; i <= pdf.getNumberOfPages(); i++) {
+        reader.setStartPage(i);
+        reader.setEndPage(i);
+        var page = reader.getText(pdf);
+        if (i == 1) {
+          assertThat(page)
+              .contains("Programme: HCS", "Tariro Moyo")
+              .doesNotContain("AEROV", "BEDHSMPA", "BEDMWK");
+        } else {
+          assertThat(page)
+              .containsSubsequence("1. AEROV", "2. BEDHSMPA", "3. BEDMWK", "Decision", "APP-");
+        }
+        assertThat(page.contains("Signature")).isEqualTo(i == pdf.getNumberOfPages());
+      }
+    }
+  }
+
+  @Test
+  void paperSignaturesOnlyAskForNameSignatureAndDate() throws Exception {
+    var sheet = new FacultySelectionPdf(List.of(row(1, 1, "August 2027", "English B")), List.of());
+    var bytes =
+        sheet.render(SNAPSHOT, new FacultySelectionSignatories().resolve(REPORT, SNAPSHOT, null));
+    try (var pdf = Loader.loadPDF(bytes)) {
+      assertThat(new PDFTextStripper().getText(pdf))
+          .contains("Name", "Signature", "Date", "Reviewed by", "Selected by")
+          .doesNotContain("Role", "Designation");
+    }
+  }
+
+  @Test
   void longQualificationDataContinuesAcrossPagesAndOnlyTheFinalPageIsSigned() throws Exception {
     var rows =
         List.of(
