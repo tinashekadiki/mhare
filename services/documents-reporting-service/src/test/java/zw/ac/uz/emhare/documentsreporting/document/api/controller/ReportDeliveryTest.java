@@ -17,6 +17,8 @@ import zw.ac.uz.emhare.documentsreporting.document.*;
 import zw.ac.uz.emhare.documentsreporting.document.infrastructure.persistence.GeneratedDocumentRepository;
 import zw.ac.uz.emhare.documentsreporting.document.infrastructure.persistence.model.GeneratedDocument;
 import zw.ac.uz.emhare.documentsreporting.document.infrastructure.persistence.model.GeneratedDocument.RegistrationReportOutputFormat;
+import zw.ac.uz.emhare.documentsreporting.integration.CoreIdentityClient;
+import zw.ac.uz.emhare.documentsreporting.integration.CoreIdentityClient.*;
 
 /**
  * @author Tinashe K
@@ -69,7 +71,21 @@ class ReportDeliveryTest {
             new RegistrationOperationalReportRenderer.RenderedDocument(new byte[] {3}, "xlsx", 1));
     assertThat(target.file(id, "xlsx", actor).getBody()).containsExactly(3);
     var reports = mock(ModuleReportService.class);
-    var module = new ModuleReportController(null, users, reports);
+    var identity = mock(CoreIdentityClient.class);
+    var module = new ModuleReportController(null, users, reports, identity);
+    module.tables(actor);
+    verify(reports).tables(actor);
+    assertThat(module.subject(actor, "finance")).isEqualTo(actor.getName());
+    when(identity.syncCurrentUser(actor))
+        .thenReturn(
+            new CoreCurrentUserProfile(null, List.of(), null),
+            new CoreCurrentUserProfile(
+                null, List.of(), new AuthorizationAccessSummary(owner, List.of(), 1L)),
+            new CoreCurrentUserProfile(
+                null, List.of(), new AuthorizationAccessSummary(owner, List.of(), 2L)));
+    var legacy = module.subject(actor, "table-payments");
+    var first = module.subject(actor, "table-payments");
+    assertThat(module.subject(actor, "table-payments")).isNotIn(legacy, first);
     module.catalogue(actor);
     verify(reports).catalogue(actor);
     java.util.function.IntConsumer progress = ignored -> {};

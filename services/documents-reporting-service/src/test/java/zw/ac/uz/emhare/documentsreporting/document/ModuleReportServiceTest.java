@@ -85,16 +85,19 @@ class ModuleReportServiceTest {
   @Test
   void checksPermissionsAndFormatsAcrossModules() throws Exception {
     var codes = reports.catalogue(actor);
-    assertThat(codes).hasSize(13);
+    assertThat(codes).hasSize(13 + TableReports.entries.size());
     assertThat(
             reports.catalogue(
                 new TestingAuthenticationToken("staff", null, "PERM_FINANCE_COLLECTIONS_READ")))
-        .containsOnlyKeys("payments");
+        .containsKeys("payments", "table-payments")
+        .doesNotContainKey("table-invoices");
     assertThat(
             reports.catalogue(
                 new TestingAuthenticationToken("staff", null, "PERM_ACADEMIC_SETUP_UNIT_MANAGE")))
-        .containsOnlyKeys("academic-setup");
+        .containsKeys("academic-setup", "table-academicUnits")
+        .doesNotContainKey("table-programmes");
     for (var code : codes.keySet()) {
+      if (code.startsWith("table-")) continue;
       var steps = new ArrayList<Integer>();
       var output = reports.render(actor, code, Map.of("search", "R0"), steps::add);
       assertThat(steps).containsExactly(2, 3);

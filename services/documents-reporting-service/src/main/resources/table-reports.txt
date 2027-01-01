@@ -1,0 +1,165 @@
+# Author: Tinashe K
+# [Discovery service;owner API prefix;required grants;staff screen]
+# Key;title;approved scalar fields[;relative endpoint]
+[academic-setup;academic/registers;ACADEMIC_SETUP_UNIT_*;academic-structure]
+academicUnits;Academic units;code name academicUnitTypeCode status
+academicUnitTypes;Academic unit types;code name levelOrder status
+[academic-setup;academic/registers;ACADEMIC_SETUP_YEAR_*|ACADEMIC_SETUP_INTAKE_*|ACADEMIC_SETUP_PERIOD_*;academic-calendar]
+academicYears;Academic years;name startDate endDate status
+academicPeriodTypes;Period types;code name sortOrder status
+academicPeriods;Academic periods;code name academicYearName academicPeriodTypeName startDate endDate status
+intakes;Intakes;code name academicYearName maximumProgrammeChoices startsOn status
+[academic-setup;academic/registers;ACADEMIC_SETUP_PROGRAMME_*;programmes]
+programmes;Programmes;code name programmeLevelName minimumDurationPeriods status
+programmeLevels;Programme levels;code name sortOrder status
+programmeTypes;Programme types;code name status
+[academic-setup;academic/registers;ACADEMIC_SETUP_MODULE_*;modules]
+modules;Modules;code name academicLevel creditValue status
+[academic-setup;academic/registers;ACADEMIC_SETUP_PROGRAMME_VERSION_*|ACADEMIC_SETUP_CURRICULUM_MODULE_*;curriculum]
+programmeVersions;Programme versions;programmeCode versionCode effectiveFrom effectiveTo curriculumModuleCount status
+curriculumModules;Curriculum Modules;moduleCode moduleName periodNumber moduleType creditValue minimumMarkRequired
+[academic-setup;academic/registers;ACADEMIC_REGISTRATION_RULE_*;academic-registration-rules]
+registrationRequirements;Module requirements;moduleCode requirementType minimumMark status
+registrationOfferings;Module offerings;moduleCode capacityLimit status
+[core-identity;core/registers;CORE_USER_MANAGE;core]
+users;Users;displayName email phoneNumber status lastLoginAt
+[core-identity;core/registers;CORE_REFERENCE_MANAGE;core]
+countries;Countries;name iso2Code iso3Code nationalityName
+lookupValues;Reference values;code name sortOrder active
+[core-identity;core/registers;CORE_WORKFLOW_MANAGE;core]
+workflowTasks;Workflow tasks;taskReference title subjectReference dueAt status
+[core-identity;core/registers;CORE_WORKFLOW_TASK|CORE_WORKFLOW_MANAGE;core]
+myWorkflowTasks;My workflow tasks;taskReference title subjectReference dueAt status
+[core-identity;core/registers;CORE_AUDIT_READ;core]
+loginEvents;Login sessions;occurredAt email username outcome ipAddress
+userLoginEvents;User login history;occurredAt outcome ipAddress userAgent
+auditEvents;Core activity;occurredAt summary subjectType eventType
+[core-identity;core/registers;CORE_AUTHORIZATION_ROLE_MANAGE;authorization]
+governedRoles;Roles;code name status
+[admissions;admissions/registers;ADMISSIONS_SETUP_MANAGE;core]
+examBodies;Examination bodies;code name active
+subjects;Qualification subjects;code name subjectGroupCode active
+grades;Qualification grades;grade points pass sortOrder
+[admissions;admissions/registers;ADMISSIONS_SETUP_MANAGE;application-types]
+applicationTypes;Application types;code name active
+[admissions;admissions/registers;ADMISSIONS_SETUP_MANAGE;programme-requirements]
+requirementSets;Programme requirements;versionCode effectiveFrom effectiveTo minimumTotalPoints maleCutoffPoints femaleCutoffPoints status
+[admissions;admissions;ADMISSIONS_APPLICATION_REVIEW|ADMISSIONS_CASE_READ ADMISSIONS_REPORT_EXPORT|ADMISSIONS_APPLICATION_REVIEW;applicants]
+applicants;Applicants;displayName applicantCategoryCode primaryEmail profileCompletenessPercentage latestApplicationNumber updatedAt
+[admissions;admissions;ADMISSIONS_APPLICATION_REVIEW|ADMISSIONS_CASE_READ ADMISSIONS_REPORT_EXPORT|ADMISSIONS_APPLICATION_REVIEW;admissions]
+applications;Application register;applicationNumber applicantName intakeCode programmeName points paymentState stage;work-items
+admissionsTasks;My Admissions tasks;applicationNumber applicantName programmeName stage;workflow-tasks
+decisionCorrections;Decision corrections;originalStatus state requestedAt decidedAt;applications/{recordId}/decision-corrections
+[admissions;admissions/correction-handoffs;STUDENT_RECORDS_ADMISSION_CORRECTION_CONFIRM;admission-correction-reviews]
+registryCorrections;Registry corrections;applicationNumber originalStatus registryAction;registry
+[admissions;admissions/correction-handoffs;FINANCE_ADMISSION_CORRECTION_CONFIRM;admission-correction-reviews]
+financeCorrections;Finance corrections;applicationNumber originalStatus decisionReason;finance
+[finance;finance/registers;FINANCE_APPLICATION_PAYMENT_READ;application-fee-payments]
+applicationPayments;Application fee payments;reference providerCode currency amount ratingStatus baseAmount status receiptNumber
+[finance;finance/registers;FINANCE_BILLING_READ;finance-billing]
+billingEvents;Billing events;eventNumber studentNumber feeCode transactionCurrencyCode transactionAmount baseAmount status
+billingPolicies;Billing policies;code name feeCode effectiveFrom status
+invoices;Invoices;invoiceNumber studentNumber dueDate transactionCurrencyCode netTransactionAmount outstandingAmount netBaseAmount status
+[finance;finance/registers;FINANCE_COLLECTIONS_READ;finance-collections]
+payments;Payment register;paymentNumber studentNumber paymentChannel transactionCurrencyCode transactionAmount baseAmount ratingStatus reconciliationStatus receiptNumber
+exchangeRates;Exchange rates;sourceCurrencyCode rateToBase sourceName effectiveFrom effectiveTo status
+allocations;Payment allocations;allocationNumber paymentNumber invoiceNumber transactionCurrencyCode transactionAmount paymentBaseAmount invoiceBaseAmount reversed
+[finance;finance/registers;FINANCE_COLLECTIONS_READ;finance-corrections]
+creditNotes;Credit notes;creditNoteNumber invoiceNumber transactionCurrencyCode transactionAmount baseAmount status
+[finance;finance/registers;FINANCE_FEE_STRUCTURE_READ;finance-fees]
+structures;Fee structures;code name programmeLevelName effectiveFrom transactionCurrencyCode amount status
+structureLines;Fee structure lines;lineNumber description feeCode receivableAccountCode transactionCurrencyCode transactionAmount
+[finance;finance/registers;FINANCE_STUDENT_DISCOUNT_READ;finance-fees]
+discounts;Discount rules;code name scope targetType discountPercentage effectiveFrom status
+[finance;finance/registers;FINANCE_FEE_CATALOGUE_READ;finance-fees]
+feeLines;Fee lines;definition posting scope transactionCurrencyCode transactionAmount baseAmount state
+[finance;finance/registers;FINANCE_CLEARANCE_POLICY_READ;finance-clearance-policies]
+clearancePolicies;Clearance policies;code name maximumOutstandingBaseAmount validFrom validUntil status
+[finance;finance/collections;FINANCE_STUDENT_ACCOUNT_READ;finance-accounts]
+accounts;Student accounts;studentNumber accountNumber status baseBalance;registers/studentFinanceAccounts
+accountEntries;Account transactions;occurredAt reference description baseDebit baseCredit runningBaseBalance;accounts/{recordId}/statement
+[student-records;student-records;STUDENT_RECORDS_PROFILE_READ;students]
+students;Student register;studentNumber firstName lastName studentType status primaryEmail
+[student-records;student-records;STUDENT_RECORDS_CONVERSION_MANAGE;student-conversions]
+conversions;Student conversions;studentNumber programmeCode programmeName requestedAt completedAt status;conversions/register
+[student-records;student-records;STUDENT_RECORDS_REPORT_READ;student-registrations]
+registrations;Student registrations;registrationNumber studentNumber studentName programmeCode academicPeriodCode registrationType status;registrations/register
+[student-records;student-records/registration-governance;STUDENT_RECORDS_REGISTRATION_WINDOW_MANAGE|STUDENT_RECORDS_REGISTRATION_WINDOW_APPROVE;registration-governance]
+windows;Registration windows;name opensAt closesAt status
+[student-records;student-records/registration-governance;STUDENT_RECORDS_REGISTRATION_OVERRIDE_REQUEST|STUDENT_RECORDS_REGISTRATION_OVERRIDE_APPROVE;registration-governance]
+overrides;Registration overrides;studentName ruleCode validFrom consumedUses status
+[assessment-results;assessment-results;ASSESSMENT_RESULTS_COMPONENT_ROSTER_READ;assessment-capture]
+roster;Component roster;studentNumber revisionNumber score status;registers/roster
+[assessment-results;assessment-results;ASSESSMENT_RESULTS_CALCULATION_READ;assessment-capture]
+calculationOutcomes;Calculation outcomes;studentNumber weightedTotal complete;calculation-jobs/{recordId}/outcomes
+[assessment-results;results/registers;ASSESSMENT_RESULTS_BATCH_READ;result-batches]
+batchResults;Batch results;studentNumber courseworkMark examinationMark finalMark grade remark
+[assessment-results;results/progression/registers;ASSESSMENT_RESULTS_DECISION_READ;progression-decisions]
+decisionResults;Progression results;moduleCode curriculumModuleType creditValue finalMark grade publicationVersion
+[assessment-results;results;ASSESSMENT_RESULTS_PUBLISHED_RESULT_READ;result-corrections]
+publishedResults;Published results;studentNumber moduleCode academicPeriodCode publicationVersion finalMark publishedAt;published-results
+[assessment-results;results;ASSESSMENT_RESULTS_AMENDMENT_READ;result-corrections]
+amendments;Result amendments;amendmentNumber status;published-result-amendments
+[exams-timetabling;exams/setup/registers;EXAMS_SETUP_READ;exam-setup]
+venueTypes;Venue types;code name description status
+examSessions;Exam sessions;code name status;sessions
+venues;Exam venues;code name examinationCapacity status
+requirements;Exam requirements;moduleCode status
+slots;Exam slots;code startsAt endsAt
+availability;Venue availability;availableFrom availableUntil
+[exams-timetabling;timetabling/runs;EXAMS_RUN_READ;exam-timetables]
+runs;Timetable runs;runNumber status;register
+entries;Timetable entries;moduleCode candidateCount slotCode;{recordId}/entries
+[exams-timetabling;exams/invigilation/registers;EXAMS_INVIGILATION_READ;exam-invigilation]
+attendance;Exam attendance;seatNumber studentNumber attendanceStatus evidenceNotes
+[accommodation;accommodation/setup/registers;ACCOMMODATION_SETUP_READ;accommodation]
+premises;Premises;code name addressLine landlordName active
+roomTypes;Room types;code name defaultCapacity active
+residenceHalls;Residence halls;code name premiseCode residentGenderPolicy wardenName active
+rooms;Rooms;code residenceHallCode roomTypeCode floorLabel capacity conditionStatus accessibilityReady
+applicationPeriods;Accommodation periods;code name academicPeriodCode applicationsOpenAt occupancyStartsOn status
+[accommodation;accommodation/operations/registers;ACCOMMODATION_OPERATION_READ;accommodation-operations]
+accommodationApplications;Accommodation applications;applicationNumber studentNumber studentName programmeCode paymentState priorityScore status;applications
+waitlistEntries;Accommodation waiting list;waitlistPosition applicationNumber applicationPeriodCode priorityScore status enteredAt
+roomAllocations;Room allocations;allocationNumber studentNumber studentName roomCode occupancyStartsOn billingStatus status;allocations
+rates;Accommodation rates;applicationPeriodCode roomTypeCode rateVersion indicativeTransactionAmount ratingStatus status
+allocationEvents;Allocation history;occurredAt allocationNumber eventType previousStatus newStatus reason
+[dining;dining/setup/registers;DINING_SETUP_READ;dining]
+diningHalls;Dining halls;code name locationDescription serviceCapacity active
+mealOptions;Meal options;code name mealCategory description active
+serviceTimes;Service times;diningHallCode mealOptionCode dayOfWeek serviceOpensAt serviceClosesAt active
+diningPlans;Dining plans;code planVersion name validFrom status
+planMeals;Plan meals;diningPlanCode mealOptionCode servingsPerService serviceDays
+hallAssignmentRules;Hall assignment rules;priorityRank diningHallCode ruleDimension comparisonOperator comparisonValue active
+attendantAssignments;Dining attendants;staffNumber staffName diningHallCode roleCode effectiveFrom active
+[dining;dining/operations/registers;DINING_OPERATION_READ;dining-operations]
+assignments;Dining assignments;assignmentNumber studentNumber studentName academicPeriodCode diningHallCode diningPlanCode status
+dietaryRequirements;Dietary requirements;studentNumber requirementCode description severity effectiveFrom status
+sessions;Meal sessions;sessionNumber serviceDate diningHallCode mealOptionCode expectedServings netAdmitted status
+attendanceEvents;Meal attendance;eventNumber sessionNumber studentNumber studentName outcome captureChannel capturedAt reversed
+attendanceStatistics;Attendance statistics;dimension groupCode admitted denied reversed netAdmitted
+workflowEvents;Dining workflow history;occurredAt aggregateType eventType previousState newState reason
+[notifications;notifications/registers;NOTIFICATIONS_NOTIFICATION_READ;notifications]
+requests;Notification requests;requestNumber eventType channel priority status providerDeliveryStatus attemptCount scheduledAt
+eventInbox;Notification inbox;sourceService eventType status attemptCount receivedAt nextAttemptAt
+templates;Notification templates;code templateVersion name eventType channel category status
+consents;Notification consents;recipientKey channel category status source effectiveFrom
+deliveryAttempts;Delivery attempts;attemptNumber providerCode outcome completedAt
+providerCallbacks;Provider callbacks;providerCode providerEventId deliveryStatus occurredAt receivedAt
+inAppNotifications;In-app notifications;title recipientKey deliveredAt readAt
+[documents-reporting;documents;DOCUMENTS_OFFICIAL_READ;documents]
+uploads;Uploaded documents;documentTypeCode originalFileName ownerType uploadedAt fileSizeBytes verificationStatus
+official;Official documents;documentNumber studentNumber academicPeriodCode status generatedAt;.
+[communications;communications/editorial;COMMUNICATIONS_READ;communications]
+editorial;Editorial register;title kind workflowStatus publicationStatus versionNumber updatedAt;items
+[academic-setup;academic/catalogue-imports/jobs;ACADEMIC_SETUP_*;catalogue-imports]
+importRows;Catalogue import rows;rowNumber code name programmeCode moduleCode versionCode;{recordId}/rows
+[core-identity;core/users;CORE_AUTHORIZATION_ROLE_MANAGE|CORE_AUTHORIZATION_ASSIGN;core]
+effectiveAccess;Effective permissions;roleName permissionName groupPath scopeType;{recordId}/effective-access
+activeRoles;Active roles;roleName groupPath scopeType;{recordId}/effective-access
+[finance;finance/defaults;FINANCE_PAYMENT_DEFAULTS_MANAGE;finance-defaults]
+paymentMethods;Payment methods;method active configured available;payment-methods
+[notifications;notifications/defaults;NOTIFICATIONS_DEFAULTS_MANAGE;notification-defaults]
+channels;Delivery channels;channel mode provider sender;EMAIL
+[admissions;admissions/work-items;ADMISSIONS_APPLICATION_REVIEW;admissions]
+qualificationResults;Qualification results;subjectNameSnapshot grade mark points resultStatus;{recordId}

@@ -28,7 +28,7 @@ public class ModuleReportService {
     return new Definition(title + " overview", service, grants, List.of(paths), "");
   }
 
-  private static final Map<String, Definition> definitions =
+  private static final Map<String, Definition> standard =
       Map.ofEntries(
           Map.entry(
               "core",
@@ -133,6 +133,36 @@ public class ModuleReportService {
                   "COMMUNICATIONS_READ",
                   List.of("communications/editorial/items"),
                   "title kind workflowStatus publicationStatus versionNumber updatedAt")));
+  private static final Map<String, Definition> definitions = new LinkedHashMap<>(standard);
+
+  static {
+    TableReports.entries.forEach(
+        (code, entry) ->
+            definitions.put(
+                code,
+                new Definition(
+                    entry.title(),
+                    entry.service(),
+                    entry.grants(),
+                    List.of(entry.path()),
+                    String.join(" ", entry.columns()))));
+  }
+
+  public record TableOption(String title, String home, Map<String, String> columns) {}
+
+  public Map<String, TableOption> tables(Authentication actor) {
+    var result = new TreeMap<String, TableOption>();
+    var allowed = catalogue(actor);
+    TableReports.entries.forEach(
+        (code, entry) -> {
+          if (!allowed.containsKey(code)) return;
+          var columns = new LinkedHashMap<String, String>();
+          entry.columns().forEach(key -> columns.put(key, label(key)));
+          result.put(code, new TableOption(entry.title(), "/operations/" + entry.home(), columns));
+        });
+    return result;
+  }
+
   private final LoadBalancerClient discovery;
   private final Clock clock;
   private final RestClient client;
@@ -186,7 +216,7 @@ public class ModuleReportService {
             .body(JsonNode.class));
   }
 
-  private static String label(String key) {
+  static String label(String key) {
     return switch (key) {
       case "baseBalance" -> "Balance (USD)";
       case "baseAmount" -> "Amount (USD)";
@@ -234,7 +264,11 @@ public class ModuleReportService {
     var fields = new ArrayList<Field>();
     var timestamp = clock.instant();
     List<String> headings;
-    if (definition.columns.isEmpty()) {
+    if (TableReports.entries.containsKey(code)) {
+      headings =
+          new TableReports(this, actor)
+              .collect(TableReports.entries.get(code), params, fields, rows);
+    } else if (definition.columns.isEmpty()) {
       headings = List.of("Section", "Measure", "Count");
       for (var path : definition.paths) {
         Map<String, String> query = Map.of();
@@ -252,38 +286,24 @@ public class ModuleReportService {
         metrics(label(parts[parts.length - 2]), result.isNumber() ? "Total" : "", result, rows);
       }
     } else {
-      var keys = List.of(definition.columns.split(" "));
-      headings = keys.stream().map(ModuleReportService::label).toList();
-      var query = new HashMap<String, String>();
-      String search = params.getOrDefault("search", "").strip();
-      if (!search.isBlank()) {
-        query.put(code.equals("communications") ? "query" : "search", search);
-        fields.add(new Field("Search", search));
-      }
-      query.put("size", "100");
-      long expected = -1;
-      for (int page = 0; ; page++) {
-        query.put("page", Integer.toString(page));
-        var result = fetch(actor, definition.service, definition.paths.getFirst(), query);
-        long count =
-            result.path(code.equals("communications") ? "totalItems" : "totalElements").asLong(-1);
-        if (count > 5000) throw new ReportRuns.LimitExceeded("Narrow the search to 5,000 records.");
-        var items = result.path("items");
-        if (count < 0 || !items.isArray() || expected >= 0 && expected != count)
-          throw new IllegalStateException("Invalid register response");
-        expected = count;
-        for (var item : items) rows.add(keys.stream().map(k -> item.path(k).asString("")).toList());
-        if (rows.size() == expected) break;
-        if (items.isEmpty() || rows.size() > expected)
-          throw new IllegalStateException("Incomplete register");
-      }
+      var table =
+          new TableReports.Entry(
+              definition.title,
+              definition.service,
+              definition.grants,
+              definition.paths.getFirst(),
+              code,
+              List.of(definition.columns.split(" ")));
+      headings =
+          new TableReports(this, actor)
+              .collect(table, Map.of("search", params.getOrDefault("search", "")), fields, rows);
     }
     var header =
         ReportHeader.snapshot(
             definition.title,
             headings.size() > 4 ? Orientation.LANDSCAPE : Orientation.PORTRAIT,
             timestamp,
-            clock.instant(),
+            timestamp,
             fields);
     progress.accept(2);
     var pdf = new ByteArrayOutputStream();
