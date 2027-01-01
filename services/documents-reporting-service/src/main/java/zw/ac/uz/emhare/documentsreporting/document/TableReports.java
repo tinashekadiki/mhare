@@ -2,6 +2,7 @@ package zw.ac.uz.emhare.documentsreporting.document;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.time.*;
 import java.util.*;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.security.core.Authentication;
@@ -80,6 +81,10 @@ final class TableReports {
           "intakeId",
           "academicYearId",
           "academicPeriodId",
+          "academicPeriodCode",
+          "startDate",
+          "endDate",
+          "excludeStatus",
           "programmeVersionId",
           "structureId",
           "lookupSetId",
@@ -154,15 +159,35 @@ final class TableReports {
     var query = new TreeMap<String, String>();
     var path = entry.path;
     var columns = entry.columns;
+    boolean payments = path.equals("finance/registers/payments");
+    LocalDate from = null, until = null;
+    String channel = null;
     var match = params.getOrDefault("match", "");
     var term = params.getOrDefault("contains", "").strip().toLowerCase(Locale.ROOT);
     if (!term.isEmpty()) {
       if (!columns.contains(match)) throw new IllegalArgumentException("Choose a report column.");
       fields.add(new Field(ModuleReportService.label(match), params.get("contains")));
     }
+    if (entry == entries.get("table-invoiceEvents")) {
+      String selected = params.getOrDefault("ids", "");
+      var identifiers = selected.split(",");
+      if (identifiers.length > 100) throw new IllegalArgumentException("Select up to 100 events.");
+      for (var identifier : identifiers) UUID.fromString(identifier);
+      query.put("ids", selected);
+    }
     for (var param : params.entrySet()) {
       String key = param.getKey(), value = param.getValue().strip();
       if (value.isEmpty() || key.equals("match") || key.equals("contains")) continue;
+      if (key.equals("ids") && query.containsKey(key)) continue;
+      if (payments && Set.of("paidFrom", "paidUntil", "paymentChannel").contains(key)) {
+        switch (key) {
+          case "paidFrom" -> from = LocalDate.parse(value);
+          case "paidUntil" -> until = LocalDate.parse(value);
+          default -> channel = value;
+        }
+        fields.add(new Field(ModuleReportService.label(key), value));
+        continue;
+      }
       if (!FILTERS.contains(key) && !key.matches("filter[.][A-Za-z][A-Za-z0-9_]{0,63}"))
         throw new IllegalArgumentException("Unsupported filter");
       if (key.equals("sittingId")) continue;
@@ -183,6 +208,8 @@ final class TableReports {
                     : value));
       }
     }
+    if (from != null && until != null && until.isBefore(from))
+      throw new IllegalArgumentException("Select an end date on or after the start date.");
     if (path.contains("{")) throw new IllegalArgumentException("Select a record.");
     if (entry.home.equals("catalogue-imports")) query.put("section", "sample");
     var fixed = singleResponse(entry, path, params, fields);
@@ -221,6 +248,14 @@ final class TableReports {
       expected = count;
       for (var item : items) {
         read++;
+        if (channel != null && !channel.equals(item.path("paymentChannel").asString(""))) continue;
+        if (from != null || until != null) {
+          var paid =
+              Instant.parse(item.required("paidAt").asString())
+                  .atZone(ZoneId.of("Africa/Harare"))
+                  .toLocalDate();
+          if (from != null && paid.isBefore(from) || until != null && paid.isAfter(until)) continue;
+        }
         var id = item.path("id").asString("");
         if (!id.isBlank() && !ids.add(id))
           throw new IllegalStateException("Register changed during generation.");
@@ -238,6 +273,13 @@ final class TableReports {
     return columns.stream().map(ModuleReportService::label).toList();
   }
 
+  private static JsonNode queue(String label, JsonNode counts, String measure) {
+    return tools.jackson.databind.node.JsonNodeFactory.instance
+        .objectNode()
+        .put("label", label)
+        .put("value", counts.required(measure).asLong());
+  }
+
   private List<JsonNode> singleResponse(
       Entry entry, String path, Map<String, String> params, List<Field> fields) {
     if (path.endsWith("/effective-access")) {
@@ -253,6 +295,18 @@ final class TableReports {
       return rows;
     }
     return switch (entry.home) {
+      case "dashboard/finance" -> {
+        var fees = reports.fetch(actor, entry.service, path, Map.of());
+        var billing = reports.fetch(actor, entry.service, "finance/billing/counts", Map.of());
+        var collections =
+            reports.fetch(actor, entry.service, "finance/collections/counts", Map.of());
+        yield List.of(
+            queue("Pricing attention", fees, "pricingAttention"),
+            queue("Billing approval", billing, "pendingApproval"),
+            queue("Cash reconciliation", collections, "pending"),
+            queue("Unrated payments", collections, "unratedPayments"),
+            queue("Draft credit notes", collections, "draftCreditNotes"));
+      }
       case "notification-defaults" ->
           List.of(
               reports.fetch(actor, entry.service, path, Map.of()),

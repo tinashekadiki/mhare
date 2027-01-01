@@ -58,10 +58,11 @@ financeCorrections;Finance corrections;applicationNumber originalStatus decision
 applicationPayments;Application fee payments;reference providerCode currency amount ratingStatus baseAmount status receiptNumber
 [finance;finance/registers;FINANCE_BILLING_READ;finance-billing]
 billingEvents;Billing events;eventNumber studentNumber feeCode transactionCurrencyCode transactionAmount baseAmount status
+invoiceEvents;Selected billing events;eventNumber studentNumber description quantity transactionCurrencyCode grossTransactionAmount transactionDiscountAmount transactionAmount baseAmount;billingEvents
 billingPolicies;Billing policies;code name feeCode effectiveFrom status
 invoices;Invoices;invoiceNumber studentNumber dueDate transactionCurrencyCode netTransactionAmount outstandingAmount netBaseAmount status
 [finance;finance/registers;FINANCE_COLLECTIONS_READ;finance-collections]
-payments;Payment register;paymentNumber studentNumber paymentChannel transactionCurrencyCode transactionAmount baseAmount ratingStatus reconciliationStatus receiptNumber
+payments;Payment register;paymentNumber paidAt studentNumber paymentChannel transactionCurrencyCode transactionAmount baseAmount ratingStatus reconciliationStatus receiptNumber
 exchangeRates;Exchange rates;sourceCurrencyCode rateToBase sourceName effectiveFrom effectiveTo status
 allocations;Payment allocations;allocationNumber paymentNumber invoiceNumber transactionCurrencyCode transactionAmount paymentBaseAmount invoiceBaseAmount reversed
 [finance;finance/registers;FINANCE_COLLECTIONS_READ;finance-corrections]
@@ -163,3 +164,5 @@ paymentMethods;Payment methods;method active configured available;payment-method
 channels;Delivery channels;channel mode provider sender;EMAIL
 [admissions;admissions/work-items;ADMISSIONS_APPLICATION_REVIEW;admissions]
 qualificationResults;Qualification results;subjectNameSnapshot grade mark points resultStatus;{recordId}
+[finance;finance;FINANCE_FEE_CATALOGUE_READ FINANCE_BILLING_READ FINANCE_COLLECTIONS_READ;dashboard/finance]
+financeQueues;Finance work queues;label value;fee-catalogues/counts

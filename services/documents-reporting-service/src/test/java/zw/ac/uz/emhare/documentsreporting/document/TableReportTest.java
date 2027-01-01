@@ -103,7 +103,7 @@ class TableReportTest {
           .doesNotHaveDuplicates()
           .doesNotContain("id", "applicantNumber", "password", "connection");
       assertThat(entry.path()).matches("[a-zA-Z0-9/{}-]+");
-      assertThat(entry.home()).matches("[a-z-]+");
+      assertThat(entry.home()).matches("[a-z/-]+");
     }
     assertThat(
             rows(
@@ -221,5 +221,85 @@ class TableReportTest {
     """
                     .formatted(ID)))
         .containsExactly(List.of("", "", "0", "", ""));
+  }
+
+  @Test
+  void dashboardAndPaymentCriteriaUseServerRecords() {
+    assertThat(
+            rows(
+                "financeQueues",
+                Map.of("search", "payments"),
+                "{\"pricingAttention\":1}",
+                "{\"pendingApproval\":5}",
+                "{\"pending\":0,\"unratedPayments\":3,\"draftCreditNotes\":2}"))
+        .containsExactly(List.of("Unrated payments", "3"));
+    String payments =
+        """
+       {"items":[{"paidAt":"2027-01-01T22:00:00Z","paymentNumber":"A","paymentChannel":"CASH"},
+          {"paidAt":"2027-01-02T22:00:00Z","paymentNumber":"B","paymentChannel":"CASH"},
+          {"paidAt":"2027-01-01T21:00:00Z","paymentNumber":"C","paymentChannel":"CASH"},
+          {"paidAt":"2027-01-02T08:00:00Z","paymentNumber":"D","paymentChannel":"CARD"}],"totalElements":4}
+       """;
+    assertThat(
+            rows(
+                "payments",
+                Map.of(
+                    "paidFrom", "2027-01-02", "paidUntil", "2027-01-02", "paymentChannel", "CASH"),
+                payments))
+        .extracting(r -> r.get(0))
+        .containsExactly("A");
+    assertThat(rows("payments", Map.of("paidFrom", "2027-01-02"), payments)).hasSize(3);
+    assertThat(rows("payments", Map.of("paidUntil", "2027-01-01"), payments)).hasSize(1);
+    assertThatThrownBy(
+            () ->
+                rows(
+                    "payments",
+                    Map.of("paidFrom", "2027-01-02", "paidUntil", "2027-01-01"),
+                    payments))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void diningReceivesTheSelectedPeriodAndBoundaries() {
+    var period =
+        Map.of(
+            "academicPeriodId",
+            ID,
+            "academicPeriodCode",
+            "2027-1",
+            "startDate",
+            "2027-01-01",
+            "endDate",
+            "2027-05-30");
+    assertThat(
+            rows(
+                "sessions",
+                period,
+                "{\"items\":[{\"code\":\"2027-1\"}]}",
+                "{\"items\":[],\"totalElements\":0}"))
+        .isEmpty();
+    assertThat(requests.getLast()).containsAllEntriesOf(period);
+  }
+
+  @Test
+  void invoiceSelectionRequiresSavedIdentifiersAndNeverPrintsRawKeys() throws Exception {
+    String ids = ID + "," + UUID.randomUUID();
+    String page = "{\"items\":[{\"eventNumber\":\"BILL-1\"}],\"totalElements\":1}";
+    var output = fixture(page).render(actor, "table-invoiceEvents", Map.of("ids", ids), i -> {});
+    assertThat(requests.getFirst()).containsEntry("ids", ids);
+    try (var pdf = Loader.loadPDF(output.pdf())) {
+      assertThat(new PDFTextStripper().getText(pdf)).contains("BILL-1").doesNotContain(ID);
+    }
+    assertThatThrownBy(() -> rows("invoiceEvents", Map.of(), page))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> rows("invoiceEvents", Map.of("ids", "anything"), page))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () ->
+                rows(
+                    "invoiceEvents",
+                    Map.of("ids", String.join(",", Collections.nCopies(101, ID))),
+                    page))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 }
