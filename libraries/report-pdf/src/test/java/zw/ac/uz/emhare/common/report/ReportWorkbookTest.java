@@ -88,10 +88,14 @@ class ReportWorkbookTest {
       assertThat(sheet.getPaneInformation().isFreezePane()).isTrue();
       assertThat(book.getAllPictures()).hasSize(2);
       var shapes = sheet.getDrawingPatriarch().getShapes();
-      assertThat(shapes).hasSize(3);
+      assertThat(sheet.getActiveCell().getRow()).isEqualTo(6);
+      assertThat(sheet.getRow(2).getHeightInPoints()).isGreaterThanOrEqualTo(10f);
+      assertThat(shapes).hasSize(4);
+      var accent = (org.apache.poi.xssf.usermodel.XSSFSimpleShape) shapes.getLast();
+      assertThat(accent.getAnchor().getDx2()).isEqualTo(org.apache.poi.util.Units.toEMU(51));
       assertThat(shapes.get(1)).isInstanceOf(org.apache.poi.xssf.usermodel.XSSFSimpleShape.class);
       int previousRight = 0;
-      for (var drawing : List.of(shapes.getFirst(), shapes.getLast())) {
+      for (var drawing : List.of(shapes.getFirst(), shapes.get(2))) {
         var picture = (org.apache.poi.xssf.usermodel.XSSFPicture) drawing;
         var position = picture.getClientAnchor();
         assertThat(position.getDx1()).isGreaterThan(previousRight);

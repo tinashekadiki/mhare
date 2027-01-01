@@ -101,7 +101,9 @@ class ModuleReportServiceTest {
       try (var pdf = Loader.loadPDF(output.pdf());
           var workbook = new XSSFWorkbook(new ByteArrayInputStream(output.xlsx()))) {
         assertThat(new PDFTextStripper().getText(pdf)).contains(codes.get(code));
-        assertThat(workbook.getSheetAt(0).getRow(1).getCell(1).toString())
+        assertThat(workbook.getAllPictures()).hasSize(2);
+        assertThat(workbook.getSheetAt(0).getRow(1).getCell(1).toString()).contains("AS AT");
+        assertThat(workbook.getSheetAt(0).getRow(0).getCell(1).toString())
             .isEqualTo(codes.get(code));
         if (code.equals("payments"))
           assertThat(new String(output.csv())).contains("UNRATED", "R001").doesNotContain("null");

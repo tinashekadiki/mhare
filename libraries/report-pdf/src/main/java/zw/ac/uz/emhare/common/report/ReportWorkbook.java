@@ -56,6 +56,7 @@ public final class ReportWorkbook {
         }
       }
       sheet.createFreezePane(0, headings + 1);
+      sheet.setActiveCell(new org.apache.poi.ss.util.CellAddress(headings + 1, 0));
       if (!headers.isEmpty())
         sheet.setAutoFilter(new CellRangeAddress(headings, index, 0, headers.size() - 1));
       sheet.setRepeatingRows(new CellRangeAddress(0, headings, -1, -1));
@@ -113,28 +114,21 @@ public final class ReportWorkbook {
     sheet.addMergedRegion(new CellRangeAddress(0, 1, 0, 0));
 
     var rule = sheet.createRow(2);
-    rule.setHeightInPoints(1.5f);
-    var navy = fill(book, NAVY);
-    rule.createCell(0).setCellStyle(fill(book, GOLD));
-    for (int i = 1; i <= last; i++) rule.createCell(i).setCellStyle(navy);
+    rule.setHeightInPoints(12);
+    var navy = book.createCellStyle();
+    navy.setBorderTop(BorderStyle.MEDIUM);
+    navy.setTopBorderColor(new XSSFColor(NAVY, null));
+    for (int i = 0; i <= last; i++) rule.createCell(i).setCellStyle(navy);
 
     double center = (title.getHeightInPoints() + period.getHeightInPoints()) / 2;
     var drawing = sheet.createDrawingPatriarch();
     double right = logo(sheet, drawing, WORDMARK, 8, center, WORDMARK_HEIGHT * FIRST_PAGE_SCALE);
     double divider = right + DIVIDER_OFFSET * FIRST_PAGE_SCALE;
-    var line =
-        drawing.createSimpleShape(
-            anchor(
-                sheet,
-                divider,
-                center,
-                FIRST_PAGE_SCALE,
-                2 * DIVIDER_HALF_HEIGHT * FIRST_PAGE_SCALE));
-    line.setShapeType(ShapeTypes.RECT);
-    line.setLineStyleColor(
-        BRAND_DIVIDER.getRed(), BRAND_DIVIDER.getGreen(), BRAND_DIVIDER.getBlue());
-    line.setFillColor(BRAND_DIVIDER.getRed(), BRAND_DIVIDER.getGreen(), BRAND_DIVIDER.getBlue());
-    line.setLineWidth(0);
+    rectangle(
+        drawing,
+        anchor(
+            sheet, divider, center, FIRST_PAGE_SCALE, 2 * DIVIDER_HALF_HEIGHT * FIRST_PAGE_SCALE),
+        BRAND_DIVIDER);
     logo(
         sheet,
         drawing,
@@ -142,13 +136,16 @@ public final class ReportWorkbook {
         divider + CREST_OFFSET * FIRST_PAGE_SCALE,
         center,
         CREST_HEIGHT * FIRST_PAGE_SCALE);
+    rectangle(drawing, anchor(sheet, 0, 2 * center + 1, 51, 2), GOLD);
   }
 
-  private static XSSFCellStyle fill(XSSFWorkbook book, java.awt.Color color) {
-    var style = book.createCellStyle();
-    style.setFillForegroundColor(new XSSFColor(color, null));
-    style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-    return style;
+  private static void rectangle(
+      XSSFDrawing drawing, XSSFClientAnchor position, java.awt.Color color) {
+    var shape = drawing.createSimpleShape(position);
+    shape.setShapeType(ShapeTypes.RECT);
+    shape.setLineStyleColor(color.getRed(), color.getGreen(), color.getBlue());
+    shape.setFillColor(color.getRed(), color.getGreen(), color.getBlue());
+    shape.setLineWidth(0);
   }
 
   private static double logo(
