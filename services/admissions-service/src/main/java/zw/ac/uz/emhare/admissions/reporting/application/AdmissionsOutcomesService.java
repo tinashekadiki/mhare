@@ -66,9 +66,10 @@ public class AdmissionsOutcomesService {
     AdmissionsReportJobs.checkLimit(AdmissionsReportJobs.LIST_LIMIT, results.totalElements());
     if (results.content().isEmpty())
       throw new IllegalArgumentException("No outcomes match these filters.");
+    var header = header(filters, results);
     var file =
         format == AdmissionsDetailedExportFormat.PDF
-            ? pdf(filters, results)
+            ? pdf(header, results)
             : new AdmissionsSpreadsheet<>(
                     "Outcomes",
                     List.of(
@@ -97,7 +98,7 @@ public class AdmissionsOutcomesService {
                             Objects.toString(row.outcomeDate(), ""),
                             row.outcome().equals("REJECTED") ? "Rejected" : "Accepted",
                             label(row.outcome())))
-                .generate("outcomes-report", format);
+                .generate("outcomes-report", format, header);
     var job =
         snapshots.create(
             "outcomes/" + profile.user().id(),
@@ -112,24 +113,29 @@ public class AdmissionsOutcomesService {
     return status.charAt(0) + status.substring(1).toLowerCase(Locale.ROOT);
   }
 
-  private static AdmissionsDetailedExport pdf(
+  private static ReportHeader header(
       Map<String, String> filters, AdmissionsOutcomesRegister.Page results) throws IOException {
     var now = Instant.now();
     var first = results.content().getFirst();
     var scope = new ArrayList<ReportHeader.Field>();
     if (filters.containsKey("academicUnitId"))
-      scope.add(new ReportHeader.Field("Unit", first.academicUnit()));
+      scope.add(new ReportHeader.Field("Unit tree", first.academicUnit()));
     if (filters.containsKey("programmeId"))
-      scope.add(new ReportHeader.Field("Programme", first.programmeName()));
+      scope.add(
+          new ReportHeader.Field(
+              "Programme", first.programmeCode() + " · " + first.programmeName()));
     if (filters.containsKey("intakeId"))
       scope.add(new ReportHeader.Field("Intake", first.intakeCode()));
     if (filters.containsKey("search"))
       scope.add(new ReportHeader.Field("Search", filters.get("search")));
     if (filters.containsKey("outcome"))
       scope.add(new ReportHeader.Field("Outcome", label(filters.get("outcome"))));
-    var header =
-        ReportHeader.snapshot(
-            "Outcomes report", ReportHeader.Orientation.LANDSCAPE, now, now, scope);
+    return ReportHeader.snapshot(
+        "Outcomes report", ReportHeader.Orientation.LANDSCAPE, now, now, scope);
+  }
+
+  private static AdmissionsDetailedExport pdf(
+      ReportHeader header, AdmissionsOutcomesRegister.Page results) throws IOException {
     var rows =
         results.content().stream()
             .map(

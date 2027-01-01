@@ -134,7 +134,15 @@ public class AdmissionsReportSnapshots {
       AdmissionsReportCode code,
       String format,
       AdmissionsPipelineReportQuery filters) {
-    UUID id = UUID.randomUUID();
+    return create(UUID.randomUUID(), owner, code, format, filters);
+  }
+
+  public Job create(
+      UUID id,
+      String owner,
+      AdmissionsReportCode code,
+      String format,
+      AdmissionsPipelineReportQuery filters) {
     db.update(
         "insert into admissions_report_jobs(id,owner_subject,report_code,format,state,metadata)"
             + " values(?,?,?,?,'QUEUED',?::jsonb)",

@@ -5,8 +5,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.*;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -36,7 +34,12 @@ public class RegistrationOperationalReportRenderer {
       throw new IllegalArgumentException(
           "Only registration-report documents can use this renderer.");
     }
-    return switch (document.getRegistrationReportOutputFormat()) {
+    return render(document, document.getRegistrationReportOutputFormat());
+  }
+
+  public RenderedDocument render(
+      GeneratedDocument document, RegistrationReportOutputFormat format) {
+    return switch (format) {
       case PDF -> renderPdf(document);
       case CSV ->
           new RenderedDocument(
@@ -47,31 +50,35 @@ public class RegistrationOperationalReportRenderer {
     };
   }
 
-  private RenderedDocument renderPdf(GeneratedDocument document) {
-    var columns = document.getRegistrationReportColumns();
+  private ReportHeader header(GeneratedDocument document) {
     var rows = document.getRegistrationReportRows();
     var scope = json.readTree(document.getRegistrationReportScopeJson());
     var filters = new ArrayList<Field>();
     addFilter(filters, scope, rows, "academicPeriodId", "Academic period", "Academic period");
     addFilter(filters, scope, rows, "programmeId", "Programme", "Programme code");
-    addFilter(filters, scope, rows, "academicUnitId", "Academic unit", "Academic unit");
+    addFilter(filters, scope, rows, "academicUnitId", "Unit tree", "Academic unit");
     addFilter(filters, scope, rows, "moduleId", "Module", "Module code");
-    var header =
-        ReportHeader.snapshot(
-                reportTitle(document),
-                Orientation.LANDSCAPE,
-                document.getRequestedAt(),
-                clock.instant(),
-                filters)
-            .withSignatories(
-                signatories
-                    .map(
-                        policy ->
-                            policy.resolve(
-                                document.getRegistrationReportType().name(),
-                                document.getRequestedAt(),
-                                document))
-                    .orElseGet(List::of));
+    return ReportHeader.snapshot(
+            reportTitle(document),
+            Orientation.LANDSCAPE,
+            document.getRequestedAt(),
+            clock.instant(),
+            filters)
+        .withSignatories(
+            signatories
+                .map(
+                    policy ->
+                        policy.resolve(
+                            document.getRegistrationReportType().name(),
+                            document.getRequestedAt(),
+                            document))
+                .orElseGet(List::of));
+  }
+
+  private RenderedDocument renderPdf(GeneratedDocument document) {
+    var columns = document.getRegistrationReportColumns();
+    var rows = document.getRegistrationReportRows();
+    var header = header(document);
     var output = new ByteArrayOutputStream();
     try {
       int pages =
@@ -105,6 +112,11 @@ public class RegistrationOperationalReportRenderer {
       String column) {
     var id = scope.path(key);
     if (!id.isString() || id.asString().isBlank()) return;
+    var resolved = scope.path("labels").path(key);
+    if (resolved.isString() && !resolved.asString().isBlank()) {
+      fields.add(new Field(label, resolved.asString()));
+      return;
+    }
     var values =
         rows.stream()
             .map(row -> row.get(column))
@@ -141,130 +153,22 @@ public class RegistrationOperationalReportRenderer {
   }
 
   private byte[] renderXlsx(GeneratedDocument document) {
-    try (ByteArrayOutputStream output = new ByteArrayOutputStream();
-        ZipOutputStream zip = new ZipOutputStream(output, StandardCharsets.UTF_8)) {
-      writeZipEntry(
-          zip,
-          "[Content_Types].xml",
-          """
-          <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-          <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-            <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-            <Default Extension="xml" ContentType="application/xml"/>
-            <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-            <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-            <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
-          </Types>
-          """);
-      writeZipEntry(
-          zip,
-          "_rels/.rels",
-          """
-          <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-          <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-            <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
-          </Relationships>
-          """);
-      writeZipEntry(
-          zip,
-          "xl/workbook.xml",
-          """
-          <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-          <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-            <sheets><sheet name="Registration report" sheetId="1" r:id="rId1"/></sheets>
-          </workbook>
-          """);
-      writeZipEntry(
-          zip,
-          "xl/_rels/workbook.xml.rels",
-          """
-          <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-          <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-            <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
-            <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
-          </Relationships>
-          """);
-      writeZipEntry(zip, "xl/styles.xml", xlsxStyles());
-      writeZipEntry(zip, "xl/worksheets/sheet1.xml", xlsxSheet(document));
-      zip.finish();
+    var output = new ByteArrayOutputStream();
+    var columns = document.getRegistrationReportColumns();
+    try {
+      zw.ac.uz.emhare.common.report.ReportWorkbook.write(
+          header(document),
+          "Report",
+          columns.stream().map(this::label).toList(),
+          () ->
+              document.getRegistrationReportRows().stream()
+                  .map(row -> columns.stream().map(column -> value(row.get(column))).toList())
+                  .iterator(),
+          output);
       return output.toByteArray();
     } catch (IOException exception) {
-      throw new IllegalStateException("Registration report XLSX could not be rendered.", exception);
+      throw new IllegalStateException("Cannot write the workbook.", exception);
     }
-  }
-
-  private String xlsxStyles() {
-    return """
-        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-        <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-          <fonts count="2"><font><sz val="10"/><name val="Aptos"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="10"/><name val="Aptos"/></font></fonts>
-          <fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF005B41"/><bgColor indexed="64"/></patternFill></fill></fills>
-          <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
-          <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-          <cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>
-        </styleSheet>
-        """;
-  }
-
-  private String xlsxSheet(GeneratedDocument document) {
-    StringBuilder xml =
-        new StringBuilder(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
-                + "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
-                + "<sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView></sheetViews>"
-                + "<sheetData>");
-    List<String> columns = document.getRegistrationReportColumns();
-    appendXlsxRow(xml, 1, columns.stream().map(this::label).toList(), true);
-    int rowNumber = 2;
-    for (Map<String, String> row : document.getRegistrationReportRows()) {
-      appendXlsxRow(
-          xml, rowNumber++, columns.stream().map(column -> value(row.get(column))).toList(), false);
-    }
-    xml.append("</sheetData><autoFilter ref=\"A1:")
-        .append(cellReference(columns.size(), Math.max(1, rowNumber - 1)))
-        .append("\"/></worksheet>");
-    return xml.toString();
-  }
-
-  private void appendXlsxRow(
-      StringBuilder xml, int rowNumber, List<String> values, boolean heading) {
-    xml.append("<row r=\"").append(rowNumber).append("\">");
-    for (int index = 0; index < values.size(); index++) {
-      xml.append("<c r=\"")
-          .append(cellReference(index + 1, rowNumber))
-          .append("\" t=\"inlineStr\"");
-      if (heading) xml.append(" s=\"1\"");
-      xml.append("><is><t xml:space=\"preserve\">")
-          .append(xml(values.get(index)))
-          .append("</t></is></c>");
-    }
-    xml.append("</row>");
-  }
-
-  private String cellReference(int oneBasedColumn, int row) {
-    StringBuilder column = new StringBuilder();
-    int value = oneBasedColumn;
-    while (value > 0) {
-      value--;
-      column.insert(0, (char) ('A' + (value % 26)));
-      value /= 26;
-    }
-    return column + Integer.toString(row);
-  }
-
-  private void writeZipEntry(ZipOutputStream zip, String name, String value) throws IOException {
-    zip.putNextEntry(new ZipEntry(name));
-    zip.write(value.getBytes(StandardCharsets.UTF_8));
-    zip.closeEntry();
-  }
-
-  private String xml(String value) {
-    return value
-        .replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace("\"", "&quot;")
-        .replace("'", "&apos;");
   }
 
   private String reportTitle(GeneratedDocument document) {

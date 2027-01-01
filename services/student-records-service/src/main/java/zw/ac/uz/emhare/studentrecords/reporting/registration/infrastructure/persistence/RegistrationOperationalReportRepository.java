@@ -289,6 +289,7 @@ LEFT JOIN registration_sessions rs ON rs.programme_enrolment_id=e.id
             "Confirmed at"));
   }
 
+  @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
   public record ReportScope(
       UUID academicPeriodId, UUID programmeId, UUID academicUnitId, UUID moduleId) {}
 

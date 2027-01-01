@@ -105,7 +105,7 @@ class AdmissionsOperationalReportExportServiceTest {
     assertThat(export.contentType())
         .isEqualTo("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(export.content()))) {
-      assertThat(workbook.getSheet("Report").getRow(1).getCell(0).getStringCellValue())
+      assertThat(workbook.getSheet("Report").getRow(4).getCell(0).getStringCellValue())
           .isEqualTo("'=malicious");
       assertThat(workbook.getSheet("Report").getPaneInformation().isFreezePane()).isTrue();
     }
@@ -288,7 +288,7 @@ class AdmissionsOperationalReportExportServiceTest {
                 .contains("OFF-001", "Published");
         case XLSX -> {
           try (var book = new XSSFWorkbook(new ByteArrayInputStream(file.content()))) {
-            assertThat(book.getSheetAt(0).getRow(1).getCell(0).toString()).isEqualTo("OFF-001");
+            assertThat(book.getSheetAt(0).getRow(4).getCell(0).toString()).isEqualTo("OFF-001");
           }
         }
       }
@@ -334,7 +334,7 @@ class AdmissionsOperationalReportExportServiceTest {
 
     try (XSSFWorkbook workbook =
         new XSSFWorkbook(new ByteArrayInputStream(prefixedExport.content()))) {
-      var row = workbook.getSheet("Report").getRow(1);
+      var row = workbook.getSheet("Report").getRow(4);
       assertThat(row.getCell(0).getStringCellValue()).isEqualTo("'=1");
       assertThat(row.getCell(1).getStringCellValue()).isEqualTo("'+1");
       assertThat(row.getCell(2).getStringCellValue()).isEqualTo("'-1");

@@ -1767,8 +1767,8 @@ class AdmissionsWorkflowTasksPostgresqlTest {
         new org.apache.poi.xssf.usermodel.XSSFWorkbook(
             new java.io.ByteArrayInputStream(excel.getContentAsByteArray()))) {
       var sheet = book.getSheetAt(0);
-      assertThat(sheet.getLastRowNum()).isEqualTo(1);
-      assertThat(sheet.getRow(1).getCell(1).getStringCellValue())
+      assertThat(sheet.getLastRowNum()).isEqualTo(5);
+      assertThat(sheet.getRow(sheet.getLastRowNum()).getCell(1).getStringCellValue())
           .isEqualTo(application.getApplicationNumber());
     }
     var pdf =
@@ -2410,7 +2410,9 @@ class AdmissionsWorkflowTasksPostgresqlTest {
         try (var workbook =
             new org.apache.poi.xssf.usermodel.XSSFWorkbook(
                 new java.io.ByteArrayInputStream(file.getContentAsByteArray()))) {
-          assertThat(workbook.getSheetAt(0).getLastRowNum()).isEqualTo(1);
+          assertThat(workbook.getSheetAt(0).getLastRowNum())
+              .isEqualTo(
+                  (int) workbook.getSheetAt(0).getPaneInformation().getHorizontalSplitPosition());
         }
     }
     // ADR-0035: rank is advisory, so the programmes are decided out of order.

@@ -51,9 +51,13 @@ final class FacultySelectionPdf {
     faculty = shared(Preference::faculty);
     department = shared(Preference::department);
     programme = shared(Preference::programme);
-    if (faculty != null) filters.add(new Field("Faculty", faculty));
-    if (department != null && !department.isBlank())
-      filters.add(new Field("Department", department));
+    if (faculty != null)
+      filters.add(
+          new Field(
+              "Unit tree",
+              department != null && !department.isBlank()
+                  ? faculty + " > " + department
+                  : faculty));
     if (programme != null) filters.add(new Field("Programme", programme));
     columns.add(new Column("No.", 30));
     column("Applicant", 190, row -> row.number() + "\n" + row.applicant());
@@ -113,10 +117,12 @@ final class FacultySelectionPdf {
     return name + ".pdf";
   }
 
+  ReportHeader header(Instant now) {
+    return ReportHeader.snapshot(title(), Orientation.LANDSCAPE, now, now, filters);
+  }
+
   byte[] render(Instant now, List<Signatory> signers) throws IOException {
-    var header =
-        ReportHeader.snapshot(title(), Orientation.LANDSCAPE, now, now, filters)
-            .withSignatories(signers);
+    var header = header(now).withSignatories(signers);
     // Keep one table per programme. Concurrent choices share a heading so the application is
     // printed once.
     var groups = new LinkedHashMap<List<String>, List<List<String>>>();

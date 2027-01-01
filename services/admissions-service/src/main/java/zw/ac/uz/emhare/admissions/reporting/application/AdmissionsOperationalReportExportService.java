@@ -62,31 +62,34 @@ public class AdmissionsOperationalReportExportService {
             report.columns().stream().map(AdmissionsOperationalReport.Column::label).toList(),
             report.rows(),
             row -> row)
-        .generate(stem, format);
+        .generate(stem, format, header(report, filters));
   }
 
   private byte[] pdf(AdmissionsOperationalReport report, AdmissionsPipelineReportQuery query) {
     try {
-      var scope =
-          java.util.Objects.requireNonNullElse(query, AdmissionsPipelineReportQuery.empty());
-      var header =
-          ReportHeader.snapshot(
-                  report.definition().title(),
-                  Orientation.LANDSCAPE,
-                  report.generatedAt(),
-                  clock.instant(),
-                  AdmissionsReportFilters.labels(scope, filters))
-              .withSignatories(
-                  signatories
-                      .map(
-                          policy ->
-                              policy.resolve(
-                                  report.definition().code().name(), report.generatedAt(), scope))
-                      .orElseGet(List::of));
+      var header = header(report, query);
       return AdmissionsOperationalReportPdfRenderer.render(report, header);
     } catch (IOException exception) {
       throw new IllegalStateException(
           "The PDF admissions report could not be generated.", exception);
     }
+  }
+
+  private ReportHeader header(
+      AdmissionsOperationalReport report, AdmissionsPipelineReportQuery query) {
+    var scope = java.util.Objects.requireNonNullElse(query, AdmissionsPipelineReportQuery.empty());
+    return ReportHeader.snapshot(
+            report.definition().title(),
+            Orientation.LANDSCAPE,
+            report.generatedAt(),
+            clock.instant(),
+            AdmissionsReportFilters.labels(scope, filters))
+        .withSignatories(
+            signatories
+                .map(
+                    policy ->
+                        policy.resolve(
+                            report.definition().code().name(), report.generatedAt(), scope))
+                .orElseGet(List::of));
   }
 }

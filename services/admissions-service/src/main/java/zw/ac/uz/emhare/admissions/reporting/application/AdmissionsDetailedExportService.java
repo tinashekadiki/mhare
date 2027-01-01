@@ -71,7 +71,15 @@ public class AdmissionsDetailedExportService {
           pdf(rows, generatedAt, query), "application/pdf", stem + ".pdf");
     return new AdmissionsSpreadsheet<>(
             "Applications", List.of(HEADERS), rows, AdmissionsDetailedExportService::values)
-        .generate(stem, format);
+        .generate(
+            stem,
+            format,
+            ReportHeader.snapshot(
+                "Admissions application register",
+                Orientation.LANDSCAPE,
+                generatedAt,
+                generatedAt,
+                AdmissionsReportFilters.labels(query, reportRepository)));
   }
 
   private byte[] pdf(

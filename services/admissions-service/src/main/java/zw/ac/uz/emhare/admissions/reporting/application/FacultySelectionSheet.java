@@ -289,7 +289,8 @@ from sittings group by application_id
                   "application/pdf",
                   fileName)
               : spreadsheet(rows)
-                  .generate(fileName.substring(0, fileName.lastIndexOf('.')), format);
+                  .generate(
+                      fileName.substring(0, fileName.lastIndexOf('.')), format, sheet.header(now));
       var job = snapshots.create("faculty-selection/" + profile.user().id(), code, format.name());
       snapshots.running(job.id());
       snapshots.saveFile(job.id(), file);

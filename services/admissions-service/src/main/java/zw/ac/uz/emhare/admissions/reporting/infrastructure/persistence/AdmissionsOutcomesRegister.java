@@ -106,8 +106,11 @@ with outcomes as (
       source += " and " + UNIT_FILTER;
       args.add(UUID.fromString(params.get("academicUnitId")));
       unitName =
-          "(select u->>'name' from jsonb_array_elements(unit_path) u where (u->>'id')::uuid=? limit"
-              + " 1)";
+          """
+(select string_agg(n->>'name',' > ' order by ord)
+ from jsonb_array_elements(unit_path) with ordinality as nodes(n,ord)
+ where ord <= (select pos from jsonb_array_elements(unit_path) with ordinality as selected(u,pos) where (u->>'id')::uuid=? limit 1))
+""";
     }
     if (params.containsKey("programmeId")) {
       source += " and programme_id=?";

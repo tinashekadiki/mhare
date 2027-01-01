@@ -76,6 +76,10 @@ public class ReportAcademicUnits {
     var ids = new ArrayList<UUID>();
     ids.add(selected);
     for (int i = 0; i < ids.size(); i++) ids.addAll(children.getOrDefault(ids.get(i), List.of()));
-    return new AcademicUnitScope(path, ids.size() > 1, units.get(selected).name(), ids);
+    return new AcademicUnitScope(
+        path,
+        ids.size() > 1,
+        String.join(" > ", path.stream().map(id -> units.get(id).name()).toList()),
+        ids);
   }
 }

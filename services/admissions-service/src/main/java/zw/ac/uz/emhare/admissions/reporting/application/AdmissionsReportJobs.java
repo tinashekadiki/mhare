@@ -169,7 +169,8 @@ public class AdmissionsReportJobs {
               + " rows per export. Narrow the intake or programme and try again.");
   }
 
-  static class ExportCapacityExceeded extends RuntimeException {
+  static class ExportCapacityExceeded
+      extends zw.ac.uz.emhare.common.report.ReportRuns.LimitExceeded {
     ExportCapacityExceeded(String message) {
       super(message);
     }
