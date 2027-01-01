@@ -26,6 +26,15 @@ function intakeLabel(intake: { name?: string; code: string }) {
 }
 type RegisterRow = AdmissionsWorkItemRow | AcceptedStudentRow;
 const rows = ref<RegisterRow[]>([]);
+const expandedChoices = ref(new Set<string>());
+function visibleProgrammes(row: AdmissionsWorkItemRow) {
+  const choices = row.selectionChoices?.length ? row.selectionChoices : [row];
+  return !selection || expandedChoices.value.has(row.applicationId) ? choices : choices.slice(0, 1);
+}
+function toggleChoices(applicationId: string) {
+  if (expandedChoices.value.has(applicationId)) expandedChoices.value.delete(applicationId);
+  else expandedChoices.value.add(applicationId);
+}
 const selectedForMove = ref<string[]>([]);
 const selectedCases = computed(() =>
   rows.value.filter((item) => selectedForMove.value.includes(item.applicationId)),
@@ -203,6 +212,7 @@ async function load() {
       `${listResource}?${query}`,
     );
     if (requestId !== requestSequence) return;
+    expandedChoices.value.clear();
     rows.value = response.content;
     selectedForMove.value = selectedForMove.value.filter((id) =>
       response.content.some((item) => item.applicationId === id),
@@ -491,7 +501,7 @@ function tone(value: string) {
             </template>
             <template #programmeName-cell="{ row: { original: row } }">
               <div
-                v-for="choice in row.selectionChoices?.length ? row.selectionChoices : [row]"
+                v-for="(choice, index) in visibleProgrammes(row)"
                 :key="choice.choiceRank ?? 'programme'"
                 class="mt-1 first:mt-0"
               >
@@ -500,6 +510,20 @@ function tone(value: string) {
                   <UBadge v-if="choice.choiceRank" color="neutral" variant="subtle" size="sm">
                     Choice {{ choice.choiceRank }}
                   </UBadge>
+                  <UButton
+                    v-if="selection && index === 0 && row.selectionChoices?.length > 1"
+                    type="button"
+                    size="xs"
+                    color="primary"
+                    variant="subtle"
+                    square
+                    :icon="
+                      expandedChoices.has(row.applicationId) ? 'i-lucide-minus' : 'i-lucide-plus'
+                    "
+                    :aria-expanded="expandedChoices.has(row.applicationId)"
+                    :aria-label="`${expandedChoices.has(row.applicationId) ? 'Collapse choices' : 'Show all choices'} for ${row.applicationNumber}`"
+                    @click.stop="toggleChoices(row.applicationId)"
+                  />
                 </div>
                 <p class="text-xs text-muted">{{ choice.programmeName }}</p>
               </div>

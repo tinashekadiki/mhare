@@ -140,7 +140,7 @@ test("verification opens academic review directly while lower preferences remain
   await expect(page.getByText("Processing blockers")).toHaveCount(0);
 });
 
-test("faculty selection cascades, shows ranked programmes together and downloads the filtered list", async ({
+test("faculty selection cascades, expands ranked programmes per applicant and downloads the filtered list", async ({
   page,
 }) => {
   const id = "00000000-0000-4000-8000-000000000096";
@@ -223,7 +223,17 @@ test("faculty selection cascades, shows ranked programmes together and downloads
   await expect(page.getByText("Choice 2", { exact: true })).toBeVisible({ timeout: 30000 });
   const row = page.getByRole("row").filter({ hasText: "APP-96" });
   await expect(row).toHaveCount(1);
+  await expect(row).not.toContainText("Choice 3");
+  const showChoices = row.getByRole("button", { name: "Show all choices for APP-96" });
+  await expect(showChoices).toHaveAttribute("aria-expanded", "false");
+  await showChoices.click();
   await expect(row).toContainText("Choice 3");
+  await expect(row).toContainText("Mathematics");
+  const hideChoices = row.getByRole("button", { name: "Collapse choices for APP-96" });
+  await expect(hideChoices).toHaveAttribute("aria-expanded", "true");
+  await hideChoices.press("Enter");
+  await expect(row).not.toContainText("Choice 3");
+  await expect(row).toContainText("Choice 2");
   await expect(page.getByLabel("Previous choice outcome")).toHaveCount(0);
   for (const [label, name] of [
     ["Academic unit 1", "Science"],

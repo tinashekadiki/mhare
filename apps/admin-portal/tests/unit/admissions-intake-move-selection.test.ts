@@ -236,6 +236,62 @@ it("starts across intakes, resets paging on an intake change and allows clearing
   }
 });
 
+it("expands and collapses programmes independently for each application", async () => {
+  const api = operationalContext();
+  vi.stubGlobal("useRoute", () => ({ query: {} }));
+  vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => true }));
+  api.request.mockResolvedValue({
+    content: ["ONE", "TWO", "SINGLE"].map((id) => ({
+      applicationId: id,
+      applicationNumber: "APP-" + id,
+      selectionChoices: (id === "SINGLE" ? [1] : [1, 2, 3]).map((rank) => ({
+        choiceRank: rank,
+        programmeCode: id + rank,
+        programmeName: "Programme " + rank,
+      })),
+      paymentState: "PAID",
+      stage: "ACADEMIC_REVIEW",
+      outcome: "UNDER_ACADEMIC_REVIEW",
+      blockers: [],
+    })),
+    totalElements: 3,
+  });
+  const wrapper = mount(WorkList, {
+    props: { selection: true },
+    global: { stubs: { ...operationalStubs, EmhareRemoteSelect: true, EmhareInfoTip: true } },
+  });
+  try {
+    await flushPromises();
+    expect(wrapper.text()).toContain("ONE1");
+    expect(wrapper.text()).toContain("TWO1");
+    expect(wrapper.text()).toContain("SINGLE1");
+    expect(wrapper.text()).not.toContain("ONE2");
+    expect(wrapper.find('[aria-label="Show all choices for APP-SINGLE"]').exists()).toBe(false);
+    const first = wrapper.get('[aria-label="Show all choices for APP-ONE"]');
+    const second = wrapper.get('[aria-label="Show all choices for APP-TWO"]');
+    expect(first.attributes("aria-expanded")).toBe("false");
+    expect(first.attributes("icon")).toBe("i-lucide-plus");
+    const requests = api.request.mock.calls.length;
+    await first.trigger("click");
+    expect(first.attributes("aria-expanded")).toBe("true");
+    expect(first.attributes("icon")).toBe("i-lucide-minus");
+    expect(wrapper.text()).toContain("ONE2");
+    expect(wrapper.text()).toContain("ONE3");
+    expect(wrapper.text()).not.toContain("TWO2");
+    await second.trigger("click");
+    expect(wrapper.text()).toContain("ONE3");
+    await wrapper.get('[aria-label="Collapse choices for APP-ONE"]').trigger("click");
+    expect(wrapper.text()).not.toContain("ONE2");
+    expect(wrapper.text()).toContain("TWO3");
+    expect(api.request.mock.calls.length).toBe(requests);
+    await (wrapper.vm as any).load();
+    expect(wrapper.text()).not.toContain("TWO3");
+  } finally {
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  }
+});
+
 it("limits faculty selection to the current branch and exports the same filters across pages", async () => {
   const api = operationalContext();
   vi.stubGlobal("useRoute", () => ({ query: {} }));
@@ -282,6 +338,9 @@ it("limits faculty selection to the current branch and exports the same filters 
     expect(lists().at(-1)![0]).toContain("selection=true");
     expect(wrapper.text()).toContain("Choice 2");
     expect(wrapper.html()).not.toContain("Previous choice outcome");
+    expect(wrapper.text()).not.toContain("Choice 3");
+    expect(wrapper.text()).not.toContain("BEDMWK");
+    await wrapper.get('[aria-label="Show all choices for APP"]').trigger("click");
     expect(wrapper.text()).toContain("Choice 3");
     expect(wrapper.text()).toContain("BEDHSMPA");
     expect(wrapper.text()).toContain("BEDMWK");
