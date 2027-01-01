@@ -262,7 +262,6 @@ from sittings group by application_id
       var points = app.getCalculatedTotalPoints();
       rows.add(
           new FacultySelectionPdf.Row(
-              rows.size() + 1,
               app.getApplicationNumber(),
               person,
               Objects.requireNonNullElse(app.getIntakeName(), app.getIntakeCode()),

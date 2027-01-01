@@ -5,7 +5,6 @@ import java.text.Normalizer;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 import zw.ac.uz.emhare.common.report.ReportHeader;
 import zw.ac.uz.emhare.common.report.ReportHeader.*;
 import zw.ac.uz.emhare.common.report.ReportPdf;
@@ -20,7 +19,6 @@ final class FacultySelectionPdf {
   }
 
   record Row(
-      int sequence,
       String number,
       String applicant,
       String intake,
@@ -28,7 +26,13 @@ final class FacultySelectionPdf {
       String ordinary,
       String advanced,
       String other,
-      String points) {}
+      String points) {
+    List<String> programmeHeadings() {
+      if (preferences.size() == 1)
+        return List.of("Programme: " + preferences.getFirst().programme());
+      return preferences.stream().map(item -> item.rank() + ". " + item.programme()).toList();
+    }
+  }
 
   private final List<Row> rows;
   private final List<Integer> ranks;
@@ -51,36 +55,17 @@ final class FacultySelectionPdf {
     if (department != null && !department.isBlank())
       filters.add(new Field("Department", department));
     if (programme != null) filters.add(new Field("Programme", programme));
-    column("No.", 30, row -> Integer.toString(row.sequence()));
+    columns.add(new Column("No.", 30));
     column("Applicant", 190, row -> row.number() + "\n" + row.applicant());
     var intakes = rows.stream().map(Row::intake).distinct().limit(2).toList();
     if (intakes.size() == 1) filters.add(new Field("Intake", intakes.getFirst()));
     else column("Intake", 90, Row::intake);
-    if (programme == null)
-      column(
-          "Programme choices",
-          280,
-          row ->
-              row.preferences().stream()
-                  .map(item -> item.rank() + ". " + item.programme())
-                  .collect(Collectors.joining("\n")));
-    else if (ranks.size() > 1
-        || preferences.stream().map(Preference::rank).distinct().limit(2).count() > 1)
-      column("Choice", 55, row -> Integer.toString(row.preferences().getFirst().rank()));
     column("O Level", 200, Row::ordinary);
     column("A Level", 190, Row::advanced);
     if (rows.stream().anyMatch(row -> !row.other().isBlank()))
       column("Other qualifications", 150, Row::other);
     column("Points", 48, Row::points);
-    column(
-        "Decision (Y/N)",
-        84,
-        row ->
-            row.preferences().size() == 1
-                ? ""
-                : row.preferences().stream()
-                    .map(item -> item.rank() + ". ____")
-                    .collect(Collectors.joining("\n\n")));
+    column("Decision (Y/N)", 78, row -> "");
     filters.add(new Field("Choices", choices()));
   }
 
@@ -132,15 +117,27 @@ final class FacultySelectionPdf {
     var header =
         ReportHeader.snapshot(title(), Orientation.LANDSCAPE, now, now, filters)
             .withSignatories(signers);
-    var data =
-        rows.stream().map(row -> values.stream().map(value -> value.apply(row)).toList()).toList();
+    // Keep one table per programme. Concurrent choices share a heading so the application is
+    // printed once.
+    var groups = new LinkedHashMap<List<String>, List<List<String>>>();
+    for (var row : rows) {
+      var group = groups.computeIfAbsent(row.programmeHeadings(), key -> new ArrayList<>());
+      var cells = new ArrayList<String>();
+      cells.add(Integer.toString(group.size() + 1));
+      for (var value : values) cells.add(value.apply(row));
+      group.add(cells);
+    }
     var output = new ReportOutput();
     ReportPdf.write(
         header,
         output,
         body -> {
           body.signatureRows();
-          body.table(columns, data, List.of());
+          if (groups.isEmpty()) body.table(columns, List.of(), List.of());
+          for (var group : groups.entrySet()) {
+            if (programme == null) group.getKey().forEach(body::paragraph);
+            body.table(columns, group.getValue(), List.of());
+          }
         });
     return output.toByteArray();
   }

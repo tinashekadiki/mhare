@@ -50,7 +50,6 @@ class FacultySelectionPdfTest {
 
   private FacultySelectionPdf.Row row(int n, int rank, String intake, String results) {
     return new FacultySelectionPdf.Row(
-        n,
         "EMH-FEB2027-0000" + String.format("%04d", n),
         switch (n) {
           case 1 -> "Tariro Moyo\nFemale";
@@ -120,6 +119,7 @@ class FacultySelectionPdfTest {
               "Choices",
               "All")
           .containsOnlyOnce("Decision")
+          .doesNotMatch("(?s).*\\bChoice\\b.*")
           .doesNotContain(
               "Report detail",
               "OPERATIONAL REPORT",
@@ -139,10 +139,9 @@ class FacultySelectionPdfTest {
   }
 
   @Test
-  void aFacultyWideListUsesOneTableAndNamesOnlyTheSharedScope() throws Exception {
+  void aFacultyWideListPrintsOneTablePerProgrammeAndNamesOnlyTheSharedScope() throws Exception {
     var engineering =
         new FacultySelectionPdf.Row(
-            2,
             "EMH-FEB2027-00000009",
             "Nyasha Chirwa\nMale",
             "February 2027",
@@ -164,16 +163,22 @@ class FacultySelectionPdfTest {
     try (var pdf = Loader.loadPDF(sheet.render(SNAPSHOT, List.of()))) {
       assertThat(new PDFTextStripper().getText(pdf))
           .contains(
-              "1. HCS · Bachelor of Science", "1. PHY · Bachelor of Science", "Faculty of Science")
-          .containsOnlyOnce("Decision")
-          .doesNotContain("Programme:")
+              "Programme: HCS · Bachelor of Science Honours Degree in Computer Science",
+              "Programme: PHY · Bachelor of Science Honours Degree in Physics",
+              "Faculty of Science")
+          .containsSubsequence(
+              "Programme: HCS",
+              "Decision",
+              "Tariro Moyo",
+              "Programme: PHY",
+              "Decision",
+              "Nyasha Chirwa")
           .doesNotContain("Department of Physics", "Department of Computer Science");
     }
     var accented =
         new FacultySelectionPdf(
             List.of(
                 new FacultySelectionPdf.Row(
-                    1,
                     "N",
                     "P",
                     "I",
@@ -189,7 +194,7 @@ class FacultySelectionPdfTest {
   }
 
   @Test
-  void multiplePreferencesShareOneSetOfGradesWithBlankDecisionsByRank() throws Exception {
+  void multiplePreferencesShareOneProgrammeHeadingAndOneDecisionPerApplication() throws Exception {
     var choices =
         List.of(
             new FacultySelectionPdf.Preference(
@@ -213,7 +218,6 @@ class FacultySelectionPdfTest {
                 3));
     var applicant =
         new FacultySelectionPdf.Row(
-            1,
             "APP-1001",
             "Tariro Moyo\nFemale",
             "August 2027",
@@ -233,7 +237,9 @@ class FacultySelectionPdfTest {
           .containsOnlyOnce("Tariro Moyo")
           .containsOnlyOnce("Physics B")
           .containsSubsequence("1. AEROV", "2. BEDHSMPA", "3. BEDMWK")
-          .contains("1. ____", "2. ____", "3. ____", "Page 1 of 1")
+          .containsSubsequence("3. BEDMWK", "Decision", "APP-1001")
+          .contains("Page 1 of 1")
+          .doesNotContain("____", "Programme choices")
           .doesNotContainIgnoringCase("rejected");
     }
   }
@@ -283,7 +289,6 @@ class FacultySelectionPdfTest {
         List.of(
             row(1, 1, "February 2027", "2025 · ZIMSEC\nAccounting A\nGeography B"),
             new FacultySelectionPdf.Row(
-                2,
                 "EMH-AUG2027-00000002",
                 "Farai Dube\nMale",
                 "August 2027",
@@ -313,7 +318,7 @@ class FacultySelectionPdfTest {
                       "EMH-FEB",
                       "Tariro",
                       "Female",
-                      "2. ENG",
+                      "Programme: ENG",
                       "Mathematics",
                       "English Language",
                       "Accounting",
