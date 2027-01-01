@@ -580,20 +580,21 @@
         "steps": [
           "Open Faculty selection under Admissions. Choose an academic unit, programme and intake. Choose All intakes to include every intake in your list.",
           "Each application appears once with its matching programmes in preference order. Several choices can be under review at the same time.",
-          "Select Download selection list. Mark Y or N in the Decision column and sign on the final page."
+          "Choose CSV, Excel or PDF and select Download selection list. For the PDF, mark Y or N in the Decision column and sign on the final page."
         ],
-        "outcome": "The PDF includes all matching applications across pages, up to 5,000 per download."
+        "outcome": "The file includes all matching applications across pages, up to 5,000 per download."
       },
       {
-        "id": "accepted-students",
-        "title": "Find students who accepted their offers",
-        "path": "/operations/admissions/accepted-students",
+        "id": "outcomes-report",
+        "title": "Review admissions outcomes",
+        "path": "/operations/admissions/outcomes-report",
+        "detailRoutes": ["/operations/admissions/accepted-students"],
         "steps": [
-          "Open Accepted students under Admissions. Search by name, application number or registration number.",
-          "Filter by academic unit, programme and intake. Open the application number to review the case.",
-          "If you have export access, select Download accepted students for all matching pages, up to 5,000 students."
+          "Open Outcomes report under Admissions. Search by name, application number or registration number.",
+          "Filter by academic unit and intake. Select a programme for its own decisions, or leave All programmes for the overall application outcome.",
+          "Choose Accepted or Rejected, then download all matching pages as CSV, Excel or PDF."
         ],
-        "outcome": "The list includes accepted offers and those already converted to student records."
+        "outcome": "Accepted includes converted students. Rejected excludes reversed decisions and choices closed automatically."
       },
       {
         "id": "verification",

@@ -88,8 +88,8 @@ public class AdmissionsReportJobs {
                           job.id(),
                           problem instanceof ExportCapacityExceeded
                               ? problem.getMessage()
-                              : "Processing failed. Refresh the report or narrow the filters and try"
-                                  + " again.");
+                              : "Processing failed. Refresh the report or narrow the filters and"
+                                  + " try again.");
                     } finally {
                       submitted.remove(job.id());
                     }
@@ -114,7 +114,7 @@ public class AdmissionsReportJobs {
       AdmissionsReportCode code,
       UUID reportId,
       AdmissionsDetailedExportFormat format) {
-    if (code == AdmissionsReportCode.OFFER_LETTERS || format == AdmissionsDetailedExportFormat.CSV)
+    if (code == AdmissionsReportCode.OFFER_LETTERS)
       throw new IllegalArgumentException("Export format unavailable for this report.");
     var source = snapshots.status(reportId, owner, code);
     if (!source.state().equals("SUCCEEDED") || source.format() != null)
@@ -156,8 +156,14 @@ public class AdmissionsReportJobs {
     return schedule(job, () -> snapshots.saveFile(job.id(), details.export(query, format)));
   }
 
+  // Immediate list downloads load a bounded set of applications in one transaction.
+  static final int LIST_LIMIT = 5000;
+
   static void checkLimit(AdmissionsDetailedExportFormat format, long rows) {
-    int limit = format == AdmissionsDetailedExportFormat.PDF ? 5000 : 50000;
+    checkLimit(format == AdmissionsDetailedExportFormat.PDF ? LIST_LIMIT : 50000, rows);
+  }
+
+  static void checkLimit(int limit, long rows) {
     if (rows > limit)
       throw new ExportCapacityExceeded(
           "This format supports up to "

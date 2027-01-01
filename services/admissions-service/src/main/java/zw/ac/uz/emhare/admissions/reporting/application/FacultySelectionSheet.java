@@ -155,8 +155,6 @@ public class FacultySelectionSheet {
   }
 
   /** The printed list and the file name that names its programme, department and faculty. */
-  public record SelectionFile(byte[] content, String fileName) {}
-
   private static FacultySelectionPdf.Preference preference(AcademicReview review) {
     var path = FacultySelection.path(review);
     var choice = review.getProgrammeChoice();
@@ -169,7 +167,10 @@ public class FacultySelectionSheet {
   }
 
   @Transactional(isolation = Isolation.REPEATABLE_READ)
-  public SelectionFile pdf(CoreCurrentUserProfile profile, Map<String, String> params) {
+  public AdmissionsDetailedExport export(
+      CoreCurrentUserProfile profile,
+      Map<String, String> params,
+      AdmissionsDetailedExportFormat format) {
     var filter =
         cases.filtered(
             params.get("search"),
@@ -198,10 +199,14 @@ public class FacultySelectionSheet {
     if (query.getOrderList().isEmpty())
       query.orderBy(
           builder.desc(application.get("updatedAt")), builder.desc(application.get("id")));
-    var applications = entities.createQuery(query).setMaxResults(5001).getResultList();
+    var applications =
+        entities
+            .createQuery(query)
+            .setMaxResults(AdmissionsReportJobs.LIST_LIMIT + 1)
+            .getResultList();
     if (applications.isEmpty())
       throw new IllegalArgumentException("No applications match the selection list.");
-    AdmissionsReportJobs.checkLimit(AdmissionsDetailedExportFormat.PDF, applications.size());
+    AdmissionsReportJobs.checkLimit(AdmissionsReportJobs.LIST_LIMIT, applications.size());
     var ids = applications.stream().map(Application::getId).toList();
     var byApplication = selection.reviews(reviews, ids);
     var qualifications =
@@ -276,15 +281,60 @@ from sittings group by application_id
     if (unit == null && units.size() == 1) unit = units.iterator().next();
     try {
       var sheet = new FacultySelectionPdf(rows, ranks);
-      byte[] pdf = sheet.render(now, signatories.resolve(code.name(), now, unit));
       var fileName = sheet.fileName();
-      var job = snapshots.create("faculty-selection/" + profile.user().id(), code, "PDF");
+      var file =
+          format == AdmissionsDetailedExportFormat.PDF
+              ? new AdmissionsDetailedExport(
+                  sheet.render(now, signatories.resolve(code.name(), now, unit)),
+                  "application/pdf",
+                  fileName)
+              : spreadsheet(rows)
+                  .generate(fileName.substring(0, fileName.lastIndexOf('.')), format);
+      var job = snapshots.create("faculty-selection/" + profile.user().id(), code, format.name());
       snapshots.running(job.id());
-      snapshots.saveFile(job.id(), new AdmissionsDetailedExport(pdf, "application/pdf", fileName));
-      return new SelectionFile(pdf, fileName);
+      snapshots.saveFile(job.id(), file);
+      return file;
     } catch (IOException failure) {
       throw new IllegalStateException("Could not generate the selection sheet.", failure);
     }
+  }
+
+  private static AdmissionsSpreadsheet<FacultySelectionPdf.Row> spreadsheet(
+      List<FacultySelectionPdf.Row> rows) {
+    return new AdmissionsSpreadsheet<>(
+        "Faculty selection",
+        List.of(
+            "Application number",
+            "Applicant",
+            "Intake",
+            "Programmes",
+            "O Level",
+            "A Level",
+            "Other qualifications",
+            "Points",
+            "Decision (Y/N)"),
+        rows,
+        row ->
+            List.of(
+                row.number(),
+                row.applicant(),
+                row.intake(),
+                String.join(
+                    "\n",
+                    row.preferences().stream().map(FacultySelectionSheet::programmeLabel).toList()),
+                row.ordinary(),
+                row.advanced(),
+                row.other(),
+                row.points(),
+                ""));
+  }
+
+  private static String programmeLabel(FacultySelectionPdf.Preference preference) {
+    String unit =
+        preference.department().isBlank()
+            ? preference.faculty()
+            : preference.department() + " · " + preference.faculty();
+    return preference.rank() + ". " + preference.programme() + " · " + unit;
   }
 
   private static UUID id(Map<String, String> params, String key) {

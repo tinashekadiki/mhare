@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static zw.ac.uz.emhare.admissions.reporting.application.AdmissionsDetailedExportFormat.PDF;
 
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
@@ -60,6 +61,7 @@ import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient;
 import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.*;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.*;
+import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsDetailedExport;
 import zw.ac.uz.emhare.admissions.reporting.application.FacultySelectionSheet;
 import zw.ac.uz.emhare.common.web.ApplicantCategoryLookup;
 
@@ -1501,7 +1503,10 @@ class AdmissionsWorkflowTasksPostgresqlTest {
   }
 
   private AdmissionOffer acceptedFixture(OfferStatus status, String number) {
-    var review = academicReview(unit);
+    return acceptProgramme(academicReview(unit), status, number);
+  }
+
+  private AdmissionOffer acceptProgramme(AcademicReview review, OfferStatus status, String number) {
     var app = review.getApplication();
     var choice = review.getProgrammeChoice();
     var now = Instant.now();
@@ -1636,7 +1641,7 @@ class AdmissionsWorkflowTasksPostgresqlTest {
     try (var pdf = org.apache.pdfbox.Loader.loadPDF(bytes)) {
       assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf).replace("\n", ""))
           .contains(
-              "Accepted students", "R270001A", "R270002B", "Task programme", "Page 1 of 1", "CAT")
+              "Outcomes report", "R270001A", "R270002B", "Task programme", "Page 1 of 1", "CAT")
           .doesNotContain(
               "Decision (Y/N)",
               "R270003C",
@@ -1660,10 +1665,126 @@ class AdmissionsWorkflowTasksPostgresqlTest {
           .contains("Computing", "R270001A", "TASK26")
           .doesNotContain("R270002B");
     }
+    http.perform(
+            get(url).with(staffJwt()).param("sort", "acceptedAt").param("filter.acceptedAt", "20"))
+        .andExpect(jsonPath("$.totalElements").value(2));
     http.perform(get(url).with(staffJwt()).param("sort", "applicantNumber"))
         .andExpect(status().isBadRequest());
     http.perform(post(url + "/pdf").with(staffJwt()).param("search", "no matching case"))
         .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void rejectionIsSpecificToTheProgrammeEvenAfterConversionElsewhere() throws Exception {
+    String url = "/api/admissions/work-items/outcomes";
+    var fixture = recommendedRejection(true);
+    var application = fixture.application();
+    var first = fixture.rejectedChoice().getProgrammeId().toString();
+    var second = fixture.lowerChoice().getProgrammeId().toString();
+    when(coreIdentity.syncCurrentUser(any())).thenReturn(admissionsProfile());
+    workflow.decide(application.getId(), fixture.rejectedChoice().getId(), "REJECT", REASON, actor);
+    entityManager.flush();
+    var secondReview =
+        entityManager
+            .createQuery(
+                "from AcademicReview r where r.programmeChoice=:choice", AcademicReview.class)
+            .setParameter("choice", fixture.lowerChoice())
+            .getSingleResult();
+    acceptProgramme(secondReview, OfferStatus.CONVERTED, "R270005X");
+    http.perform(get(url).with(staffJwt()))
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.content[0].outcome").value("CONVERTED"));
+    http.perform(get(url).with(staffJwt()).param("programmeId", first).param("outcome", "REJECTED"))
+        .andExpect(jsonPath("$.content[0].programmeCode").value("FIRST"))
+        .andExpect(jsonPath("$.content[0].outcome").value("REJECTED"))
+        .andExpect(jsonPath("$.content[0].registrationNumber").doesNotExist());
+    http.perform(
+            get(url).with(staffJwt()).param("programmeId", second).param("outcome", "ACCEPTED"))
+        .andExpect(jsonPath("$.content[0].registrationNumber").value("R270005X"));
+    http.perform(
+            get(url).with(staffJwt()).param("programmeId", second).param("outcome", "REJECTED"))
+        .andExpect(jsonPath("$.totalElements").value(0));
+    var rejectedFile =
+        http.perform(
+                post(url + "/csv")
+                    .with(staffJwt())
+                    .param("programmeId", first)
+                    .param("outcome", "REJECTED"))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    assertThat(rejectedFile)
+        .contains("Rejected", "FIRST", application.getApplicationNumber())
+        .doesNotContain("LOWER", "R270005X", "Converted");
+  }
+
+  @Test
+  void outcomesGroupAcceptedAndConvertedAndRestrictDownloadsToTheFinalState() throws Exception {
+    String url = "/api/admissions/work-items/outcomes";
+    acceptedFixture(OfferStatus.ACCEPTED, "R270001A");
+    acceptedFixture(OfferStatus.CONVERTED, "R270002B");
+    acceptedFixture(OfferStatus.DECLINED, "R270003C");
+    var fixture = recommendedRejection(false);
+    var application = fixture.application();
+    when(coreIdentity.syncCurrentUser(any())).thenReturn(admissionsProfile());
+    http.perform(get(url).with(staffJwt()).param("outcome", "REJECTED"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(0));
+    workflow.decide(application.getId(), fixture.rejectedChoice().getId(), "REJECT", REASON, actor);
+    entityManager.flush();
+    http.perform(get(url).with(staffJwt())).andExpect(jsonPath("$.totalElements").value(3));
+    http.perform(get(url).with(staffJwt()).param("outcome", "ACCEPTED"))
+        .andExpect(jsonPath("$.totalElements").value(2));
+    http.perform(get(url).with(staffJwt()).param("outcome", "OFFERED"))
+        .andExpect(status().isBadRequest());
+    http.perform(
+            get(url)
+                .with(staffJwt())
+                .param("outcome", "REJECTED")
+                .param("programmeId", fixture.rejectedChoice().getProgrammeId().toString())
+                .param("academicUnitId", unit.toString())
+                .param("intakeId", application.getIntakeId().toString()))
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.content[0].outcome").value("REJECTED"))
+        .andExpect(jsonPath("$.content[0].outcomeDate").isNotEmpty());
+    var csv =
+        http.perform(
+                post(url + "/csv").with(staffJwt()).param("outcome", "ACCEPTED").param("size", "1"))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse();
+    assertThat(csv.getContentType()).startsWith("text/csv");
+    assertThat(csv.getContentAsString())
+        .contains("R270001A", "R270002B", "Converted")
+        .doesNotContain("R270003C", application.getApplicationNumber());
+    var excel =
+        http.perform(post(url + "/xlsx").with(staffJwt()).param("outcome", "REJECTED"))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse();
+    try (var book =
+        new org.apache.poi.xssf.usermodel.XSSFWorkbook(
+            new java.io.ByteArrayInputStream(excel.getContentAsByteArray()))) {
+      var sheet = book.getSheetAt(0);
+      assertThat(sheet.getLastRowNum()).isEqualTo(1);
+      assertThat(sheet.getRow(1).getCell(1).getStringCellValue())
+          .isEqualTo(application.getApplicationNumber());
+    }
+    var pdf =
+        http.perform(post(url + "/pdf").with(staffJwt()).param("outcome", "REJECTED"))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse();
+    try (var doc = org.apache.pdfbox.Loader.loadPDF(pdf.getContentAsByteArray())) {
+      assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(doc).replace("\n", ""))
+          .contains("Rejected", application.getApplicationNumber())
+          .doesNotContain("R270001A");
+    }
+    http.perform(
+            post(url + "/xlsx")
+                .with(jwt().authorities(new SimpleGrantedAuthority("PERM_ADMISSIONS_CASE_READ"))))
+        .andExpect(status().isForbidden());
   }
 
   @Test
@@ -1698,7 +1819,7 @@ class AdmissionsWorkflowTasksPostgresqlTest {
     entityManager.flush();
     var central = admissionsProfile();
     var faculty = academicProfile(actor, unit);
-    var all = selectionSheet.pdf(central, Map.of());
+    var all = selectionSheet.export(central, Map.of(), PDF);
     java.nio.file.Files.write(
         java.nio.file.Path.of("target/faculty-selection-concurrent.pdf"), all.content());
     assertThat(selectionText(all))
@@ -1707,14 +1828,16 @@ class AdmissionsWorkflowTasksPostgresqlTest {
         .containsOnlyOnce("Decision")
         .containsSubsequence("1. AEROV", "2. BEDHSMPA", "3. BEDMWK")
         .doesNotContainIgnoringCase("rejected");
-    assertThat(selectionText(selectionSheet.pdf(faculty, Map.of())))
+    assertThat(selectionText(selectionSheet.export(faculty, Map.of(), PDF)))
         .containsOnlyOnce("Task Applicant")
         .containsSubsequence("2. BEDHSMPA", "3. BEDMWK")
         .doesNotContain("AEROV");
-    assertThat(selectionText(selectionSheet.pdf(central, Map.of("choiceRanks", "1,3"))))
+    assertThat(selectionText(selectionSheet.export(central, Map.of("choiceRanks", "1,3"), PDF)))
         .containsSubsequence("1. AEROV", "3. BEDMWK")
         .doesNotContain("BEDHSMPA");
-    assertThat(selectionText(selectionSheet.pdf(faculty, Map.of("filter.programmeName", "bedmwk"))))
+    assertThat(
+            selectionText(
+                selectionSheet.export(faculty, Map.of("filter.programmeName", "bedmwk"), PDF)))
         .contains("BEDMWK")
         .doesNotContain("AEROV", "BEDHSMPA");
     when(coreIdentity.syncCurrentUser(any())).thenReturn(faculty);
@@ -1744,7 +1867,7 @@ class AdmissionsWorkflowTasksPostgresqlTest {
         .andExpect(jsonPath("$.totalElements").value(0));
   }
 
-  private String selectionText(FacultySelectionSheet.SelectionFile file) throws Exception {
+  private String selectionText(AdmissionsDetailedExport file) throws Exception {
     try (var pdf = org.apache.pdfbox.Loader.loadPDF(file.content())) {
       return new org.apache.pdfbox.text.PDFTextStripper().getText(pdf).replace("\n", "");
     }
@@ -1815,6 +1938,16 @@ class AdmissionsWorkflowTasksPostgresqlTest {
         .andExpect(jsonPath("$.totalElements").value(1))
         .andExpect(jsonPath("$.content[0].applicantNumber").doesNotExist())
         .andExpect(jsonPath("$.content[0].choiceRank").value(1));
+    var spreadsheet =
+        http.perform(post(url + "/csv").with(staffJwt()).param("academicUnitId", school.toString()))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    assertThat(spreadsheet)
+        .contains(
+            "Computing · Faculty", "English C (72.5)", "English A (72.5)", "Mathematics A (0)")
+        .doesNotContain("A793526", other.getApplication().getApplicationNumber());
     var bytes =
         http.perform(
                 post(url + "/pdf")
@@ -2257,6 +2390,29 @@ class AdmissionsWorkflowTasksPostgresqlTest {
                 .param("programmeId", preferences.get(0).getProgrammeId().toString())
                 .param("choiceRanks", "2"))
         .andExpect(status().isBadRequest());
+    for (var extension : List.of("csv", "xlsx")) {
+      var file =
+          http.perform(
+                  post("/api/admissions/work-items/selection/" + extension)
+                      .with(staffJwt())
+                      .param("choiceRanks", "1"))
+              .andExpect(status().isOk())
+              .andExpect(
+                  header()
+                      .string(
+                          "Content-Disposition",
+                          org.hamcrest.Matchers.containsString("Choice 1." + extension)))
+              .andReturn()
+              .getResponse();
+      if (extension.equals("csv"))
+        assertThat(file.getContentAsString()).contains("Computing 1").doesNotContain("Computing 2");
+      else
+        try (var workbook =
+            new org.apache.poi.xssf.usermodel.XSSFWorkbook(
+                new java.io.ByteArrayInputStream(file.getContentAsByteArray()))) {
+          assertThat(workbook.getSheetAt(0).getLastRowNum()).isEqualTo(1);
+        }
+    }
     // ADR-0035: rank is advisory, so the programmes are decided out of order.
     for (var choice : List.of(preferences.get(2), preferences.get(0), preferences.get(1))) {
       var rank = choice.getChoiceRank();
@@ -2277,9 +2433,32 @@ class AdmissionsWorkflowTasksPostgresqlTest {
       }
       workflow.recommend(applicant.getId(), choice.getId(), "RECOMMEND_REJECT", REASON, staff);
       workflow.decide(applicant.getId(), choice.getId(), "REJECT", REASON, actor);
-      if (rank != 2)
+      entityManager.flush();
+      when(coreIdentity.syncCurrentUser(any())).thenReturn(admissionsProfile());
+      http.perform(
+              get("/api/admissions/work-items/outcomes")
+                  .with(staffJwt())
+                  .param("programmeId", choice.getProgrammeId().toString())
+                  .param("outcome", "REJECTED"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.totalElements").value(1))
+          .andExpect(jsonPath("$.content[0].programmeCode").value("CS" + rank));
+      if (rank != 2) {
         assertThat(applicant.getStatus()).isEqualTo(ApplicationStatus.UNDER_ACADEMIC_REVIEW);
+        http.perform(get("/api/admissions/work-items/outcomes").with(staffJwt()))
+            .andExpect(jsonPath("$.totalElements").value(0));
+      }
+      when(coreIdentity.syncCurrentUser(any())).thenReturn(staff);
     }
+    when(coreIdentity.syncCurrentUser(any())).thenReturn(admissionsProfile());
+    http.perform(
+            get("/api/admissions/work-items/outcomes")
+                .with(staffJwt())
+                .param("outcome", "REJECTED"))
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(
+            jsonPath("$.content[0].programmeName")
+                .value(org.hamcrest.Matchers.containsString("Computing 2")));
     assertThat(applicant.getStatus()).isEqualTo(ApplicationStatus.REJECTED);
     assertThat(workItems.list(null, null, null, null, null, null, null, 0, 10, staff).content())
         .isEmpty();
@@ -2637,7 +2816,7 @@ class AdmissionsWorkflowTasksPostgresqlTest {
   }
 
   @Test
-  void reversalReopensAFinallyRejectedApplication() {
+  void reversalReopensAFinallyRejectedApplication() throws Exception {
     RejectionFixture fixture = recommendedRejection(false);
     Application rejectedCase = fixture.application();
     when(academicSetup.getProgrammeHierarchy(fixture.rejectedChoice().getProgrammeId()))
@@ -2650,6 +2829,13 @@ class AdmissionsWorkflowTasksPostgresqlTest {
         rejectedCase.getId(), fixture.rejectedChoice().getId(), "Appeal upheld by Senate.", actor);
     entityManager.flush();
 
+    when(coreIdentity.syncCurrentUser(any())).thenReturn(admissionsProfile());
+    http.perform(
+            get("/api/admissions/work-items/outcomes")
+                .with(staffJwt())
+                .param("programmeId", fixture.rejectedChoice().getProgrammeId().toString())
+                .param("outcome", "REJECTED"))
+        .andExpect(jsonPath("$.totalElements").value(0));
     assertThat(rejectedCase.getStatus()).isEqualTo(ApplicationStatus.UNDER_ACADEMIC_REVIEW);
     assertThat(fixture.rejectedChoice().getChoiceStatus())
         .isEqualTo(ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);

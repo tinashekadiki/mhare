@@ -90,8 +90,8 @@ public class AdmissionsReportController {
   private static Set<String> allowedFormats(Authentication auth) {
     var grants = auth.getAuthorities().stream().map(grant -> grant.getAuthority()).toList();
     if (grants.contains("PERM_ADMISSIONS_APPLICATION_REVIEW"))
-      return Set.of("PDF", "XLSX", "D_PDF", "D_XLSX", "D_CSV");
-    if (grants.contains("PERM_ADMISSIONS_REPORT_EXPORT")) return Set.of("PDF", "XLSX");
+      return Set.of("CSV", "PDF", "XLSX", "D_PDF", "D_XLSX", "D_CSV");
+    if (grants.contains("PERM_ADMISSIONS_REPORT_EXPORT")) return Set.of("CSV", "PDF", "XLSX");
     return Set.of();
   }
 

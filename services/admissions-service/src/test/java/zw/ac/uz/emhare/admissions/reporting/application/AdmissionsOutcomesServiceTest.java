@@ -8,17 +8,18 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Test;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.*;
-import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.AcceptedStudentsRegister;
-import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.AcceptedStudentsRegister.*;
+import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.AdmissionsOutcomesRegister;
+import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.AdmissionsOutcomesRegister.*;
 import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.AdmissionsReportSnapshots;
 
 /**
  * @author Tinashe K
  */
-class AcceptedStudentsServiceTest {
-  private final AcceptedStudentsRegister register = mock(AcceptedStudentsRegister.class);
+class AdmissionsOutcomesServiceTest {
+  private final AdmissionsOutcomesRegister register = mock(AdmissionsOutcomesRegister.class);
   private final AdmissionsReportSnapshots snapshots = mock(AdmissionsReportSnapshots.class);
-  private final AcceptedStudentsService service = new AcceptedStudentsService(register, snapshots);
+  private final AdmissionsOutcomesService service =
+      new AdmissionsOutcomesService(register, snapshots);
   private final UUID actor = UUID.randomUUID();
   private final CoreCurrentUserProfile profile =
       new CoreCurrentUserProfile(
@@ -31,18 +32,19 @@ class AcceptedStudentsServiceTest {
 
   @Test
   void refusesAnOversizedRegisterRatherThanTruncating() {
-    when(register.students(Map.of(), 5001, 0)).thenReturn(new Page(List.of(), 5001));
-    assertThatThrownBy(() -> service.pdf(profile, Map.of()))
+    when(register.outcomes(Map.of(), 5001, 0)).thenReturn(new Page(List.of(), 5001));
+    assertThatThrownBy(
+            () -> service.export(profile, Map.of(), AdmissionsDetailedExportFormat.PDF).content())
         .isInstanceOf(AdmissionsReportJobs.ExportCapacityExceeded.class);
     verifyNoInteractions(snapshots);
   }
 
   @Test
   void storesTheWholeLandscapeRegisterWithPageNumbersAndWrappedRows() throws Exception {
-    var students = new ArrayList<Student>();
+    var students = new ArrayList<Outcome>();
     for (int index = 1; index <= 70; index++) {
       students.add(
-          new Student(
+          new Outcome(
               UUID.randomUUID(),
               "Tendai Example",
               "APP-" + index,
@@ -51,20 +53,22 @@ class AcceptedStudentsServiceTest {
               "FEB27",
               "Undergraduate",
               "HCS",
-              "Computer Science and Artificial Intelligence with a specialisation in Information Systems",
+              "Computer Science and Artificial Intelligence with a specialisation in Information"
+                  + " Systems",
               null,
               "ACCEPTED",
-              "Computing"));
+              "Computing",
+              "HCS · Computer Science and Artificial Intelligence with a specialisation in"
+                  + " Information Systems"));
     }
-    when(register.students(Map.of(), 5001, 0)).thenReturn(new Page(students, students.size()));
+    when(register.outcomes(Map.of(), 5001, 0)).thenReturn(new Page(students, students.size()));
     UUID job = UUID.randomUUID();
-    when(snapshots.create(
-            "accepted-students/" + actor, AdmissionsReportCode.APPLICANT_REGISTERS, "PDF"))
+    when(snapshots.create("outcomes/" + actor, AdmissionsReportCode.APPLICANT_REGISTERS, "PDF"))
         .thenReturn(new AdmissionsReportSnapshots.Job(job, "QUEUED", "PDF", null));
-    byte[] bytes = service.pdf(profile, Map.of());
+    byte[] bytes = service.export(profile, Map.of(), AdmissionsDetailedExportFormat.PDF).content();
     verify(snapshots)
         .saveFile(
-            job, new AdmissionsDetailedExport(bytes, "application/pdf", "accepted-students.pdf"));
+            job, new AdmissionsDetailedExport(bytes, "application/pdf", "outcomes-report.pdf"));
     try (var pdf = Loader.loadPDF(bytes)) {
       int count = pdf.getNumberOfPages();
       assertThat(count).isGreaterThan(1);

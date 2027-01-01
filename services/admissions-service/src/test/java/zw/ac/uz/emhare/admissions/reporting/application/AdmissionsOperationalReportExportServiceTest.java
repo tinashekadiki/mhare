@@ -191,7 +191,8 @@ class AdmissionsOperationalReportExportServiceTest {
                 new AdmissionsOperationalReport.ChartPoint("HCS", 6, "Programme choices"),
                 new AdmissionsOperationalReport.ChartPoint("HACCN", 6, "Programme choices")),
             List.of(
-                "Applications and applicants are distinct. Choice counts include every ranked Programme choice."));
+                "Applications and applicants are distinct. Choice counts include every ranked"
+                    + " Programme choice."));
     when(reportService.generate(
             AdmissionsReportCode.APPLICATION_DEMAND, AdmissionsPipelineReportQuery.empty()))
         .thenReturn(demand);
@@ -407,29 +408,14 @@ class AdmissionsOperationalReportExportServiceTest {
   }
 
   @Test
-  void rejectsCsvEvenWhenAReportDefinitionAccidentallyAdvertisesIt() {
-    AdmissionsReportDefinition definition =
-        new AdmissionsReportDefinition(
-            AdmissionsReportCode.EXECUTIVE_STATISTICS,
-            "Executive",
-            "Executive",
-            "Test",
-            List.of("CSV"),
-            List.of());
-    when(reportService.generate(
-            AdmissionsReportCode.EXECUTIVE_STATISTICS, AdmissionsPipelineReportQuery.empty()))
-        .thenReturn(
-            new AdmissionsOperationalReport(
-                definition, GENERATED_AT, List.of(), List.of(), List.of(), List.of(), List.of()));
-
-    assertThatThrownBy(
-            () ->
-                exportService.export(
-                    AdmissionsReportCode.EXECUTIVE_STATISTICS,
-                    AdmissionsPipelineReportQuery.empty(),
-                    AdmissionsDetailedExportFormat.CSV))
-        .isInstanceOf(IllegalArgumentException.class)
-        .hasMessage("CSV is not enabled for this report family.");
+  void csvEscapesQuotesAndProtectsFormulaLikeValues() {
+    var file =
+        exportService.render(
+            report(AdmissionsReportCode.EXECUTIVE_STATISTICS, "=a,\"b\"", "1"),
+            AdmissionsDetailedExportFormat.CSV,
+            AdmissionsPipelineReportQuery.empty());
+    assertThat(new String(file.content(), java.nio.charset.StandardCharsets.UTF_8))
+        .contains("\"Name\",\"Count\"", "\"'=a,\"\"b\"\"\",\"1\"");
   }
 
   private static AdmissionsOperationalReport report(AdmissionsReportCode code, String... values) {
