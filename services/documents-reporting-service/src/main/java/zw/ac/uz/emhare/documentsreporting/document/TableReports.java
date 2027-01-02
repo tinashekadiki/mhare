@@ -230,6 +230,9 @@ final class TableReports {
       }
       return columns.stream().map(ModuleReportService::label).toList();
     }
+    // The lifecycle queue accepts only pagination. Match its safe projected fields here.
+    String localSearch =
+        entry == entries.get("table-pendingLifecycle") ? query.remove("search") : null;
     query.put("size", "100");
     long expected = -1, read = 0;
     var ids = new HashSet<String>();
@@ -262,7 +265,10 @@ final class TableReports {
         var row = columns.stream().map(k -> item.path(k).asString("")).toList();
         if (row.stream().allMatch(String::isBlank))
           throw new IllegalStateException("Missing register columns");
-        rows.add(row);
+        if (localSearch == null
+            || String.join(" ", row)
+                .toLowerCase(Locale.ROOT)
+                .contains(localSearch.toLowerCase(Locale.ROOT))) rows.add(row);
       }
       if (read == expected) break;
       if (items.isEmpty() || read > expected)

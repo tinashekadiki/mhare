@@ -150,6 +150,42 @@ class TableReportTest {
   }
 
   @Test
+  void staffCollectionsKeepTheirOwnerAndRequesterPermissions() {
+    var amendmentReader =
+        new TestingAuthenticationToken("assessor", null, "PERM_ASSESSMENT_RESULTS_AMENDMENT_READ");
+    assertThat(reports.tables(amendmentReader))
+        .containsKey("table-markAmendments")
+        .doesNotContainKeys(
+            "table-batches",
+            "table-grading",
+            "table-decisions",
+            "table-rules",
+            "table-assessmentOfferings");
+    assertThat(TableReports.entries.get("table-markAmendments").path())
+        .isEqualTo("assessment-results/registers/amendments");
+    var officer =
+        new TestingAuthenticationToken("registrar", null, "PERM_STUDENT_RECORDS_AMENDMENT_APPROVE");
+    assertThat(reports.tables(officer))
+        .containsKey("table-registrationAmendments")
+        .doesNotContainKeys(
+            "table-programmeTransfers",
+            "table-pendingLifecycle",
+            "table-invigilationRooms",
+            "table-examIncidents");
+    assertThat(
+            rows(
+                "pendingLifecycle",
+                Map.of("search", "REg123"),
+                """
+        {"content":[{"studentNumber":"REG123"},{"studentNumber":"REG555"}],"totalElements":2}
+        """))
+        .hasSize(1)
+        .first()
+        .asList()
+        .contains("REG123");
+  }
+
+  @Test
   void catalogueAndOwnerContracts() {
     var options = reports.tables(actor);
     assertThat(options).containsKey("table-exchangeRates").doesNotContainKey("table-users");

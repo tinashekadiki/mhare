@@ -166,3 +166,24 @@ channels;Delivery channels;channel mode provider sender;EMAIL
 qualificationResults;Qualification results;subjectNameSnapshot grade mark points resultStatus;{recordId}
 [finance;finance;FINANCE_FEE_CATALOGUE_READ FINANCE_BILLING_READ FINANCE_COLLECTIONS_READ;dashboard/finance]
 financeQueues;Finance work queues;label value;fee-catalogues/counts
+[assessment-results;results/registers;ASSESSMENT_RESULTS_GRADING_READ;grading-schemes]
+grading;Grading schemes;code name schemeVersion status
+[assessment-results;assessment-results/registers;ASSESSMENT_RESULTS_OFFERING_READ;assessment-schemes]
+assessmentOfferings;Assessment offerings;academicPeriodCode moduleCode moduleName rosterCount status;offerings
+[assessment-results;assessment-results/registers;ASSESSMENT_RESULTS_AMENDMENT_READ;assessment-amendments]
+markAmendments;Mark amendments;requestedAt originalScore proposedScore reason status decisionReason;amendments
+[assessment-results;results/registers;ASSESSMENT_RESULTS_BATCH_READ;result-batches]
+batches;Result batches;batchNumber academicPeriodCode moduleCode moduleName resultCount status
+[assessment-results;results/progression/registers;ASSESSMENT_RESULTS_RULE_SET_READ;progression-rules]
+rules;Progression rules;ruleCode ruleName ruleVersion programmePeriodNumber status
+[assessment-results;results/progression/registers;ASSESSMENT_RESULTS_DECISION_READ;progression-decisions]
+decisions;Progression decisions;decisionNumber studentNumber academicPeriodCode weightedAverage decisionLabel status
+[student-records;student-records;STUDENT_RECORDS_AMENDMENT_REQUEST|STUDENT_RECORDS_AMENDMENT_APPROVE;registration-changes]
+registrationAmendments;Registration amendments;registrationNumber amendmentNumber reason status requestedAt;registration-amendments
+[student-records;student-records;STUDENT_RECORDS_TRANSFER_READ;registration-changes]
+programmeTransfers;Programme transfers;studentNumber sourceProgrammeCode targetProgrammeCode effectiveDate transferKind status;programme-transfers
+[student-records;student-records/students;STUDENT_RECORDS_LIFECYCLE_APPROVE;students]
+pendingLifecycle;Pending lifecycle decisions;studentNumber studentName requestType requestedStatus requestedStudentType requestStatus;lifecycle-requests/pending
+[exams-timetabling;exams/invigilation/registers;EXAMS_INVIGILATION_READ;exam-invigilation]
+invigilationRooms;Invigilation rooms;runNumber moduleCode moduleName venueCode venueName scheduledStartsAt allocatedCandidateCount;rooms
+examIncidents;Exam incidents;incidentNumber studentNumber incidentType severity occurredAt status;incidents
