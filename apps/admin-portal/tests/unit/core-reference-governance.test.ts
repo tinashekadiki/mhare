@@ -516,16 +516,24 @@ describe("Core reference and access governance", () => {
           groupPath: null,
           scopeType: "INSTITUTION",
         },
+        {
+          roleName: "Registry reviewer",
+          permissionName: "Read applications",
+          groupPath: "/registry",
+          scopeType: "INSTITUTION",
+        },
       ],
       conflicts: [],
     });
     await clickButton(wrapper, "Edit profile");
-    expect(wrapper.text()).toContain("Admissions Officer");
+    expect(wrapper.text()).toContain("Registry reviewer");
+    expect(wrapper.text()).not.toContain("Admissions Officer");
     const editor = wrapper.getComponent({ name: "EmhareUserAssignments" });
     expect(editor.props("showEmpty")).toBe(false);
     const changes = { invalid: false, selections: [], removals: ["direct-id"] };
     editor.vm.$emit("change", changes);
     await clickButton(wrapper, "Effective access");
+    expect(wrapper.text()).toContain("Admissions Officer");
     expect(wrapper.text()).toContain("Dispatch admission offers");
     expect((wrapper.vm as any).pendingRoles).toEqual(changes);
     expect(wrapper.text()).toContain("Roles");
