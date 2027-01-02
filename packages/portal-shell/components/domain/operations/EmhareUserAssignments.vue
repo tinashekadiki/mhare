@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Author: Tinashe K
 import { computed, nextTick, ref, watch } from "vue";
+import EmhareInfoTip from "../../actions/EmhareInfoTip.vue";
 import EmhareRemoteSelect from "../../forms/EmhareRemoteSelect.vue";
 import { registerRecordsById, requestRegisterPage } from "../../../utils/register-page";
 import {
@@ -237,8 +238,6 @@ function status(row: Row) {
   if (row.mode === "remove") return "To remove";
   if (row.mode === "edit") return "Unsaved";
   const item = row.original!;
-  if (item.pendingAction === "REVOKE_ASSIGNMENT") return "Removal pending";
-  if (item.pendingAction === "EDIT_ASSIGNMENT") return "Edit pending";
   if (item.status === "PENDING_APPROVAL") return "Pending approval";
   if (item.status === "ACTIVE") {
     if (Date.parse(item.startsAt) > Date.now()) return "Scheduled";
@@ -248,7 +247,11 @@ function status(row: Row) {
   return item.status === "REVOKED" ? "Revoked" : "Rejected";
 }
 function canRemove(row: Row) {
-  return row.mode === "view" && ["Active", "Scheduled"].includes(status(row));
+  return (
+    row.mode === "view" &&
+    !row.original?.pendingAction &&
+    ["Active", "Scheduled"].includes(status(row))
+  );
 }
 const removableRows = computed(() => rows.value.filter(canRemove));
 async function removeAll() {
@@ -269,14 +272,14 @@ async function removeAll() {
   <section
     ref="panel"
     class="emhare-panel assignment-panel min-w-0"
-    aria-label="Manage direct assignments"
+    aria-label="Direct assignments"
   >
     <div class="flex flex-wrap items-center gap-3 p-4">
       <span class="emhare-icon-tile size-9"
         ><UIcon name="i-lucide-shield-check" class="size-5"
       /></span>
       <div class="min-w-0 flex-1 basis-56">
-        <h2 class="text-base font-semibold text-emhare-ink">Manage direct assignments</h2>
+        <h2 class="text-base font-semibold text-emhare-ink">Direct assignments</h2>
         <p v-if="changed.length" class="text-sm text-muted">
           Save changes to submit role updates for approval.
         </p>
@@ -417,6 +420,24 @@ async function removeAll() {
           >
         </div>
         <div role="cell" class="flex flex-wrap items-center gap-1">
+          <div
+            v-if="
+              row.original?.pendingAction === 'REVOKE_ASSIGNMENT' ||
+              row.original?.pendingAction === 'EDIT_ASSIGNMENT'
+            "
+            class="flex items-center gap-1 text-xs text-muted"
+          >
+            <span
+              >{{
+                row.original.pendingAction === "REVOKE_ASSIGNMENT" ? "Removal" : "Edit"
+              }}
+              awaiting approval</span
+            >
+            <EmhareInfoTip
+              label="About role approval"
+              text="Saving submits a request. A reviewer must approve the change in Roles &amp; Permissions → Approvals."
+            />
+          </div>
           <UButton
             v-if="row.mode === 'edit' && !row.original && !issue(row)"
             label="Preview"

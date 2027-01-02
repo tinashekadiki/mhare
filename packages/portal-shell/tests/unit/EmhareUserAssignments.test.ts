@@ -33,6 +33,7 @@ async function setup(items: any[] = [role], fail = false, confirmAction = vi.fn(
           template: '<button :disabled="disabled">{{label}}</button>',
         },
         UIcon: true,
+        EmhareInfoTip: true,
         EmhareRemoteSelect: true,
       },
     },
@@ -100,10 +101,10 @@ it("shows pending, inactive and scheduled assignments without edit actions", asy
     { ...role, id: "g", endsAt: "2021-01-01" },
   ]);
   for (const label of [
-    "Removal pending",
+    "Removal awaiting approval",
     "Institution-wide",
     "Own records",
-    "Edit pending",
+    "Edit awaiting approval",
     "Pending approval",
     "Academic unit unavailable",
     "Revoked",
@@ -283,4 +284,22 @@ it("confirms bulk removal, skips pending and past assignments and allows undo", 
   await click("Undo");
   expect(state().removals).toEqual([]);
   expect(state().originalRemovals).toEqual(["officer"]);
+});
+
+it("shows the assignment status alongside removal requests and prevents repeat submissions", async () => {
+  const { wrapper, state } = await setup([
+    { ...role, pendingAction: "REVOKE_ASSIGNMENT" },
+    { ...role, id: "future", startsAt: "2099-01-01", pendingAction: "REVOKE_ASSIGNMENT" },
+    { ...role, id: "past", endsAt: "2021-01-01", pendingAction: "REVOKE_ASSIGNMENT" },
+  ]);
+  const rows = wrapper.findAll('[role="row"]').slice(1);
+  for (const [index, label] of ["Active", "Scheduled", "Expired"].entries()) {
+    expect(rows[index]!.text()).toContain(label);
+    expect(rows[index]!.text()).toContain("Removal awaiting approval");
+    expect(rows[index]!.find("button").exists()).toBe(false);
+  }
+  expect(rows[0]!.getComponent({ name: "EmhareInfoTip" }).props("text")).toContain(
+    "Roles & Permissions",
+  );
+  expect(state().removals).toEqual([]);
 });
