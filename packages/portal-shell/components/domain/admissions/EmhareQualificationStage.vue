@@ -10,6 +10,7 @@ import {
   bestThree,
   blankSubject,
   effectiveRows,
+  excludedSubjectIds,
   schoolReady,
   subjectRows,
   type QualificationDraft,
@@ -266,7 +267,7 @@ function removeRow(index: number) {
                 type="searchable-select"
                 label="Subject"
                 resource="/api/admissions/lookups/subjects"
-                :params="{ level: draft.kind }"
+                :params="{ level: draft.kind, excludeIds: excludedSubjectIds(effective, index) }"
                 :disabled="locked"
                 @selected="row.subjectName = $event?.name ?? ''"
               />

@@ -31,7 +31,8 @@ function render() {
     global: {
       stubs: {
         EmhareFormField: defineComponent({
-          props: ["label", "modelValue", "disabled"],
+          name: "EmhareFormField",
+          props: ["label", "modelValue", "disabled", "params"],
           emits: ["update:modelValue"],
           template:
             '<input :aria-label="label" :value="modelValue" :disabled="disabled" @input="$emit(\'update:modelValue\',$event.target.value)" />',
@@ -105,6 +106,21 @@ describe("staff-assisted draft entry", () => {
         },
       },
     );
+  });
+  it("excludes saved subjects from added rows and retains the current choice", async () => {
+    const wrapper = render();
+    await wrapper.findAll("button")[1]!.trigger("click");
+    await wrapper.get('[aria-label="Qualification record"]').setValue("sitting");
+    await wrapper
+      .findAll("button")
+      .find((button) => button.text() === "Add subject")!
+      .trigger("click");
+    const fields = wrapper
+      .findAllComponents({ name: "EmhareFormField" })
+      .filter((field) => field.props("label") === "Subject");
+    expect(fields[1]!.props("params")).toEqual({ level: "O_LEVEL", excludeIds: "maths" });
+    await wrapper.findAll('[aria-label="Subject"]')[1]!.setValue("english");
+    expect(fields[0]!.props("params")).toEqual({ level: "O_LEVEL", excludeIds: "english" });
   });
   it("preserves failing grades, the sitting version and linked evidence without assigning A Level principal status to O Level results", async () => {
     const wrapper = render();

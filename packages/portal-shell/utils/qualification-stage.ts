@@ -126,6 +126,20 @@ export function effectiveRows(rows: SubjectRow[]) {
     return { ...row, examBodyId, yearWritten };
   });
 }
+type SubjectSelection = { subjectId: string; examBodyId?: string; yearWritten?: string };
+export function excludedSubjectIds(rows: SubjectSelection[], index: number) {
+  const current = rows[index]!;
+  return rows
+    .filter(
+      (row) =>
+        row.subjectId &&
+        row.subjectId !== current.subjectId &&
+        row.examBodyId === current.examBodyId &&
+        row.yearWritten === current.yearWritten,
+    )
+    .map((row) => row.subjectId)
+    .join(",");
+}
 export function bestThree(rows: SubjectRow[], grades: GradeOption[]) {
   const latest = new Map<string, SubjectRow & { points: number }>();
   for (const row of effectiveRows(rows)) {

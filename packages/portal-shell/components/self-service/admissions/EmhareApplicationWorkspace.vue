@@ -7,6 +7,7 @@ import {
 import EmhareQualificationStage from "@emhare/portal-shell/components/domain/admissions/EmhareQualificationStage.vue";
 import {
   entryOptions,
+  excludedSubjectIds,
   isQualificationStage,
   qualificationDraft,
   splitQualificationSections,
@@ -1726,14 +1727,6 @@ function addResultDraft() {
 function removeResultDraft(index: number) {
   if (resultForms.value.length === 1) return;
   resultForms.value.splice(index, 1);
-}
-
-function otherSubjectIds(index: number) {
-  return resultForms.value
-    .filter((_, i) => i !== index)
-    .map((row) => row.subjectId)
-    .filter(Boolean)
-    .join(",");
 }
 
 function qualificationEvidenceTypeCode() {
@@ -3709,7 +3702,7 @@ function formatStatus(value: string) {
                           resource="/api/admissions/lookups/subjects"
                           :params="{
                             level: activeSubjectCatalogueLevel,
-                            excludeIds: otherSubjectIds(resultIndex),
+                            excludeIds: excludedSubjectIds(resultForms, resultIndex),
                           }"
                           required
                           :error="fieldErrors['Subject']"

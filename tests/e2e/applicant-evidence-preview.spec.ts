@@ -607,9 +607,15 @@ test("a fourth A Level pass changes the best three and the declaration warning w
     examBodies: [board],
     countries: [{ id: "zw", name: "Zimbabwe", iso2Code: "ZW" }],
   })) {
-    await page.route("**/lookups/" + key + "?**", (route) =>
-      route.fulfill({ json: { items, totalElements: items.length } }),
-    );
+    await page.route("**/lookups/" + key + "?**", (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      const excluded = params.get("excludeIds")?.split(",");
+      const selected = params.get("ids")?.split(",");
+      const available = items.filter(
+        ({ id }) => !excluded?.includes(id) && (!selected || selected.includes(id)),
+      );
+      return route.fulfill({ json: { items: available, totalElements: available.length } });
+    });
   }
   await page.route("**/applications/draft/qualification-stage", (route) =>
     route.fulfill({ json: workspace }),
@@ -657,6 +663,19 @@ test("a fourth A Level pass changes the best three and the declaration warning w
   await page.getByRole("option", { name: "2023", exact: true }).click();
   await expect(boards.last()).toContainText("ZIMSEC");
   await expect(years.last()).toContainText("2023");
+  const subjectFields = page.getByRole("button", { name: "Subject", exact: true });
+  const english = page.getByRole("option").filter({ hasText: "English" });
+  await subjectFields.first().click();
+  await english.click();
+  await subjectFields.nth(1).click();
+  await expect(page.getByRole("option").filter({ hasText: "Mathematics" })).toBeVisible();
+  await expect(english).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await years.nth(1).click();
+  await page.getByRole("option", { name: "2022", exact: true }).click();
+  await subjectFields.nth(1).click();
+  await expect(english).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: /A Level/ }).click();
   await expect(page.getByRole("heading", { name: "A level Certificate(s)" })).toBeVisible();
@@ -669,6 +688,7 @@ test("a fourth A Level pass changes the best three and the declaration warning w
   await expect(field("Year")).toContainText("2025");
   await expect(field("Exam body")).toContainText("ZIMSEC");
   await field("Subject").click();
+  await expect(page.getByRole("option")).toHaveCount(1);
   await page.getByRole("option").filter({ hasText: "History" }).click();
   await field("Grade").click();
   await expect(page.getByRole("option", { name: "U", exact: true })).toHaveCount(0);

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { qualificationCertificateLabel } from "../../../utils/admissions-document-evidence";
+import { excludedSubjectIds } from "../../../utils/qualification-stage";
 import { validOptionalPhone } from "../../../utils/phone-number";
 import { registerRecordsById } from "../../../utils/register-page";
 import type { AmendmentProgrammeOption } from "../../../types/admissions";
@@ -295,7 +296,10 @@ async function save() {
               label="Subject"
               type="select"
               resource="/api/admissions/lookups/subjects"
-              :params="{ level: qualification.kind }"
+              :params="{
+                level: qualification.kind,
+                excludeIds: excludedSubjectIds(qualification.results, index),
+              }"
               required
             />
             <EmhareFormField

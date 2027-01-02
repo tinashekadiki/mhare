@@ -4,6 +4,7 @@ import {
   bestThree,
   blankSubject,
   effectiveRows,
+  excludedSubjectIds,
   qualificationDraft,
   stageRequest,
   splitQualificationSections,
@@ -66,6 +67,24 @@ describe("qualification stage", () => {
       ["two", "2022"],
       ["two", "2022"],
     ]);
+  });
+  it("excludes other selections in the inherited sitting and releases changed or removed subjects", () => {
+    const rows = effectiveRows([
+      subject("english", "A"),
+      blankSubject(),
+      subject("maths", "", "", ""),
+      subject("history", "A", "2024"),
+      subject("physics", "B", "2025", "cambridge"),
+    ]);
+    expect(excludedSubjectIds(rows, 1)).toBe("english,maths");
+    expect(excludedSubjectIds(rows, 0)).toBe("maths");
+    expect(excludedSubjectIds(rows, 3)).toBe("");
+    expect(excludedSubjectIds(rows, 4)).toBe("");
+    rows[0]!.subjectId = "biology";
+    rows.splice(2, 1);
+    expect(excludedSubjectIds(rows, 1)).toBe("biology");
+    rows[1]!.subjectId = "biology";
+    expect(excludedSubjectIds(rows, 1)).toBe("");
   });
   it("validates only entered rows, detects duplicate subjects and retains overrides", () => {
     const draft = qualificationDraft(workspace, "O_LEVEL");

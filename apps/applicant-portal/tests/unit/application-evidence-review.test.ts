@@ -1517,10 +1517,14 @@ describe("entry type qualification stages", () => {
     await emitField("Year", "2023");
     await emitField("Subject", "maths");
     await emitField("Grade", "A");
+    expect(field("Subject", 1).props("params")).toEqual({ level: "O_LEVEL", excludeIds: "maths" });
     await emitField("Subject", "english", 1);
     await emitField("Grade", "B", 1);
     await clickButton(wrapper, "Add subject");
     expect(field("Year", 5).props("modelValue")).toBe("2023");
+    expect(field("Subject", 5).props("params")).toMatchObject({ excludeIds: "maths,english" });
+    await emitField("Year", "2024", 5);
+    expect(field("Subject", 5).props("params")).toMatchObject({ excludeIds: "" });
     await clickButton(wrapper, "Save and next");
     expect(writes().at(-1)).toEqual([
       "/api/admissions/applications/application/qualification-stage",
