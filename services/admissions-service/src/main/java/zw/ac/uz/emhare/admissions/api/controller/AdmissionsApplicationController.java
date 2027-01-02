@@ -85,7 +85,10 @@ public class AdmissionsApplicationController {
     return applicantApplicationConfigurationService.getApplicantCategories();
   }
 
-  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
+  @RequiresPermission(
+      value = "ADMISSIONS_APPLICATION_REVIEW",
+      name = "Review applications",
+      scopes = {"INSTITUTION", "ACADEMIC_UNIT"})
   @GetMapping
   public List<ApplicationSummary> listApplications() {
     return admissionsApplicationService.listApplications();

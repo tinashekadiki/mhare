@@ -89,7 +89,10 @@ public class AdmissionsDocumentController {
         applicationId, applicantUserId, request.documentId(), request.requirementCode());
   }
 
-  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
+  @RequiresPermission(
+      value = "ADMISSIONS_APPLICATION_REVIEW",
+      name = "Review applications",
+      scopes = {"INSTITUTION", "ACADEMIC_UNIT"})
   @GetMapping("/applications/{applicationId}/documents")
   public ApplicationDocumentRegister staffRegister(@PathVariable UUID applicationId) {
     return documentService.staffRegister(applicationId);
@@ -105,7 +108,10 @@ public class AdmissionsDocumentController {
     return documentService.isCurrentResearchEvidence(applicationId, documentId);
   }
 
-  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
+  @RequiresPermission(
+      value = "ADMISSIONS_APPLICATION_REVIEW",
+      name = "Review applications",
+      scopes = {"INSTITUTION", "ACADEMIC_UNIT"})
   @GetMapping("/academic-units/{academicUnitId}/documents")
   public List<AcademicUnitApplicationDocumentEntry> academicUnitRegister(
       @PathVariable UUID academicUnitId) {

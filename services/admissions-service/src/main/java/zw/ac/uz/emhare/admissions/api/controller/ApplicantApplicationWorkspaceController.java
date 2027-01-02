@@ -124,7 +124,10 @@ public class ApplicantApplicationWorkspaceController {
         applicationId, currentUser(authentication).user().id(), documentId, qualificationLevel);
   }
 
-  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
+  @RequiresPermission(
+      value = "ADMISSIONS_APPLICATION_REVIEW",
+      name = "Review applications",
+      scopes = {"INSTITUTION", "ACADEMIC_UNIT"})
   @GetMapping("/applications/{applicationId}/workspace/staff")
   public ApplicationWorkspace staffWorkspace(@PathVariable("applicationId") UUID applicationId) {
     return workspaceService.staffWorkspace(applicationId);

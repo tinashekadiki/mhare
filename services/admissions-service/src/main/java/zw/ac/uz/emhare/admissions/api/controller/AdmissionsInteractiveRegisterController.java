@@ -45,7 +45,10 @@ public class AdmissionsInteractiveRegisterController {
     return register.offers(identity.syncCurrentUser(authentication).user().id(), params);
   }
 
-  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
+  @RequiresPermission(
+      value = "ADMISSIONS_APPLICATION_REVIEW",
+      name = "Review applications",
+      scopes = {"INSTITUTION", "ACADEMIC_UNIT"})
   @GetMapping("/registers/requirementSets")
   public Result<AdmissionRequirementSetSummary> requirements(
       @RequestParam Map<String, String> params) {

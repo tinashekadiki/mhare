@@ -298,7 +298,10 @@ public class AdmissionsReportController {
     return pipelineReportService.options(resource, params);
   }
 
-  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
+  @RequiresPermission(
+      value = "ADMISSIONS_APPLICATION_REVIEW",
+      name = "Review applications",
+      scopes = {"INSTITUTION", "ACADEMIC_UNIT"})
   @GetMapping("/pipeline-summary")
   public AdmissionsPipelineReportResponse pipelineSummary(
       @RequestParam(name = "intakeId", required = false) UUID intakeId,
@@ -312,7 +315,10 @@ public class AdmissionsReportController {
                 intakeId, programmeId, applicationTypeId, categoryCode, genderCode)));
   }
 
-  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
+  @RequiresPermission(
+      value = "ADMISSIONS_APPLICATION_REVIEW",
+      name = "Review applications",
+      scopes = {"INSTITUTION", "ACADEMIC_UNIT"})
   @PostMapping("/detailed-export/jobs")
   public ResponseEntity<Job> detailedExport(
       Authentication auth,

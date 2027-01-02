@@ -111,7 +111,10 @@ public class AdmissionsSelectionOfferController {
     workflowService.retireApplicationType(id, currentUser(authentication).user().id(), request);
   }
 
-  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
+  @RequiresPermission(
+      value = "ADMISSIONS_APPLICATION_REVIEW",
+      name = "Review applications",
+      scopes = {"INSTITUTION", "ACADEMIC_UNIT"})
   @GetMapping("/requirement-sets")
   public List<AdmissionRequirementSetSummary> requirementSets() {
     return workflowService.listRequirementSets();
@@ -201,7 +204,10 @@ public class AdmissionsSelectionOfferController {
     return workflowService.listSelectionRounds();
   }
 
-  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
+  @RequiresPermission(
+      value = "ADMISSIONS_APPLICATION_REVIEW",
+      name = "Review applications",
+      scopes = {"INSTITUTION", "ACADEMIC_UNIT"})
   @GetMapping("/selection-rounds/{selectionRoundId}/decisions")
   public List<SelectionDecisionSummary> selectionDecisions(
       @PathVariable("selectionRoundId") UUID selectionRoundId) {
@@ -252,7 +258,10 @@ public class AdmissionsSelectionOfferController {
         currentUser(authentication).user().id());
   }
 
-  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
+  @RequiresPermission(
+      value = "ADMISSIONS_APPLICATION_REVIEW",
+      name = "Review applications",
+      scopes = {"INSTITUTION", "ACADEMIC_UNIT"})
   @PostMapping("/offers/{offerId}/withdraw")
   public AdmissionOfferSummary withdrawOffer(
       Authentication authentication,
@@ -262,7 +271,10 @@ public class AdmissionsSelectionOfferController {
         offerId, request.reason(), currentUser(authentication).user().id());
   }
 
-  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
+  @RequiresPermission(
+      value = "ADMISSIONS_APPLICATION_REVIEW",
+      name = "Review applications",
+      scopes = {"INSTITUTION", "ACADEMIC_UNIT"})
   @PostMapping("/offers/{offerId}/expire")
   public AdmissionOfferSummary expireOffer(
       Authentication authentication, @PathVariable UUID offerId) {

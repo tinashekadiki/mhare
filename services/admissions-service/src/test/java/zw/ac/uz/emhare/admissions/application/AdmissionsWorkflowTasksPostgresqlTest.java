@@ -25,6 +25,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -2268,6 +2269,17 @@ class AdmissionsWorkflowTasksPostgresqlTest {
   }
 
   @Autowired zw.ac.uz.emhare.common.security.permission.PermissionManifestScanner scanner;
+
+  @Test
+  void academicUnitStaffCanKeepAllAdmissionsGrantsWhenEditingTheirRole() {
+    var scopes =
+        scanner.manifest().capabilities().stream()
+            .collect(Collectors.toMap(entry -> entry.code(), entry -> entry.allowedScopeTypes()));
+    assertThat(scopes.get("ADMISSIONS_APPLICATION_REVIEW"))
+        .containsExactlyInAnyOrder("INSTITUTION", "ACADEMIC_UNIT");
+    assertThat(scopes.get("ADMISSIONS_ACADEMIC_UNIT_RECOMMEND")).containsExactly("ACADEMIC_UNIT");
+    assertThat(scopes.get("ADMISSIONS_DECISION_MAKE")).contains("ACADEMIC_UNIT");
+  }
 
   @Test
   void publishesBothDecisionScopesWithoutReducingRisk() {

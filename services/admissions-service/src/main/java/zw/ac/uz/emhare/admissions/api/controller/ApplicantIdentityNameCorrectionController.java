@@ -70,7 +70,10 @@ public class ApplicantIdentityNameCorrectionController {
         request.reason());
   }
 
-  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
+  @RequiresPermission(
+      value = "ADMISSIONS_APPLICATION_REVIEW",
+      name = "Review applications",
+      scopes = {"INSTITUTION", "ACADEMIC_UNIT"})
   @PostMapping("/identity-name-corrections/{correctionId}/approve")
   public IdentityNameCorrectionSummary approve(
       Authentication authentication,
@@ -93,7 +96,10 @@ public class ApplicantIdentityNameCorrectionController {
         correctionId, staffProfile.user().id(), request.reason());
   }
 
-  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
+  @RequiresPermission(
+      value = "ADMISSIONS_APPLICATION_REVIEW",
+      name = "Review applications",
+      scopes = {"INSTITUTION", "ACADEMIC_UNIT"})
   @PostMapping("/identity-name-corrections/{correctionId}/reject")
   public IdentityNameCorrectionSummary reject(
       Authentication authentication,
