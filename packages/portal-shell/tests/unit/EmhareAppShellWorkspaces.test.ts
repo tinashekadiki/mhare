@@ -60,7 +60,7 @@ it("keeps the register tabs on a direct load with a trailing slash", async () =>
   vi.unstubAllGlobals();
 });
 
-it("groups permitted register links once and keeps direct navigation and search", async () => {
+it("groups permitted register links once and keeps direct navigation", async () => {
   const wrapper = mountShellAt("/operations/applicants");
   const items = [
     { label: "Applications", workspace: "Applications", to: "/operations/admissions" },
@@ -77,7 +77,6 @@ it("groups permitted register links once and keeps direct navigation and search"
   ]);
   expect(shell.navigationItems[0].children[0].active).toBe(true);
   expect(shell.navigationItems[0].children[1].active).toBe(false);
-  expect(shell.searchableItems).toHaveLength(4);
   expect(shell.workspaceLinks).toEqual(items.slice(0, 2));
   await wrapper.setProps({ navigationGroups: [{ label: "Admissions", items: items.slice(1) }] });
   expect(shell.workspaceLinks).toEqual([]);

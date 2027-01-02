@@ -600,7 +600,7 @@ test("scopes an application fee by programme level and a portal applicant catego
   const formPage = page.getByRole("region", { name: "Configure application fee" });
   await expect(formPage).toHaveAttribute("data-emhare-form-presentation", "page");
   await expect(page.locator("#emhare-route-content")).toHaveAttribute("aria-hidden", "true");
-  await expect(page.getByRole("button", { name: "Search" })).toBeVisible();
+  await expect(page.locator("header").getByRole("button", { name: "Sign out" })).toBeVisible();
   if ((page.viewportSize()?.width ?? 0) >= 1024) {
     await expect(page.getByRole("link", { name: "Billing and invoices" })).toBeVisible();
   } else {
@@ -719,7 +719,7 @@ test("loads the live fee structure workspace through the gateway", async ({ page
   await page.getByRole("button", { name: "Configure application fee" }).click();
   const applicationFeeFormPage = page.getByRole("region", { name: "Configure application fee" });
   await expect(applicationFeeFormPage).toHaveAttribute("data-emhare-form-presentation", "page");
-  await expect(page.getByRole("button", { name: "Search" })).toBeVisible();
+  await expect(page.locator("header").getByRole("button", { name: "Sign out" })).toBeVisible();
   await expect(
     applicationFeeFormPage.getByText("Configure application fee", { exact: true }),
   ).toBeVisible();

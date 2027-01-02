@@ -650,7 +650,7 @@ test.describe("Core Identity authentication and RBAC", () => {
     });
     await expect(routeConfigurationDrawer).toHaveAttribute("data-emhare-form-presentation", "page");
     await expect(page.locator("#emhare-route-content")).toHaveAttribute("aria-hidden", "true");
-    await expect(page.getByRole("button", { name: "Search" })).toBeVisible();
+    await expect(page.locator("header").getByRole("button", { name: "Sign out" })).toBeVisible();
     if ((page.viewportSize()?.width ?? 0) >= 1024) {
       await expect(
         page.getByRole("link", { name: "Applications", exact: true }).first(),

@@ -69,17 +69,19 @@ const navigationStorageKey = "emhare:staff-open-navigation";
 const expandedNavigationGroups = ref<string[]>();
 let rememberedNavigationGroups: string[] = [];
 
-const searchOpen = ref(false);
-const search = ref("");
-
-const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-const resolvedEnvironment = computed<EmhareEnvironment>(
-  () =>
-    props.environment ?? {
-      name: env?.NUXT_PUBLIC_ENVIRONMENT_NAME ?? "Local",
-      tone: (env?.NUXT_PUBLIC_ENVIRONMENT_TONE as EmhareEnvironment["tone"]) ?? "neutral",
-    },
-);
+const liveWarningOpen = ref(false);
+const resolvedEnvironment = computed<EmhareEnvironment>(() => {
+  if (props.environment) return props.environment;
+  const hostname = window.location.hostname;
+  if (["localhost", "127.0.0.1", "[::1]"].includes(hostname)) {
+    return { name: "Local", tone: "neutral" };
+  }
+  // The shared development deployment is hosted on Events.
+  if (hostname === "events.uz.ac.zw" || /(^|[.-])(dev|test)([.-]|$)/.test(hostname)) {
+    return { name: "DEV", tone: "info" };
+  }
+  return { name: "LIVE", tone: "error" };
+});
 
 function mapNavigationItem(item: EmhareNavigationItem): EmhareNavigationItem {
   return {
@@ -205,12 +207,6 @@ const breadcrumbs = computed(() => {
     };
   });
 });
-
-const searchableItems = computed(() =>
-  props.navigationGroups
-    .flatMap((group) => group.items.flatMap((item) => [item, ...(item.children ?? [])]))
-    .filter((item) => item.label.toLowerCase().includes(search.value.toLowerCase())),
-);
 
 const quickActionItems = computed(() =>
   props.quickActions.map((action) => ({
@@ -438,20 +434,32 @@ function handleQuickAction(action: EmhareQuickAction) {
             class="min-w-0 flex-1"
           />
 
+          <UTooltip
+            v-if="resolvedEnvironment.name === 'LIVE'"
+            v-model:open="liveWarningOpen"
+            text="You are on LIVE. Changes affect real records."
+            :delay-duration="200"
+            disable-closing-trigger
+            :ui="{
+              content: 'h-auto max-w-xs whitespace-normal p-2',
+              text: 'whitespace-normal leading-5',
+            }"
+          >
+            <UBadge
+              as="button"
+              type="button"
+              color="error"
+              variant="solid"
+              label="LIVE"
+              class="cursor-help bg-red-700 font-bold text-white"
+              @click="liveWarningOpen = true"
+            />
+          </UTooltip>
           <UBadge
+            v-else
             :color="resolvedEnvironment.tone ?? 'neutral'"
             variant="subtle"
             :label="resolvedEnvironment.name"
-          />
-
-          <UButton
-            icon="i-lucide-search"
-            label="Search"
-            aria-label="Search"
-            :ui="{ label: 'hidden sm:inline' }"
-            color="neutral"
-            variant="ghost"
-            @click="searchOpen = true"
           />
 
           <UDropdownMenu :items="quickActionItems">
@@ -476,6 +484,16 @@ function handleQuickAction(action: EmhareQuickAction) {
               />
             </UDropdownMenu>
           </slot>
+          <UButton
+            v-if="requireAuthentication"
+            label="Sign out"
+            aria-label="Sign out"
+            icon="i-lucide-log-out"
+            color="neutral"
+            variant="outline"
+            :ui="{ label: 'hidden sm:inline' }"
+            @click="emit('logout')"
+          />
         </div>
       </header>
 
@@ -509,39 +527,6 @@ function handleQuickAction(action: EmhareQuickAction) {
           class="pointer-events-none absolute inset-0 z-30"
           aria-live="polite"
         />
-      </div>
-
-      <div
-        v-if="searchOpen"
-        class="fixed inset-0 z-50 grid place-items-start bg-inverted/25 px-4 py-20"
-        @click.self="searchOpen = false"
-      >
-        <div class="mx-auto w-full max-w-2xl rounded-lg border border-muted bg-default shadow-xl">
-          <div class="border-b border-muted p-3">
-            <UInput
-              v-model="search"
-              icon="i-lucide-search"
-              autofocus
-              placeholder="Search pages and actions"
-            />
-          </div>
-          <div class="max-h-96 overflow-y-auto p-2">
-            <NuxtLink
-              v-for="item in searchableItems"
-              :key="`${item.label}-${item.to}`"
-              :to="item.to"
-              class="flex items-center gap-3 rounded-md px-3 py-2 text-sm hover:bg-elevated"
-              @click="searchOpen = false"
-            >
-              <UIcon v-if="item.icon" :name="item.icon" class="size-4 text-primary" />
-              <span class="font-medium text-highlighted">{{ item.label }}</span>
-              <span v-if="item.to" class="ml-auto text-xs text-muted">{{ item.to }}</span>
-            </NuxtLink>
-            <p v-if="!searchableItems.length" class="px-3 py-8 text-center text-sm text-muted">
-              No matching pages.
-            </p>
-          </div>
-        </div>
       </div>
     </div>
   </UDashboardGroup>
