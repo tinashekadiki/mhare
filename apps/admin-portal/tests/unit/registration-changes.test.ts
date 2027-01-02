@@ -35,6 +35,7 @@ async function render() {
         UDashboardSidebarCollapse: true,
         UAlert: true,
         EmhareStatusPill: true,
+        EmharePaginatedTable: operationalStubs.EmharePaginatedTable,
         UButton: defineComponent({
           props: ["label"],
           emits: ["click"],
@@ -203,8 +204,15 @@ describe("registration changes workspace", () => {
     expect(wrapper.text()).toContain("Applied in open add/drop window");
     expect(wrapper.text()).toContain("OLD → NEW");
     expect(wrapper.text()).toContain("Current: Source Department");
-    expect(wrapper.text()).toContain("Page 1 of 2");
-    expect(wrapper.findAll("button").map((button) => button.text())).toContain("Previous");
+    const tables = wrapper.findAllComponents(operationalStubs.EmharePaginatedTable);
+    expect(tables).toHaveLength(2);
+    for (const table of tables) {
+      table.vm.$emit("update:page", 2);
+      table.vm.$emit("update:pageSize", 50);
+    }
+    await flushPromises();
+    expect((wrapper.vm as any).transferSize).toBe(50);
+    expect((wrapper.vm as any).amendmentSize).toBe(50);
 
     fire.mockResolvedValue({ isConfirmed: false });
     for (const button of wrapper
@@ -261,6 +269,8 @@ describe("registration changes workspace", () => {
     expect(request).toHaveBeenCalledTimes(1);
     expect(request).toHaveBeenCalledWith("/api/student-records/programme-transfers?page=0&size=25");
     expect(vm.amendments.content).toEqual([]);
+    expect(wrapper.text()).not.toContain("Registration amendments");
+    expect(wrapper.findAll("table")).toHaveLength(1);
     expect(vm.selectedRegistration).toBeUndefined();
     expect(vm.selectedEnrolment).toBeUndefined();
     expect(request.mock.calls.some(([url]) => url.includes("/academic/"))).toBe(false);
@@ -529,9 +539,9 @@ describe("registration changes workspace", () => {
     const vm = wrapper.vm as unknown as Record<string, any>;
     request.mockClear();
 
-    await vm.changePage("amendment", -1);
     await vm.changePage("amendment", 1);
-    await vm.changePage("transfer", 1);
+    await vm.changePage("amendment", 2);
+    await vm.changePage("transfer", 2);
 
     expect(vm.amendmentPage).toBe(1);
     expect(vm.transferPage).toBe(1);

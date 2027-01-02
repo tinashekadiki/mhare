@@ -1,7 +1,7 @@
 <!-- Author: Tinashe K -->
 <script setup lang="ts">
-import { ref, watch } from "vue";
-import type { CollectionQuery } from "../../utils/register-page";
+import { computed, ref, watch } from "vue";
+import { collectionParams, type CollectionQuery } from "../../utils/register-page";
 const props = defineProps<{
   label: string;
   total: number;
@@ -14,6 +14,21 @@ const search = ref(props.query.search);
 function change(patch: Partial<CollectionQuery>) {
   emit("change", { ...props.query, page: 0, ...patch });
 }
+const table = computed(() => {
+  // EmharePaginatedTable emits the new size followed by page 1. Send one combined query.
+  let size = props.query.size;
+  return {
+    manualPagination: true,
+    page: props.query.page + 1,
+    pageSize: size,
+    totalRecords: props.total,
+    reportFilters: collectionParams(props.query),
+    "onUpdate:page": (page: number) => change({ page: page - 1, size }),
+    "onUpdate:pageSize": (next: number) => {
+      size = next;
+    },
+  };
+});
 watch(search, (value, _, onCleanup) => {
   const timer = setTimeout(() => change({ search: value.trim() }), 250);
   onCleanup(() => clearTimeout(timer));
@@ -53,22 +68,25 @@ watch(search, (value, _, onCleanup) => {
       :icon="query.direction === 'desc' ? 'i-lucide-arrow-down' : 'i-lucide-arrow-up'"
       @click="change({ direction: query.direction === 'asc' ? 'desc' : 'asc' })"
     />
-    <span class="ml-auto text-xs text-muted"
-      >{{ total }} {{ total === 1 ? "record" : "records" }}</span
-    >
-    <USelect
-      v-if="total > 25"
-      :aria-label="label + ' per page'"
-      :items="[25, 50, 100]"
-      :model-value="query.size"
-      @update:model-value="change({ size: $event })"
-    />
-    <UPagination
-      v-if="total > query.size"
-      :page="query.page + 1"
-      :total="total"
-      :items-per-page="query.size"
-      @update:page="change({ page: $event - 1 })"
-    />
+    <template v-if="!$slots.default"
+      ><span class="ml-auto text-xs text-muted"
+        >{{ total }} {{ total === 1 ? "record" : "records" }}</span
+      >
+      <USelect
+        v-if="total > 25"
+        :aria-label="label + ' per page'"
+        :items="[25, 50, 100]"
+        :model-value="query.size"
+        @update:model-value="change({ size: $event })"
+      />
+      <UPagination
+        v-if="total > query.size"
+        :page="query.page + 1"
+        :total="total"
+        :items-per-page="query.size"
+        @update:page="change({ page: $event - 1 })"
+      />
+    </template>
   </div>
+  <slot :table="table" />
 </template>

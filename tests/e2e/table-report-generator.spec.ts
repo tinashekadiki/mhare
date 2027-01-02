@@ -132,3 +132,72 @@ test("Finance keeps the Reports link and generates a separate payment register f
   await verifyDownload(page, "payment-register");
   expect(runs()).toBe(1);
 });
+
+test("the grading scheme register opens on the standard table and reports its server search", async ({
+  page,
+}) => {
+  const id = "00000000-0000-4000-8000-000000000099";
+  await page.route("**/api/**", (route) =>
+    route.fulfill({ json: { items: [], totalElements: 0 } }),
+  );
+  await installStaffSession(page, id, "grading@example.test");
+  await page.route("**/api/core/me", (route) =>
+    route.fulfill({
+      json: {
+        user: { id, keycloakUserId: id, displayName: "Grading officer", status: "ACTIVE" },
+        realmRoles: [],
+        roleAssignments: [],
+        effectivePermissionCodes: ["ASSESSMENT_RESULTS_GRADING_READ"],
+        operationalAccess: true,
+      },
+    }),
+  );
+  await page.route("**/api/reports/runs/tables/catalogue", (route) =>
+    route.fulfill({
+      json: {
+        "table-grading": {
+          title: "Grading schemes",
+          home: "/operations/grading-schemes",
+          columns: { code: "Code", name: "Name" },
+        },
+      },
+    }),
+  );
+  await page.route("**/api/results/registers/grading?*", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const selected = params.get("search") === "BSC";
+    const second = params.get("page") === "1";
+    return route.fulfill({
+      json: {
+        items: [
+          {
+            id,
+            code: selected ? "BSC" : second ? "MSC" : "ART",
+            schemeVersion: 1,
+            name: "University grading",
+            status: "APPROVED",
+          },
+        ],
+        totalElements: selected ? 1 : 26,
+      },
+    });
+  });
+  const runs = await reportRun(page, "table-grading", "grading-schemes", "reports", (body) =>
+    expect(body).toEqual({ sort: "code", direction: "desc", search: "BSC" }),
+  );
+  await page.goto("/operations/grading-schemes");
+  const table = page.locator("[data-emhare-paginated-table]");
+  const generator = table.getByRole("button", { name: "Report generator Grading schemes" });
+  await expect(generator).toHaveAttribute("aria-expanded", "false");
+  await expect(table.getByRole("row").filter({ hasText: "ART" })).toBeVisible();
+  await table.getByRole("button", { name: "Page 2", exact: true }).click();
+  await expect(table.getByRole("row").filter({ hasText: "MSC" })).toBeVisible();
+  await page.getByRole("searchbox", { name: "Search grading schemes" }).fill("BSC");
+  await expect(table.getByRole("row").filter({ hasText: "BSC" })).toBeVisible();
+  await generator.click();
+  await expect(table.getByLabel("Report search")).toHaveValue("BSC");
+  expect(runs()).toBe(0);
+  await table.getByRole("button", { name: "Generate", exact: true }).click();
+  await verifyDownload(page, "grading-schemes");
+  expect(runs()).toBe(1);
+});

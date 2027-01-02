@@ -140,9 +140,7 @@ describe("exam invigilation controls", () => {
       await wrapper.get("select").setValue(status);
       await flushPromises();
       expect(wrapper.text()).toContain(code);
-      expect(wrapper.findAll("h2").filter((heading) => heading.text().includes("·"))).toHaveLength(
-        1,
-      );
+      expect(wrapper.findAll('[report="invigilationRooms"] tbody tr')).toHaveLength(1);
     }
     await wrapper.get("select").setValue("ALL");
     const search = wrapper.get('input[placeholder="Search rooms"]');
@@ -308,11 +306,10 @@ describe("exam invigilation controls", () => {
       { ...incident, id: "low", severity: "LOW", status: "RESOLVED" },
     ];
     await render();
-    expect(wrapper.findAll("article")).toHaveLength(4);
-    expect(wrapper.findAll("article button").map((button) => button.text())).toEqual([
-      "Review",
-      "Resolve",
-    ]);
+    expect(wrapper.findAll('[report="examIncidents"] tbody tr')).toHaveLength(4);
+    expect(
+      wrapper.findAll('[report="examIncidents"] tbody button').map((button) => button.text()),
+    ).toEqual(["Review", "Resolve"]);
     expect(wrapper.text()).toContain("CRITICAL");
     expect(wrapper.text()).toContain("LOW");
   });

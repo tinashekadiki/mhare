@@ -329,109 +329,46 @@ function statusColour(status: ProgressionDecisionSummary["status"]) {
             query = $event;
             load();
           "
-        />
-        <div class="space-y-4">
-          <UCard v-for="decision in decisions" :key="decision.id" :ui="{ body: 'p-4' }">
-            <div class="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p class="font-mono text-xs text-primary">
-                  <EmhareCompactRecordLink kind="progression-decisions" :record-id="decision.id">
-                    {{ decision.decisionNumber }}
-                  </EmhareCompactRecordLink>
-                </p>
-                <h2 class="mt-1 text-lg font-semibold">
-                  {{ decision.studentNumber }} · {{ decision.decisionLabel }}
-                </h2>
-                <p class="mt-1 text-sm text-muted">
-                  {{ decision.academicPeriodCode }} ·
-                  {{ studyPeriodLabel(decision.programmePeriodNumber) }} · decision version
-                  {{ decision.decisionVersion }}
-                </p>
-              </div>
-              <UBadge
-                :label="decision.status"
-                :color="statusColour(decision.status)"
-                variant="subtle"
-              />
-            </div>
-
-            <div class="mt-4 grid gap-2 sm:grid-cols-3 xl:grid-cols-6">
-              <div class="rounded-md border border-muted p-3">
-                <p class="text-xs text-muted">Weighted average</p>
-                <p class="mt-1 font-semibold">{{ decision.weightedAverage }}%</p>
-              </div>
-              <div class="rounded-md border border-muted p-3">
-                <p class="text-xs text-muted">Attempted credits</p>
-                <p class="mt-1 font-semibold">{{ decision.attemptedCredits }}</p>
-              </div>
-              <div class="rounded-md border border-muted p-3">
-                <p class="text-xs text-muted">Passed credits</p>
-                <p class="mt-1 font-semibold text-success">{{ decision.passedCredits }}</p>
-              </div>
-              <div class="rounded-md border border-muted p-3">
-                <p class="text-xs text-muted">Failed credits</p>
-                <p
-                  class="mt-1 font-semibold"
-                  :class="decision.failedCredits ? 'text-error' : 'text-success'"
-                >
-                  {{ decision.failedCredits }}
-                </p>
-              </div>
-              <div class="rounded-md border border-muted p-3">
-                <p class="text-xs text-muted">Failed Modules</p>
-                <p class="mt-1 font-semibold">{{ decision.failedModules }}</p>
-              </div>
-              <div class="rounded-md border border-muted p-3">
-                <p class="text-xs text-muted">Compulsory failures</p>
-                <p class="mt-1 font-semibold">{{ decision.failedCompulsoryModules }}</p>
-              </div>
-            </div>
-
-            <UButton
-              label="View Module results"
-              color="neutral"
-              variant="outline"
-              :aria-expanded="evidence.visibleId.value === decision.id"
-              @click="evidence.toggle(decision.id)"
-            />
-            <EmharePaginatedTable
-              report="decisionResults"
-              :report-filters="{ parentId: evidence.visibleId.value }"
-              v-if="evidence.visibleId.value === decision.id"
-              :data="evidence.page.value.items"
-              :total-records="evidence.page.value.totalElements"
-              :load-page="evidence.loadPage"
-              :columns="[
-                { accessorKey: 'moduleCode', header: 'Module' },
-                { accessorKey: 'curriculumModuleType', header: 'Type' },
-                { accessorKey: 'creditValue', header: 'Credits' },
-                { accessorKey: 'finalMark', header: 'Final' },
-                { accessorKey: 'grade', header: 'Grade' },
-                { accessorKey: 'publicationVersion', header: 'Publication' },
-              ]"
-              :query-fields="{
-                moduleCode: ['moduleCode', 'moduleName'],
-                grade: ['grade', 'remark'],
+          v-slot="{ table }"
+          ><UCard :ui="{ body: 'p-0' }"
+            ><EmharePaginatedTable
+              v-bind="table"
+              report="decisions"
+              :loading="loading"
+              :data="decisions"
+              :report-filters="{
+                ...table.reportFilters,
+                academicPeriodId: academicPeriodContext.selectedAcademicPeriodId.value,
               }"
-              ><template #moduleCode-cell="{ row: { original: result } }">
-                <p class="font-medium">{{ result.moduleCode }}</p>
-                <p class="text-xs text-muted">{{ result.moduleName }}</p>
-              </template>
-              <template #finalMark-cell="{ row: { original: result } }"
-                ><div class="font-semibold">{{ result.finalMark }}%</div></template
+              :columns="[
+                { accessorKey: 'decisionNumber', header: 'Decision' },
+                { accessorKey: 'studentNumber', header: 'Student' },
+                { accessorKey: 'academicPeriodCode', header: 'Period' },
+                { accessorKey: 'decisionLabel', header: 'Outcome' },
+                { accessorKey: 'weightedAverage', header: 'Average' },
+                { accessorKey: 'attemptedCredits', header: 'Credits' },
+                { accessorKey: 'failedModules', header: 'Failures' },
+                { accessorKey: 'status', header: 'Status' },
+                { id: 'actions', header: 'Actions' },
+              ]"
+              sticky
+              ><template #status-cell="{ row: { original: decision } }"
+                ><UBadge
+                  :label="decision.status"
+                  :color="statusColour(decision.status)"
+                  variant="subtle"
+              /></template>
+              <template #decisionNumber-cell="{ row: { original: decision } }"
+                ><EmhareCompactRecordLink kind="progression-decisions" :record-id="decision.id">
+                  {{ decision.decisionNumber }}
+                </EmhareCompactRecordLink></template
               >
-              <template #grade-cell="{ row: { original: result } }"
-                >{{ result.grade }} · {{ result.remark }}</template
+              <template #academicPeriodCode-cell="{ row: { original: decision } }"
+                >{{ decision.academicPeriodCode }} ·
+                {{ studyPeriodLabel(decision.programmePeriodNumber) }}</template
               >
-              <template #publicationVersion-cell="{ row: { original: result } }"
-                >v{{ result.publicationVersion }}</template
-              >
-            </EmharePaginatedTable>
-
-            <div
-              class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-muted pt-4"
-            >
-              <div>
+              <template #decisionLabel-cell="{ row: { original: decision } }"
+                >{{ decision.decisionLabel }} · decision version {{ decision.decisionVersion }}
                 <p class="text-xs font-medium text-primary">
                   {{ decision.progressionRuleCode }} ·
                   {{ decision.decisionCode.replaceAll("_", " ") }}
@@ -440,34 +377,83 @@ function statusColour(status: ProgressionDecisionSummary["status"]) {
                 <p v-if="handoffMessage(decision)" class="mt-1 text-xs text-warning">
                   {{ handoffMessage(decision) }}
                 </p>
-              </div>
-              <div class="flex gap-2">
-                <EmhareGuidedActionButton
-                  v-if="decision.status === 'CALCULATED' || decision.status === 'REVIEWED'"
-                  label="Reject"
-                  color="error"
-                  variant="soft"
-                  guidance-title="Independent actor required"
-                  :guidance-instructions="
-                    !auth.canCheckRecord(decision.calculatedByUserId)
-                      ? [
-                          'The operator who calculated this decision cannot reject it. Sign in as a different authorised academic operator.',
-                        ]
-                      : []
-                  "
-                  @click="move(decision, 'reject')"
-                />
-                <UButton
-                  v-if="nextAction(decision)"
-                  :label="nextAction(decision)?.label"
-                  icon="i-lucide-arrow-right"
-                  @click="move(decision)"
-                />
-              </div>
-            </div>
-          </UCard>
-        </div>
-
+              </template>
+              <template #weightedAverage-cell="{ row: { original: decision } }"
+                >{{ decision.weightedAverage }}%</template
+              >
+              <template #attemptedCredits-cell="{ row: { original: decision } }"
+                >Attempted {{ decision.attemptedCredits }} · Passed {{ decision.passedCredits }} ·
+                Failed {{ decision.failedCredits }}</template
+              >
+              <template #failedModules-cell="{ row: { original: decision } }"
+                >{{ decision.failedModules }} failed ·
+                {{ decision.failedCompulsoryModules }} compulsory</template
+              >
+              <template #actions-cell="{ row: { original: decision } }"
+                ><div class="flex flex-wrap gap-2">
+                  <UButton
+                    label="View Module results"
+                    color="neutral"
+                    variant="outline"
+                    :aria-expanded="evidence.visibleId.value === decision.id"
+                    @click="evidence.toggle(decision.id)"
+                  />
+                  <EmhareGuidedActionButton
+                    v-if="decision.status === 'CALCULATED' || decision.status === 'REVIEWED'"
+                    label="Reject"
+                    color="error"
+                    variant="soft"
+                    guidance-title="Independent actor required"
+                    :guidance-instructions="
+                      !auth.canCheckRecord(decision.calculatedByUserId)
+                        ? [
+                            'The operator who calculated this decision cannot reject it. Sign in as a different authorised academic operator.',
+                          ]
+                        : []
+                    "
+                    @click="move(decision, 'reject')"
+                  />
+                  <UButton
+                    v-if="nextAction(decision)"
+                    :label="nextAction(decision)?.label"
+                    icon="i-lucide-arrow-right"
+                    @click="move(decision)"
+                  /></div
+              ></template> </EmharePaginatedTable></UCard
+        ></EmhareCollectionControls>
+        <EmharePaginatedTable
+          report="decisionResults"
+          :report-filters="{ parentId: evidence.visibleId.value }"
+          v-if="decisions.some((entry) => entry.id === evidence.visibleId.value)"
+          :data="evidence.page.value.items"
+          :total-records="evidence.page.value.totalElements"
+          :load-page="evidence.loadPage"
+          :columns="[
+            { accessorKey: 'moduleCode', header: 'Module' },
+            { accessorKey: 'curriculumModuleType', header: 'Type' },
+            { accessorKey: 'creditValue', header: 'Credits' },
+            { accessorKey: 'finalMark', header: 'Final' },
+            { accessorKey: 'grade', header: 'Grade' },
+            { accessorKey: 'publicationVersion', header: 'Publication' },
+          ]"
+          :query-fields="{
+            moduleCode: ['moduleCode', 'moduleName'],
+            grade: ['grade', 'remark'],
+          }"
+          ><template #moduleCode-cell="{ row: { original: result } }">
+            <p class="font-medium">{{ result.moduleCode }}</p>
+            <p class="text-xs text-muted">{{ result.moduleName }}</p>
+          </template>
+          <template #finalMark-cell="{ row: { original: result } }"
+            ><div class="font-semibold">{{ result.finalMark }}%</div></template
+          >
+          <template #grade-cell="{ row: { original: result } }"
+            >{{ result.grade }} · {{ result.remark }}</template
+          >
+          <template #publicationVersion-cell="{ row: { original: result } }"
+            >v{{ result.publicationVersion }}</template
+          >
+        </EmharePaginatedTable>
         <UAlert
           v-if="!loading && !rosters.length"
           color="warning"

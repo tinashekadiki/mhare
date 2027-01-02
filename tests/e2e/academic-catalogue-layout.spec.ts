@@ -103,10 +103,19 @@ async function installCatalogueFixture(page: Page) {
     }),
   );
   await page.route("**/api/academic/{registers,lookups}/programmeVersions?*", (route) => {
-    const version = { programmeId, effectiveFrom: "2026-01-01", effectiveTo: null, version: 1 };
+    const version = {
+      programmeId,
+      programmeCode: "BSC",
+      programmeName: "Computing",
+      curriculumModuleCount: 1,
+      totalCredits: 12,
+      effectiveFrom: "2026-01-01",
+      effectiveTo: null,
+      version: 1,
+    };
     return fulfillAcademicPage(route, {
       json:
-        new URL(route.request().url()).searchParams.get("programmeId") === programmeId
+        new URL(route.request().url()).searchParams.get("programmeId") !== "catalogue-empty"
           ? [
               {
                 ...version,
@@ -220,6 +229,43 @@ test("Modules uses the Programme register toolbar and keeps search, filters and 
   await page.screenshot({ path: testInfo.outputPath("create-module.png") });
   await create.getByRole("button", { name: "Cancel", exact: true }).click();
   await expectNoHorizontalPageOverflow(page);
+});
+
+test("Curriculum opens on all versions with one collapsed generator and links to the exact version", async ({
+  page,
+}) => {
+  await installCatalogueFixture(page);
+  await page.route("**/api/reports/runs/tables/catalogue", (route) =>
+    route.fulfill({
+      json: {
+        "table-programmeVersions": {
+          title: "Curriculum versions",
+          home: "/operations/curriculum",
+          columns: { versionCode: "Version" },
+        },
+      },
+    }),
+  );
+  await page.goto("./operations/curriculum");
+  const generator = page.getByRole("button", { name: "Report generator Curriculum versions" });
+  await expect(generator).toHaveAttribute("aria-expanded", "false");
+  const row = page.getByRole("row").filter({ hasText: "2027" });
+  await expect(row).toContainText("Computing");
+  await expect(page.getByRole("row").filter({ hasText: "2026", hasNotText: "2027" })).toContainText(
+    "BSC",
+  );
+  await page.getByRole("searchbox", { name: "Search curriculum versions" }).fill("2027");
+  await expect(page.getByRole("row").filter({ hasText: "2026", hasNotText: "2027" })).toHaveCount(
+    0,
+  );
+  await generator.click();
+  await expect(page.getByLabel("Report search")).toHaveValue("2027");
+  await row.getByRole("link", { name: "Open", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Selected curriculum version" })).toContainText(
+    "2027",
+  );
+  await page.getByRole("link", { name: "All curriculum versions" }).click();
+  await expect(generator).toHaveAttribute("aria-expanded", "false");
 });
 
 test("Curriculum integrates Module search and draft actions in the version register", async ({

@@ -249,108 +249,125 @@ async function approveScheme(offering: AssessmentOfferingSummary) {
             query = $event;
             loadWorkspace();
           "
-        />
-        <div class="grid gap-4 xl:grid-cols-2">
-          <UCard v-for="offering in offerings" :key="offering.id" :ui="{ body: 'p-4' }">
-            <div class="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p class="text-xs font-medium text-primary">
-                  <EmhareCompactRecordLink kind="assessment-offerings" :record-id="offering.id">
-                    {{ offering.academicPeriodCode }}
-                  </EmhareCompactRecordLink>
-                </p>
-                <h2 class="mt-1 text-base font-semibold">
-                  {{ offering.moduleCode }} · {{ offering.moduleName }}
-                </h2>
-                <p class="mt-1 text-sm text-muted">
-                  {{ offering.rosterCount }} eligible student{{
-                    offering.rosterCount === 1 ? "" : "s"
-                  }}
-                </p>
-              </div>
-              <UBadge
-                :label="offering.status"
-                :color="offering.status === 'ACTIVE' ? 'success' : 'neutral'"
-                variant="subtle"
-              />
-            </div>
-            <EmhareAssessmentDetails
-              :key="offering.schemes[0]?.id ?? offering.id"
-              :parent-id="offering.id"
-              label="scheme versions"
-              resource="/api/assessment-results/registers/schemes"
-              :fields="{ schemeVersion: 'version', name: 'name', status: 'status' }"
-              sort="schemeVersion"
-              descending
-              :statuses="['APPROVED', 'DRAFT', 'SUPERSEDED']"
-              v-slot="{ items: paginatedSchemes }"
-            >
-              <div class="mt-4 space-y-3">
-                <div
-                  v-for="scheme in paginatedSchemes"
-                  :key="scheme.id"
-                  class="rounded-md border border-muted p-3"
+          v-slot="{ table }"
+          ><UCard :ui="{ body: 'p-0' }"
+            ><EmharePaginatedTable
+              v-bind="table"
+              report="assessmentOfferings"
+              :loading="loading"
+              :data="offerings"
+              :report-filters="{
+                ...table.reportFilters,
+                academicPeriodId: academicPeriodContext.selectedAcademicPeriodId.value,
+              }"
+              :columns="[
+                { accessorKey: 'academicPeriodCode', header: 'Period' },
+                { accessorKey: 'moduleCode', header: 'Code' },
+                { accessorKey: 'moduleName', header: 'Module' },
+                { accessorKey: 'rosterCount', header: 'Eligible students' },
+                { accessorKey: 'status', header: 'Status' },
+                { id: 'details', header: 'Schemes' },
+                { id: 'actions', header: 'Actions' },
+              ]"
+              sticky
+              ><template #status-cell="{ row: { original: offering } }"
+                ><UBadge
+                  :label="offering.status"
+                  :color="offering.status === 'ACTIVE' ? 'success' : 'neutral'"
+                  variant="subtle"
+              /></template>
+              <template #rosterCount-cell="{ row: { original: offering } }">
+                {{ offering.rosterCount }} eligible student{{
+                  offering.rosterCount === 1 ? "" : "s"
+                }}
+              </template>
+              <template #academicPeriodCode-cell="{ row: { original: offering } }"
+                ><EmhareCompactRecordLink kind="assessment-offerings" :record-id="offering.id">
+                  {{ offering.academicPeriodCode }}
+                </EmhareCompactRecordLink></template
+              >
+              <template #details-cell="{ row: { original: offering } }"
+                ><EmhareAssessmentDetails
+                  :key="offering.schemes[0]?.id ?? offering.id"
+                  :parent-id="offering.id"
+                  label="scheme versions"
+                  resource="/api/assessment-results/registers/schemes"
+                  :fields="{ schemeVersion: 'version', name: 'name', status: 'status' }"
+                  sort="schemeVersion"
+                  descending
+                  :statuses="['APPROVED', 'DRAFT', 'SUPERSEDED']"
+                  v-slot="{ items: paginatedSchemes }"
                 >
-                  <div class="flex items-center justify-between gap-2">
-                    <p class="font-medium">
-                      <EmhareCompactRecordLink kind="assessment-schemes" :record-id="scheme.id">
-                        v{{ scheme.schemeVersion }} · {{ scheme.name }}
-                      </EmhareCompactRecordLink>
-                    </p>
-                    <UBadge
-                      :label="scheme.status"
-                      :color="
-                        scheme.status === 'APPROVED'
-                          ? 'success'
-                          : scheme.status === 'DRAFT'
-                            ? 'warning'
-                            : 'neutral'
-                      "
-                      variant="subtle"
-                    />
-                  </div>
-                  <EmhareAssessmentDetails
-                    :parent-id="scheme.id"
-                    label="components"
-                    resource="/api/assessment-results/registers/schemeComponents"
-                    :fields="{ sortOrder: 'order', code: 'code', weightPercent: 'weight' }"
-                    sort="sortOrder"
-                    v-slot="{ items: paginatedComponents }"
-                  >
-                    <div class="mt-2 flex flex-wrap gap-2">
-                      <template v-for="component in paginatedComponents" :key="component.id"
-                        ><EmhareCompactRecordLink
-                          kind="assessment-components"
-                          :record-id="component.id"
-                        >
-                          <UBadge
-                            :label="`${component.code} ${component.weightPercent}%`"
-                            color="neutral"
-                            variant="outline"
-                          /> </EmhareCompactRecordLink
-                      ></template>
+                  <div class="mt-4 space-y-3">
+                    <div
+                      v-for="scheme in paginatedSchemes"
+                      :key="scheme.id"
+                      class="rounded-md border border-muted p-3"
+                    >
+                      <div class="flex items-center justify-between gap-2">
+                        <p class="font-medium">
+                          <EmhareCompactRecordLink kind="assessment-schemes" :record-id="scheme.id">
+                            v{{ scheme.schemeVersion }} · {{ scheme.name }}
+                          </EmhareCompactRecordLink>
+                        </p>
+                        <UBadge
+                          :label="scheme.status"
+                          :color="
+                            scheme.status === 'APPROVED'
+                              ? 'success'
+                              : scheme.status === 'DRAFT'
+                                ? 'warning'
+                                : 'neutral'
+                          "
+                          variant="subtle"
+                        />
+                      </div>
+                      <EmhareAssessmentDetails
+                        :parent-id="scheme.id"
+                        label="components"
+                        resource="/api/assessment-results/registers/schemeComponents"
+                        :fields="{ sortOrder: 'order', code: 'code', weightPercent: 'weight' }"
+                        sort="sortOrder"
+                        v-slot="{ items: paginatedComponents }"
+                      >
+                        <div class="mt-2 flex flex-wrap gap-2">
+                          <template v-for="component in paginatedComponents" :key="component.id"
+                            ><EmhareCompactRecordLink
+                              kind="assessment-components"
+                              :record-id="component.id"
+                            >
+                              <UBadge
+                                :label="`${component.code} ${component.weightPercent}%`"
+                                color="neutral"
+                                variant="outline"
+                              /> </EmhareCompactRecordLink
+                          ></template>
+                        </div>
+                      </EmhareAssessmentDetails>
                     </div>
-                  </EmhareAssessmentDetails>
-                </div>
-              </div>
-            </EmhareAssessmentDetails>
-            <div class="mt-4 flex gap-2">
-              <UButton
-                v-if="!offering.schemes.some((s: AssessmentSchemeSummary) => s.status === 'DRAFT')"
-                label="New scheme version"
-                icon="i-lucide-list-plus"
-                color="neutral"
-                variant="outline"
-                @click="openScheme(offering)"
-              /><UButton
-                v-if="offering.schemes.some((s: AssessmentSchemeSummary) => s.status === 'DRAFT')"
-                label="Approve draft"
-                icon="i-lucide-badge-check"
-                @click="approveScheme(offering)"
-              />
-            </div>
-          </UCard>
-        </div>
+                  </div> </EmhareAssessmentDetails
+              ></template>
+              <template #actions-cell="{ row: { original: offering } }">
+                <div class="flex gap-2">
+                  <UButton
+                    v-if="
+                      !offering.schemes.some((s: AssessmentSchemeSummary) => s.status === 'DRAFT')
+                    "
+                    label="New scheme version"
+                    icon="i-lucide-list-plus"
+                    color="neutral"
+                    variant="outline"
+                    @click="openScheme(offering)"
+                  /><UButton
+                    v-if="
+                      offering.schemes.some((s: AssessmentSchemeSummary) => s.status === 'DRAFT')
+                    "
+                    label="Approve draft"
+                    icon="i-lucide-badge-check"
+                    @click="approveScheme(offering)"
+                  /></div
+              ></template> </EmharePaginatedTable></UCard
+        ></EmhareCollectionControls>
 
         <UAlert
           v-if="!loading && !offerings.length"

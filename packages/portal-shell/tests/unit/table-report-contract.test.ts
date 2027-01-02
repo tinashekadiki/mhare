@@ -95,3 +95,23 @@ it("connects every saved staff table to shared report definitions or its existin
   }
   expect(missing).toEqual([]);
 });
+
+it("uses the shared paginated layout for operational queues", () => {
+  for (const page of [
+    "grading-schemes",
+    "assessment-schemes",
+    "assessment-amendments",
+    "progression-rules",
+    "progression-decisions",
+    "result-batches",
+    "registration-changes",
+    "students",
+    "exam-invigilation",
+  ]) {
+    const source = readFileSync("apps/admin-portal/pages/operations/" + page + ".vue", "utf8");
+    expect(source, page).not.toMatch(
+      /<UCard\s+v-for=|<article\s+v-for="item in (?:amendments|transfers)\.content"/,
+    );
+    expect(source, page).toContain("<EmharePaginatedTable");
+  }
+});

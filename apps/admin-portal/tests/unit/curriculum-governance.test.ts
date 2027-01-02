@@ -81,7 +81,7 @@ beforeEach(() => {
   placements = [structuredClone(basePlacement)];
   overview.value = catalogue();
   loadError.value = "";
-  query = {};
+  query = { programmeId: "programme" };
   failPath = undefined;
   failWrite = false;
   usage = { registrationCount: 0, resultCount: 0, removable: true };
@@ -177,7 +177,40 @@ describe("curriculum versions and guarded Module amendments", () => {
     expect(wrapper.text()).toContain("No Modules match your search");
   });
 
-  it("loads the first programme by default and resolves the selected version and placement totals", async () => {
+  it("lists all curricula before selecting a programme and filters the same paginated register", async () => {
+    query = {};
+    versions = [{ ...baseVersion, programmeId: "second", programmeCode: "MSC" }];
+    await render();
+    expect(academicQueries("programmeVersions")).toEqual([
+      expect.objectContaining({ page: 0, size: 25, programmeId: undefined }),
+    ]);
+    expect(academicQueries("curriculumModules")).toHaveLength(0);
+    expect(wrapper.text()).toContain("MSC");
+    expect(wrapper.text()).toContain("2026.1");
+    expect(wrapper.find('[aria-label="Curriculum version"]').exists()).toBe(false);
+    const programme = wrapper.get('select[aria-label="Programme"]');
+    await programme.setValue("programme");
+    await flushPromises();
+    expect(wrapper.text()).toContain("No curriculum versions");
+    expect(academicQueries("programmeVersions").at(-1)).toMatchObject({ programmeId: "programme" });
+    await programme.setValue("ALL");
+    await wrapper.get('input[aria-label="Search curriculum versions"]').setValue("MSC");
+    await waitForSearch();
+    expect(academicQueries("programmeVersions").at(-1)).toMatchObject({
+      programmeId: undefined,
+      search: "MSC",
+    });
+    expect(wrapper.text()).toContain("MSC");
+    await programme.setValue("second");
+    await flushPromises();
+    await clickButton(wrapper, "New version");
+    await submit("version-form");
+    expect(context.navigateTo).toHaveBeenCalledWith({
+      path: "/operations/curriculum",
+      query: { programmeId: "second", versionId: "created" },
+    });
+  });
+  it("resolves the selected version and placement totals for a linked programme", async () => {
     await render();
     expect(academicQueries("programmeVersions")).toContainEqual(
       expect.objectContaining({ programmeId: "programme", size: 1 }),

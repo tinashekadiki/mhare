@@ -80,3 +80,23 @@ it("resets filters and sends the requested page and sort to the server", async (
     vi.useRealTimers();
   }
 });
+it("binds one shared table pager and copies server filters into the report", async () => {
+  const query = { ...collectionQuery("name"), page: 2, status: "DRAFT", search: "Chemistry" };
+  const view = mount(EmhareCollectionControls, {
+    props: { label: "Modules", total: 80, query, fields: { name: "Name" }, statuses: ["DRAFT"] },
+    slots: {
+      default:
+        '<template #default="{table}"><button id="page" @click="table[\'onUpdate:page\'](2)">{{table.page}} {{table.reportFilters.search}} {{table.reportFilters[\'filter.status\']}}</button><button id="size" @click="table[\'onUpdate:pageSize\'](50); table[\'onUpdate:page\'](1)">{{table.totalRecords}}</button></template>',
+    },
+    global: { stubs: { UInput: true, USelect: true, UButton: true, UPagination: true } },
+  });
+  expect(view.get("#page").text()).toBe("3 Chemistry DRAFT");
+  expect(view.find("u-pagination-stub").exists()).toBe(false);
+  await view.get("#page").trigger("click");
+  await view.get("#size").trigger("click");
+  expect(view.emitted("change")).toEqual([
+    [{ ...query, page: 1 }],
+    [{ ...query, page: 0, size: 50 }],
+  ]);
+  view.unmount();
+});

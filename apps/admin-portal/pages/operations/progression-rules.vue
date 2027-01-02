@@ -273,78 +273,93 @@ bindWorkflow("progression-rule-sets", queue.records, { approve }, undefined);
             query = $event;
             load();
           "
-        />
-        <div class="grid gap-4 xl:grid-cols-2">
-          <UCard v-for="ruleSet in ruleSets" :key="ruleSet.id" :ui="{ body: 'p-4' }">
-            <div class="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p class="text-xs font-medium text-primary">
-                  <EmhareCompactRecordLink kind="progression-rule-sets" :record-id="ruleSet.id">
-                    {{ ruleSet.ruleCode }} · version {{ ruleSet.ruleVersion }}
-                  </EmhareCompactRecordLink>
-                </p>
-                <h2 class="mt-1 font-semibold">{{ ruleSet.ruleName }}</h2>
-                <p class="mt-1 text-xs text-muted">
-                  Programme {{ shortId(ruleSet.programmeId) }} ·
-                  {{ studyPeriodLabel(ruleSet.programmePeriodNumber) }}
-                </p>
-              </div>
-              <UBadge
-                :label="ruleSet.status"
-                :color="
-                  ruleSet.status === 'APPROVED'
-                    ? 'success'
-                    : ruleSet.status === 'DRAFT'
-                      ? 'warning'
-                      : 'neutral'
-                "
-                variant="subtle"
-              />
-            </div>
-            <EmhareAssessmentDetails
-              :parent-id="ruleSet.id"
-              label="decision rules"
-              resource="/api/results/progression/registers/ruleOutcomes"
-              :fields="{ priority: 'priority', decisionCode: 'code', decisionLabel: 'decision' }"
-              sort="priority"
-              v-slot="{ items: paginatedOutcomes }"
-            >
-              <div class="mt-4 space-y-2">
-                <div
-                  v-for="outcome in paginatedOutcomes"
-                  :key="outcome.id"
-                  class="rounded-md border border-muted p-3"
+          v-slot="{ table }"
+          ><UCard :ui="{ body: 'p-0' }"
+            ><EmharePaginatedTable
+              v-bind="table"
+              report="rules"
+              :loading="loading"
+              :data="ruleSets"
+              :columns="[
+                { accessorKey: 'ruleCode', header: 'Code' },
+                { accessorKey: 'ruleName', header: 'Rule set' },
+                { accessorKey: 'ruleVersion', header: 'Version' },
+                { accessorKey: 'programmePeriodNumber', header: 'Programme / period' },
+                { accessorKey: 'status', header: 'Status' },
+                { id: 'details', header: 'Rules' },
+                { id: 'actions', header: 'Actions' },
+              ]"
+              sticky
+              ><template #status-cell="{ row: { original: ruleSet } }"
+                ><UBadge
+                  :label="ruleSet.status"
+                  :color="
+                    ruleSet.status === 'APPROVED'
+                      ? 'success'
+                      : ruleSet.status === 'DRAFT'
+                        ? 'warning'
+                        : 'neutral'
+                  "
+                  variant="subtle"
+              /></template>
+              <template #ruleCode-cell="{ row: { original: ruleSet } }"
+                ><EmhareCompactRecordLink kind="progression-rule-sets" :record-id="ruleSet.id">
+                  {{ ruleSet.ruleCode }}
+                </EmhareCompactRecordLink></template
+              >
+              <template #programmePeriodNumber-cell="{ row: { original: ruleSet } }"
+                >Programme {{ shortId(ruleSet.programmeId) }} ·
+                {{ studyPeriodLabel(ruleSet.programmePeriodNumber) }}</template
+              >
+              <template #details-cell="{ row: { original: ruleSet } }"
+                ><EmhareAssessmentDetails
+                  :parent-id="ruleSet.id"
+                  label="decision rules"
+                  resource="/api/results/progression/registers/ruleOutcomes"
+                  :fields="{
+                    priority: 'priority',
+                    decisionCode: 'code',
+                    decisionLabel: 'decision',
+                  }"
+                  sort="priority"
+                  v-slot="{ items: paginatedOutcomes }"
                 >
-                  <div class="flex items-start justify-between gap-3">
-                    <div>
-                      <p class="text-sm font-medium">
-                        <EmhareCompactRecordLink
-                          kind="progression-rule-outcomes"
-                          :record-id="outcome.id"
-                        >
-                          {{ outcome.priority }}. {{ outcome.decisionLabel }}
-                        </EmhareCompactRecordLink>
-                      </p>
-                      <p class="mt-1 text-xs text-muted">{{ thresholdLabel(outcome) }}</p>
+                  <div class="mt-4 space-y-2">
+                    <div
+                      v-for="outcome in paginatedOutcomes"
+                      :key="outcome.id"
+                      class="rounded-md border border-muted p-3"
+                    >
+                      <div class="flex items-start justify-between gap-3">
+                        <div>
+                          <p class="text-sm font-medium">
+                            <EmhareCompactRecordLink
+                              kind="progression-rule-outcomes"
+                              :record-id="outcome.id"
+                            >
+                              {{ outcome.priority }}. {{ outcome.decisionLabel }}
+                            </EmhareCompactRecordLink>
+                          </p>
+                          <p class="mt-1 text-xs text-muted">{{ thresholdLabel(outcome) }}</p>
+                        </div>
+                        <UBadge
+                          :label="outcome.decisionCode.replaceAll('_', ' ')"
+                          color="neutral"
+                          variant="soft"
+                        />
+                      </div>
                     </div>
-                    <UBadge
-                      :label="outcome.decisionCode.replaceAll('_', ' ')"
-                      color="neutral"
-                      variant="soft"
-                    />
-                  </div>
-                </div>
-              </div>
-            </EmhareAssessmentDetails>
-            <div v-if="ruleSet.status === 'DRAFT'" class="mt-4 flex justify-end">
-              <UButton
-                label="Approve rule set"
-                icon="i-lucide-badge-check"
-                @click="approve(ruleSet)"
-              />
-            </div>
-          </UCard>
-        </div>
+                  </div> </EmhareAssessmentDetails
+              ></template>
+              <template #actions-cell="{ row: { original: ruleSet } }">
+                <div v-if="ruleSet.status === 'DRAFT'" class="flex justify-end">
+                  <UButton
+                    label="Approve rule set"
+                    icon="i-lucide-badge-check"
+                    @click="approve(ruleSet)"
+                  /></div
+              ></template> </EmharePaginatedTable></UCard
+        ></EmhareCollectionControls>
 
         <UAlert
           v-if="!loading && !rosters.length"
