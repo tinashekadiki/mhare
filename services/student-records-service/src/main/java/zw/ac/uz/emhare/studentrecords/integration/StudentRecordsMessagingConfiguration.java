@@ -13,6 +13,7 @@ import org.springframework.amqp.core.TopicExchange;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import zw.ac.uz.emhare.common.messaging.ConvertedApplicantPhoneEvent;
 import zw.ac.uz.emhare.common.messaging.EmhareMessagingTopology;
 
 /**
@@ -79,6 +80,12 @@ public class StudentRecordsMessagingConfiguration {
         deadLetterExchange,
         EmhareMessagingTopology.REGISTRATION_REPORT_STORED_STUDENT_RECORDS_QUEUE,
         EmhareMessagingTopology.REGISTRATION_REPORT_STORED_EVENT);
+    addQueue(
+        declarables,
+        eventsExchange,
+        deadLetterExchange,
+        ConvertedApplicantPhoneEvent.QUEUE,
+        ConvertedApplicantPhoneEvent.EVENT);
     return new Declarables(declarables);
   }
 

@@ -25,11 +25,13 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import zw.ac.uz.emhare.common.admissions.OfferRegistration;
 import zw.ac.uz.emhare.common.messaging.AcceptedOfferReadyForConversionEvent;
+import zw.ac.uz.emhare.common.messaging.ConvertedApplicantPhoneEvent;
 import zw.ac.uz.emhare.common.persistence.RegisterQuery;
 import zw.ac.uz.emhare.studentrecords.conversion.api.controller.OfferRegistrationController;
 import zw.ac.uz.emhare.studentrecords.conversion.api.controller.StudentConversionController;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProfile;
 import zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence.StudentProfileRepository;
+import zw.ac.uz.emhare.studentrecords.integration.ConvertedApplicantPhoneListener;
 import zw.ac.uz.emhare.studentrecords.lifecycle.api.controller.StudentLifecycleController;
 import zw.ac.uz.emhare.studentrecords.registration.governance.RegistrationOverrideService;
 import zw.ac.uz.emhare.studentrecords.registration.governance.RegistrationWindowAdministrationService;
@@ -418,6 +420,39 @@ class ReturningStudentConversionPostgresqlTest {
   zw.ac.uz.emhare.studentrecords.reporting.infrastructure.persistence
           .AdmissionsRegistrationReportingRepository
       reports;
+
+  @Test
+  void restoresOnlyAMatchingMissingPhoneOnce(@Autowired ConvertedApplicantPhoneListener listener) {
+    var original = offer(null);
+    var student = profiles.saveAndFlush(new StudentProfile("R420841A", original));
+    var id = student.getId();
+    var offerId = original.offerId();
+    listener.receive(contact(UUID.randomUUID(), user, offerId, "0771234567"));
+    listener.receive(contact(id, UUID.randomUUID(), offerId, "0771234567"));
+    listener.receive(contact(id, user, UUID.randomUUID(), "0771234567"));
+    listener.receive(contact(id, user, offerId, "invalid"));
+    assertThat(profiles.findById(id).orElseThrow().getPrimaryPhone()).isNull();
+
+    var valid = contact(id, user, offerId, "0771234567");
+    listener.receive(valid);
+    listener.receive(valid);
+    listener.receive(contact(id, user, offerId, "0777654321"));
+    assertThat(profiles.findById(id).orElseThrow().getPrimaryPhone()).isEqualTo("+263771234567");
+    assertThatThrownBy(
+            () ->
+                listener.receive(
+                    new org.springframework.amqp.core.Message(
+                        "{\"schemaVersion\":2}".getBytes(java.nio.charset.StandardCharsets.UTF_8))))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  private org.springframework.amqp.core.Message contact(
+      UUID studentId, UUID userId, UUID offerId, String phone) {
+    var event =
+        new ConvertedApplicantPhoneEvent(UUID.randomUUID(), 1, studentId, userId, offerId, phone);
+    return new org.springframework.amqp.core.Message(
+        new tools.jackson.databind.ObjectMapper().writeValueAsBytes(event));
+  }
 
   final UUID user = UUID.randomUUID(), applicant = UUID.randomUUID();
 
