@@ -197,7 +197,7 @@ The new eMhare shall be organised into these product modules:
 
 **FR-CORE-023:** Global reference data such as countries and nationalities shall be reusable across modules.
 
-**FR-CORE-024:** Applicant and student reference-number formats shall be configurable without code changes. The default applicant reference shall be `A` followed by six digits. The default permanent student/registration number shall use `R` for local students or `FR` for foreign students, followed by the final two digits of the cohort year, four allocation digits, and a non-ambiguous check letter. Database constraints shall remain the final uniqueness authority.
+**FR-CORE-024:** Applicant and student reference-number formats shall be configurable without code changes. The default applicant reference shall be `A` followed by six digits. The default permanent student/registration number shall use `R` for local students or `FR` for foreign students, followed by the final two digits of the cohort year, four random digits, and a random non-ambiguous letter. Database constraints shall remain the final uniqueness authority.
 
 ### 8.4 Documents
 
@@ -725,7 +725,7 @@ The applicant's first and last name shall initially be prefilled from the authen
 
 **FR-CONV-003:** Conversion shall be idempotent so repeated requests do not create duplicate students.
 
-**FR-CONV-004:** For a first-time student, Student Records shall reserve a unique permanent registration number when preparing the letter or, for older offers, at dispatch. Display it in parentheses after the name on the official letter and published portal offer. Conversion reuses it (ADR-0033). By default, local numbers shall use `RYY####C` and foreign numbers shall use `FRYY####C`, where `YY` is the final two digits of the cohort year and `C` is selected from configured letters that exclude characters easily confused with numbers. When the four-digit allocation range overflows, the allocator shall use another safe check letter without creating a duplicate.
+**FR-CONV-004:** For a first-time student, Student Records shall reserve a unique permanent registration number when preparing the letter or, for older offers, at dispatch. Display it in parentheses after the name on the official letter and published portal offer. Conversion reuses it (ADR-0033). By default, local numbers shall use `RYY####C` and foreign numbers shall use `FRYY####C`, where `YY` is the final two digits of the cohort year and `C` is selected from configured letters that exclude characters easily confused with numbers. Draw the four digits and final letter together using a cryptographically secure random generator. Keep the allocation sequence internal and exclude all previously assigned or reserved numbers. The final letter is random and does not validate the digits.
 
 **FR-CONV-005:** Conversion shall link the source applicant and accepted offer to the verified existing student profile or create one for a first-time student.
 

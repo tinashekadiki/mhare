@@ -1072,7 +1072,7 @@ Per ADR-0014, an offer is created directly from an `ADMIT` `programme_choice_dec
 - unique `student_number`
 - unique `user_id`, `person_source_applicant_id`, `source_application_id`, and `source_offer_id`
 
-Student-number allocation is owned by Student Records. Prefixes, year/serial widths, safe check-letter alphabet, and layout are configurable. The default check-letter alphabet excludes letters that are easily mistaken for numbers, and overflow of the four-digit serial space advances to another safe check letter. Registration sessions and Finance reuse this value rather than allocating independent `REG-` or student-account numbers.
+Student-number allocation is owned by Student Records. Prefixes, year/serial widths, safe check-letter alphabet, and layout are configurable. The public suffix uses four random digits and one random letter from `ACDEFHJKMNPRTUVWXY` by default. Student Records stores the private `allocation_sequence` per `number_prefix` and `cohort_year` on new reservations and their audit rows. Older reservations retain their original numbers and leave these fields null. Registration sessions and Finance reuse this value rather than allocating independent `REG-` or student-account numbers.
 
 `student_programme_enrolments`
 

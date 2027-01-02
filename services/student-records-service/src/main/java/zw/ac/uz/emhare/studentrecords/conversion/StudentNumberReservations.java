@@ -3,7 +3,6 @@ package zw.ac.uz.emhare.studentrecords.conversion;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import zw.ac.uz.emhare.common.admissions.OfferRegistration;
-import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentNumberReservation;
 import zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence.StudentNumberReservationRepository;
 import zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence.StudentProfileRepository;
 
@@ -34,14 +33,7 @@ public class StudentNumberReservations {
     var reservation =
         reservations
             .findByUserId(request.userId())
-            .orElseGet(
-                () -> {
-                  String number =
-                      generator.nextStudentNumber(
-                          request.applicantCategoryCode(), request.cohortYear());
-                  return reservations.saveAndFlush(
-                      new StudentNumberReservation(request.userId(), request.offerId(), number));
-                });
+            .orElseGet(() -> reservations.saveAndFlush(generator.newReservation(request)));
     return new OfferRegistration.Result(reservation.getStudentNumber());
   }
 }
