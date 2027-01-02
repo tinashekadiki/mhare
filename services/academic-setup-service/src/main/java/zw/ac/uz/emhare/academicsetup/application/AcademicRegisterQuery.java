@@ -37,7 +37,10 @@ final class AcademicRegisterQuery {
     this.deleted = flag(params, "deleted");
     predicates.add("e.deletedAt is " + (deleted ? "not null" : "null"));
     switch (register.entity()) {
-      case "ProgrammeVersion" -> versionScope(params, today);
+      case "ProgrammeVersion" -> {
+        if (lookup || params.containsKey("versionTab")) require(params, "programmeId");
+        versionScope(params, today);
+      }
       case "CurriculumModule", "CurriculumModuleRequirement" ->
           require(params, "programmeVersionId");
       case "ModuleOfferingPolicy" -> {
@@ -82,7 +85,6 @@ final class AcademicRegisterQuery {
   }
 
   private void versionScope(Map<String, String> params, LocalDate today) {
-    require(params, "programmeId");
     String tab = params.get("versionTab");
     if (tab == null) return;
     if (tab.equals("draft")) {

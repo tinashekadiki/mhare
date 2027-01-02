@@ -52,6 +52,18 @@ public class AcademicRegisterService {
     var query =
         new AcademicRegisterQuery(
             register, params, lookup, LocalDate.now(clock.withZone(ZoneId.of("Africa/Harare"))));
+    if ("programmeVersions".equals(resource) && !params.containsKey("programmeId")) {
+      requirePermission(
+          Set.of(
+              "ROLE_system-admin",
+              "PERM_ACADEMIC_SETUP_PROGRAMME_VERSION_CREATE",
+              "PERM_ACADEMIC_SETUP_PROGRAMME_VERSION_APPROVE",
+              "PERM_ACADEMIC_SETUP_PROGRAMME_VERSION_RETIRE",
+              "PERM_ACADEMIC_SETUP_CURRICULUM_MODULE_CREATE",
+              "PERM_ACADEMIC_SETUP_CURRICULUM_MODULE_UPDATE",
+              "PERM_ACADEMIC_SETUP_CURRICULUM_MODULE_DELETE",
+              "PERM_ACADEMIC_SETUP_CURRICULUM_MODULE_USAGE_READ"));
+    }
     if (Set.of("registrationRequirements", "registrationOfferings").contains(resource)) {
       requirePermission(Set.of("PERM_ACADEMIC_REGISTRATION_RULE_READ"));
     }

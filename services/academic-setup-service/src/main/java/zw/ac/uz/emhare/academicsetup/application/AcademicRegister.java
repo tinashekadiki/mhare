@@ -133,6 +133,8 @@ record AcademicRegister(
                   "e.programme.id",
                   "programmeCode",
                   "e.programme.code",
+                  "programmeName",
+                  "e.programme.name",
                   "code",
                   "e.versionCode",
                   "name",

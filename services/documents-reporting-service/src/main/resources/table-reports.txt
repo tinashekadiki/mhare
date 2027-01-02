@@ -16,7 +16,7 @@ programmeTypes;Programme types;code name status
 [academic-setup;academic/registers;ACADEMIC_SETUP_MODULE_*;modules]
 modules;Modules;code name academicLevel creditValue status
 [academic-setup;academic/registers;ACADEMIC_SETUP_PROGRAMME_VERSION_*|ACADEMIC_SETUP_CURRICULUM_MODULE_*;curriculum]
-programmeVersions;Programme versions;programmeCode versionCode effectiveFrom effectiveTo curriculumModuleCount status
+programmeVersions;Curriculum versions;programmeCode programmeName versionCode effectiveFrom effectiveTo curriculumModuleCount totalCredits status
 curriculumModules;Curriculum Modules;moduleCode moduleName periodNumber moduleType creditValue minimumMarkRequired
 [academic-setup;academic/registers;ACADEMIC_REGISTRATION_RULE_*;academic-registration-rules]
 registrationRequirements;Module requirements;moduleCode requirementType minimumMark status
