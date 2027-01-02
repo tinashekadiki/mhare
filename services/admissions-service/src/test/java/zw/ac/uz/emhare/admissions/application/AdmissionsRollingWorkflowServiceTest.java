@@ -45,6 +45,8 @@ import zw.ac.uz.emhare.admissions.infrastructure.persistence.OfferStatusEventRep
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ProgrammeChoiceDecisionRepository;
 import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient;
 import zw.ac.uz.emhare.admissions.integration.AdmissionsIntegrationOutboxService;
+import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreCurrentUserProfile;
+import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreUserSummary;
 
 /** Regression coverage for the ADR-0014 rolling workflow. @author Tinashe K */
 @ExtendWith(MockitoExtension.class)
@@ -102,6 +104,15 @@ class AdmissionsRollingWorkflowServiceTest {
             routingEventRepository);
   }
 
+  private CoreCurrentUserProfile decisionMaker(UUID actor) {
+    return new CoreCurrentUserProfile(
+        new CoreUserSummary(actor, actor, "staff", "staff@example.test", "Staff", "ACTIVE"),
+        List.of(),
+        List.of(),
+        List.of("ADMISSIONS_DECISION_MAKE"),
+        true);
+  }
+
   @Test
   void decide_shouldOpenAndPersistNextEligibleChoice_whenHigherPreferenceIsRejected() {
     UUID applicationId = UUID.randomUUID();
@@ -145,7 +156,7 @@ class AdmissionsRollingWorkflowServiceTest {
         rejectedChoiceId,
         "REJECT",
         "The applicant does not meet the programme-specific expectations.",
-        actorUserId);
+        decisionMaker(actorUserId));
 
     verify(nextChoice).enterAcademicReview();
     verify(choiceRepository).saveAndFlush(nextChoice);
@@ -178,7 +189,7 @@ class AdmissionsRollingWorkflowServiceTest {
         applicationId,
         choiceId,
         "The recommendation needs clearer evidence from the submitted qualifications.",
-        actorUserId);
+        decisionMaker(actorUserId));
 
     verify(recommendation)
         .returnForReconsideration(

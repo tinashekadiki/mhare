@@ -209,13 +209,11 @@ public class AdmissionsRollingWorkflowService {
 
   @Transactional
   public void returnRecommendation(
-      UUID applicationId, UUID choiceId, String reason, UUID actorUserId) {
+      UUID applicationId, UUID choiceId, String reason, CoreCurrentUserProfile profile) {
     Application application = application(applicationId);
     choice(application, choiceId);
-    AcademicReview review =
-        reviewRepository
-            .findByApplicationIdAndProgrammeChoiceIdAndDeletedAtIsNull(applicationId, choiceId)
-            .orElseThrow(() -> new IllegalStateException("Academic review was not found."));
+    AcademicReview review = decisionReview(applicationId, choiceId, profile);
+    UUID actorUserId = profile.user().id();
     AcademicRecommendation recommendation =
         recommendationRepository
             .findByAcademicReviewIdAndReviewStatusAndDeletedAtIsNull(
@@ -232,19 +230,21 @@ public class AdmissionsRollingWorkflowService {
 
   @Transactional
   public AdmissionOfferSummary decide(
-      UUID applicationId, UUID choiceId, String decisionCode, String reason, UUID actorUserId) {
+      UUID applicationId,
+      UUID choiceId,
+      String decisionCode,
+      String reason,
+      CoreCurrentUserProfile profile) {
     Application application = application(applicationId);
     ApplicationProgrammeChoice choice = choice(application, choiceId);
+    AcademicReview review = decisionReview(applicationId, choiceId, profile);
+    UUID actorUserId = profile.user().id();
     if (decisionRepository.existsByProgrammeChoiceIdAndDeletedAtIsNull(choiceId)) {
       return offerRepository
           .findByProgrammeChoiceIdAndDeletedAtIsNull(choiceId)
           .map(offer -> AdmissionOfferSummary.from(offer, List.of(), null))
           .orElse(null);
     }
-    AcademicReview review =
-        reviewRepository
-            .findByApplicationIdAndProgrammeChoiceIdAndDeletedAtIsNull(applicationId, choiceId)
-            .orElseThrow(() -> new IllegalStateException("Academic review was not found."));
     AcademicRecommendation recommendation =
         recommendationRepository
             .findByAcademicReviewIdAndReviewStatusAndDeletedAtIsNull(
@@ -492,6 +492,16 @@ public class AdmissionsRollingWorkflowService {
             application.getStatus(),
             application.getStatusReason(),
             actorUserId));
+  }
+
+  private AcademicReview decisionReview(
+      UUID applicationId, UUID choiceId, CoreCurrentUserProfile profile) {
+    AcademicReview review =
+        reviewRepository
+            .findByApplicationIdAndProgrammeChoiceIdAndDeletedAtIsNull(applicationId, choiceId)
+            .orElseThrow(() -> new IllegalStateException("Academic review was not found."));
+    AdmissionDecisionScope.forProfile(profile).require(review);
+    return review;
   }
 
   private void requireAcademicUnitScope(CoreCurrentUserProfile profile, AcademicReview review) {

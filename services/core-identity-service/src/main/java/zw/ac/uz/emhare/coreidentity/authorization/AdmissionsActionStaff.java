@@ -70,6 +70,7 @@ public class AdmissionsActionStaff {
                bool_or(code='ADMISSIONS_APPLICATION_REVIEW') as reviewer,
                bool_or(code='ADMISSIONS_CASE_READ' or (:research and code='ADMISSIONS_RESEARCH_CASE_READ')) as reader,
                bool_or(unit_role and unit_id=:unit and code='ADMISSIONS_ACADEMIC_UNIT_RECOMMEND') as academic,
+               bool_or(code='ADMISSIONS_DECISION_MAKE' and (not unit_role or unit_id=:unit)) as decision_maker,
                array_agg(code) as permissions
         from grants join users u on u.id=grants.user_id
         where u.deleted_at is null and u.status='ACTIVE' and u.keycloak_user_id is not null
@@ -87,7 +88,7 @@ public class AdmissionsActionStaff {
           when 'PAYMENT' then 'FINANCE_APPLICATION_PAYMENT_READ'=any(permissions)
             and 'FINANCE_APPLICATION_PAYMENT_CONFIRM'=any(permissions)
           when 'ELIGIBILITY' then 'ADMISSIONS_ELIGIBILITY_REVIEW'=any(permissions)
-          when 'ADMISSION_DECISION' then 'ADMISSIONS_DECISION_MAKE'=any(permissions)
+          when 'ADMISSION_DECISION' then decision_maker
           when 'OFFER' then 'ADMISSIONS_OFFER_MANAGE'=any(permissions)
           else false end end
       order by lower(display_name), id limit 5

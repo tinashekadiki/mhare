@@ -590,8 +590,8 @@ public class AdmissionsWorkItemService {
             || recommendation.getReviewStatus() == AcademicRecommendationReviewStatus.RETURNED)) {
       actions.add("RECORD_ACADEMIC_RECOMMENDATION");
     }
-    if (profile.hasEffectivePermission("ADMISSIONS_DECISION_MAKE")
-        && review != null
+    if (review != null
+        && AdmissionDecisionScope.forProfile(profile).allows(review)
         && isOpen(review)
         && recommendation != null
         && recommendation.getReviewStatus() == AcademicRecommendationReviewStatus.PENDING

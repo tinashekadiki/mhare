@@ -144,3 +144,31 @@ it.each([
     expect(request).toHaveBeenCalledWith("/api/core/admissions/action-staff?task=" + task);
   },
 );
+
+it.each([
+  ["ADMISSION_DECISION", "RECORD_ACADEMIC_RECOMMENDATION", "Make a recommendation"],
+  ["ACADEMIC_REVIEW", "RECORD_ADMISSION_DECISION", "Decide on admission"],
+])("offers the staff member's open programme action during %s", async (stage, action, label) => {
+  const wrapper = render(item(stage, action, {}, { academicReview: review }));
+  expect(wrapper.get("button").text()).toBe(label);
+  await wrapper.get("button").trigger("click");
+  expect(wrapper.emitted("perform")).toEqual([[action]]);
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("limits decision staff to the unit with a pending recommendation", async () => {
+  render(
+    item(
+      "ADMISSION_DECISION",
+      "",
+      {},
+      {
+        programmeReviews: [{ review, recommendation: { reviewStatus: "PENDING" } }],
+      },
+    ),
+  );
+  await flushPromises();
+  expect(request).toHaveBeenCalledWith(
+    "/api/core/admissions/action-staff?task=ADMISSION_DECISION&unit=science",
+  );
+});

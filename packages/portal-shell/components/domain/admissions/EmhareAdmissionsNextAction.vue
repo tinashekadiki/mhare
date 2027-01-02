@@ -79,6 +79,11 @@ const step = computed<Step | null>(() => {
     case "VERIFICATION":
       return verification();
     case "ACADEMIC_REVIEW":
+      if (
+        !item.availableActions.includes("RECORD_ACADEMIC_RECOMMENDATION") &&
+        item.availableActions.includes("RECORD_ADMISSION_DECISION")
+      )
+        return { label: "Decide on admission", action: "RECORD_ADMISSION_DECISION" };
       if (!academicReview || academicReview.status === "CANCELLED")
         return { label: "Awaiting automatic routing to the academic unit." };
       return staff(
@@ -86,6 +91,12 @@ const step = computed<Step | null>(() => {
         "RECORD_ACADEMIC_RECOMMENDATION",
       );
     case "ADMISSION_DECISION":
+      // Other programme choices may still need this faculty's recommendation (ADR-0035).
+      if (
+        !item.availableActions.includes("RECORD_ADMISSION_DECISION") &&
+        item.availableActions.includes("RECORD_ACADEMIC_RECOMMENDATION")
+      )
+        return { label: "Make a recommendation", action: "RECORD_ACADEMIC_RECOMMENDATION" };
       return staff("Decide on admission", "RECORD_ADMISSION_DECISION");
     case "OFFER":
       if (!offer) return { label: "Admissions is creating the draft offer." };
@@ -111,6 +122,13 @@ const lookup = computed(() => {
   if (!task) return "";
   const params = new URLSearchParams({ task });
   if (props.item.workspace.application.researchCase) params.set("research", "true");
+  if (task === "ADMISSION_DECISION") {
+    const pending = props.item.programmeReviews?.find(
+      (programme) => programme.recommendation?.reviewStatus === "PENDING",
+    );
+    const unit = pending?.review?.recommendationAcademicUnitId;
+    if (unit) params.set("unit", unit);
+  }
   const review = props.item.academicReview;
   if (task === "ACADEMIC_REVIEW" && review) {
     params.set("unit", review.recommendationAcademicUnitId);

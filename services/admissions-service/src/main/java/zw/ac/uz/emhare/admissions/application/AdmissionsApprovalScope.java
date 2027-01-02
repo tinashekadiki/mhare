@@ -24,6 +24,9 @@ final class AdmissionsApprovalScope implements ApprovalTaskController.Scope {
         || profile.user().id() == null
         || !"ACTIVE".equals(profile.user().status()))
       throw new AccessDeniedException("Active staff profile required.");
+    var decisions = AdmissionDecisionScope.forProfile(profile);
+    parameters.put("institutionDecisions", decisions.institution());
+    parameters.put("decisionUnits", decisions.units().toArray(UUID[]::new));
     parameters.put("staff", profile.user().id());
     parameters.put("allUnits", profile.hasSystemWideAdmissionsAccess());
     parameters.put("units", FacultySelection.units(profile).toArray(UUID[]::new));

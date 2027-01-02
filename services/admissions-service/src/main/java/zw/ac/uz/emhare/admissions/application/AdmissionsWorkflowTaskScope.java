@@ -102,14 +102,18 @@ final class AdmissionsWorkflowTaskScope {
                 builder.equal(application.get("status"), ApplicationStatus.UNDER_ACADEMIC_REVIEW),
                 application.get("id").in(reviews)));
       }
-      if (profile.hasEffectivePermission("ADMISSIONS_DECISION_MAKE")) {
+      var decisions = AdmissionDecisionScope.forProfile(profile);
+      if (decisions.institution() || !decisions.units().isEmpty()) {
         var recommendations = query.subquery(UUID.class);
         var recommendation = recommendations.from(AcademicRecommendation.class);
-        var review = recommendation.get("academicReview");
+        var review = recommendation.<AcademicReview>get("academicReview");
         recommendations
             .select(review.get("application").get("id"))
             .where(
                 builder.isNull(recommendation.get("deletedAt")),
+                decisions.institution()
+                    ? builder.conjunction()
+                    : FacultySelection.within(builder, review, decisions.units()),
                 builder.isNull(review.get("deletedAt")),
                 builder.equal(
                     recommendation.get("reviewStatus"), AcademicRecommendationReviewStatus.PENDING),

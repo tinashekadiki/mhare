@@ -1731,7 +1731,12 @@ class AdmissionsWorkflowTasksPostgresqlTest {
     var first = fixture.rejectedChoice().getProgrammeId().toString();
     var second = fixture.lowerChoice().getProgrammeId().toString();
     when(coreIdentity.syncCurrentUser(any())).thenReturn(admissionsProfile());
-    workflow.decide(application.getId(), fixture.rejectedChoice().getId(), "REJECT", REASON, actor);
+    workflow.decide(
+        application.getId(),
+        fixture.rejectedChoice().getId(),
+        "REJECT",
+        REASON,
+        admissionsProfile());
     entityManager.flush();
     var secondReview =
         entityManager
@@ -1780,7 +1785,12 @@ class AdmissionsWorkflowTasksPostgresqlTest {
     http.perform(get(url).with(staffJwt()).param("outcome", "REJECTED"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.totalElements").value(0));
-    workflow.decide(application.getId(), fixture.rejectedChoice().getId(), "REJECT", REASON, actor);
+    workflow.decide(
+        application.getId(),
+        fixture.rejectedChoice().getId(),
+        "REJECT",
+        REASON,
+        admissionsProfile());
     entityManager.flush();
     http.perform(get(url).with(staffJwt())).andExpect(jsonPath("$.totalElements").value(3));
     http.perform(get(url).with(staffJwt()).param("outcome", "ACCEPTED"))
@@ -2257,8 +2267,134 @@ class AdmissionsWorkflowTasksPostgresqlTest {
         .isInstanceOf(IllegalStateException.class);
   }
 
+  @Autowired zw.ac.uz.emhare.common.security.permission.PermissionManifestScanner scanner;
+
   @Test
-  void onlyAdmissionsCanExplicitlyReopenARecommendedTask() {
+  void publishesBothDecisionScopesWithoutReducingRisk() {
+    var permission =
+        scanner.manifest().capabilities().stream()
+            .filter(entry -> entry.code().equals("ADMISSIONS_DECISION_MAKE"))
+            .findFirst()
+            .orElseThrow();
+    assertThat(permission.allowedScopeTypes())
+        .containsExactlyInAnyOrder("INSTITUTION", "ACADEMIC_UNIT");
+    assertThat(permission.riskLevel()).isEqualTo("CRITICAL");
+  }
+
+  private CoreCurrentUserProfile decisionMaker(UUID decisionUnit) {
+    var staff = academicProfile(actor, unit);
+    var grant =
+        new AuthorizationGrantSummary(
+            UUID.randomUUID(),
+            "ACADEMIC_UNIT_STAFF",
+            "ADMISSIONS_DECISION_MAKE",
+            "ACADEMIC_UNIT",
+            decisionUnit);
+    return new CoreCurrentUserProfile(
+        staff.user(),
+        staff.roleAssignments(),
+        List.of(),
+        List.of("ADMISSIONS_ACADEMIC_UNIT_RECOMMEND", "ADMISSIONS_DECISION_MAKE"),
+        true,
+        new AuthorizationAccessSummary(actor, List.of(grant), List.of(), 1));
+  }
+
+  @Test
+  void decisionsRespectTheirOwnUnitGrantInCasesAndBothTaskQueues() throws Exception {
+    var own = academicReview(unit);
+    var other = academicReview(UUID.randomUUID());
+    for (var review : List.of(own, other)) {
+      workflow.recommend(
+          review.getApplication().getId(),
+          review.getProgrammeChoice().getId(),
+          "RECOMMEND_ADMIT",
+          REASON,
+          academicProfile(actor, review.getRecommendationAcademicUnitId()));
+    }
+    entityManager.flush();
+    var staff = decisionMaker(unit);
+    assertThat(queue(staff)).containsExactly(own.getApplication());
+    assertThat(workItems.get(own.getApplication().getId(), staff).availableActions())
+        .contains("RECORD_ADMISSION_DECISION", "RETURN_ACADEMIC_RECOMMENDATION");
+    assertThat(
+            workItems
+                .get(own.getApplication().getId(), decisionMaker(UUID.randomUUID()))
+                .availableActions())
+        .doesNotContain("RECORD_ADMISSION_DECISION", "RETURN_ACADEMIC_RECOMMENDATION");
+    when(coreIdentity.syncCurrentUser(any())).thenReturn(staff);
+    var caller =
+        jwt()
+            .jwt(token -> token.subject(actor.toString()))
+            .authorities(new SimpleGrantedAuthority("PERM_ADMISSIONS_DECISION_MAKE"));
+    http.perform(get("/api/admissions/approval-tasks").with(caller))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.pendingCount").value(1))
+        .andExpect(
+            jsonPath("$.items[0].destination")
+                .value("/operations/admissions/" + own.getApplication().getId()));
+  }
+
+  @Test
+  void unitDecisionPermissionDoesNotPermitReturningOrDecidingOtherUnits() throws Exception {
+    var review = academicReview(unit);
+    workflow.recommend(
+        review.getApplication().getId(),
+        review.getProgrammeChoice().getId(),
+        "RECOMMEND_ADMIT",
+        REASON,
+        academicProfile(actor, unit));
+    entityManager.flush();
+    when(coreIdentity.syncCurrentUser(any())).thenReturn(decisionMaker(UUID.randomUUID()));
+    var url =
+        "/api/admissions/applications/"
+            + review.getApplication().getId()
+            + "/choices/"
+            + review.getProgrammeChoice().getId();
+    http.perform(
+            post(url + "/academic-recommendation/return")
+                .with(staffJwt())
+                .contentType("application/json")
+                .content("{\"reason\":\"" + REASON + "\"}"))
+        .andExpect(status().isForbidden());
+    http.perform(
+            post(url + "/decision")
+                .with(staffJwt())
+                .contentType("application/json")
+                .content("{\"decision\":\"ADMIT\",\"reason\":\"" + REASON + "\"}"))
+        .andExpect(status().isForbidden());
+    assertThat(review.getStatus()).isEqualTo(AcademicReviewStatus.RECOMMENDED);
+  }
+
+  @Test
+  void unitDecisionMakerCanDecideAnInScopePendingRecommendation() throws Exception {
+    var review = academicReview(unit);
+    var applicationId = review.getApplication().getId();
+    var choiceId = review.getProgrammeChoice().getId();
+    workflow.recommend(
+        applicationId,
+        choiceId,
+        "RECOMMEND_REJECT",
+        REASON,
+        academicProfile(UUID.randomUUID(), unit));
+    entityManager.flush();
+    when(coreIdentity.syncCurrentUser(any())).thenReturn(decisionMaker(unit));
+    http.perform(
+            post("/api/admissions/applications/"
+                    + applicationId
+                    + "/choices/"
+                    + choiceId
+                    + "/decision")
+                .with(
+                    jwt().authorities(new SimpleGrantedAuthority("PERM_ADMISSIONS_DECISION_MAKE")))
+                .contentType("application/json")
+                .content("{\"decision\":\"REJECT\",\"reason\":\"" + REASON + "\"}"))
+        .andExpect(status().isOk());
+    assertThat(review.getStatus()).isEqualTo(AcademicReviewStatus.COMPLETED);
+    assertThat(queue(decisionMaker(unit))).isEmpty();
+  }
+
+  @Test
+  void decisionMakerCanExplicitlyReopenARecommendedTask() {
     AcademicReview review = academicReview(unit);
     var profile = academicProfile(actor, unit);
     workflow.recommend(
@@ -2271,7 +2407,7 @@ class AdmissionsWorkflowTasksPostgresqlTest {
         review.getApplication().getId(),
         review.getProgrammeChoice().getId(),
         REASON,
-        UUID.randomUUID());
+        admissionsProfile());
     assertThat(queue(profile)).containsExactly(review.getApplication());
     assertThat(queue(admissionsProfile())).isEmpty();
   }
@@ -2489,7 +2625,7 @@ class AdmissionsWorkflowTasksPostgresqlTest {
         assertThat(text).contains("Computing " + rank);
       }
       workflow.recommend(applicant.getId(), choice.getId(), "RECOMMEND_REJECT", REASON, staff);
-      workflow.decide(applicant.getId(), choice.getId(), "REJECT", REASON, actor);
+      workflow.decide(applicant.getId(), choice.getId(), "REJECT", REASON, admissionsProfile());
       entityManager.flush();
       when(coreIdentity.syncCurrentUser(any())).thenReturn(admissionsProfile());
       http.perform(
@@ -2525,7 +2661,11 @@ class AdmissionsWorkflowTasksPostgresqlTest {
   void lastRejectionEndsSelectionWithoutAddingAnUnrequestedProgramme() {
     RejectionFixture fixture = recommendedRejection(false);
     workflow.decide(
-        fixture.application().getId(), fixture.rejectedChoice().getId(), "REJECT", REASON, actor);
+        fixture.application().getId(),
+        fixture.rejectedChoice().getId(),
+        "REJECT",
+        REASON,
+        admissionsProfile());
     assertThat(fixture.application().getStatus()).isEqualTo(ApplicationStatus.REJECTED);
     assertThat(choices.findAllByApplicationIdOrderByChoiceRankAsc(fixture.application().getId()))
         .hasSize(1);
@@ -2764,7 +2904,7 @@ class AdmissionsWorkflowTasksPostgresqlTest {
         .isEqualTo(1);
 
     workflow.recommend(application.getId(), own.getId(), "RECOMMEND_REJECT", REASON, ownFaculty);
-    workflow.decide(application.getId(), own.getId(), "REJECT", REASON, actor);
+    workflow.decide(application.getId(), own.getId(), "REJECT", REASON, admissionsProfile());
     entityManager.flush();
     assertThat(own.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.REJECTED);
     assertThat(application.getStatus()).isEqualTo(ApplicationStatus.UNDER_ACADEMIC_REVIEW);
@@ -2830,7 +2970,7 @@ class AdmissionsWorkflowTasksPostgresqlTest {
         .hasSize(1);
 
     workflow.recommend(application.getId(), own.getId(), "RECOMMEND_ADMIT", REASON, ownFaculty);
-    workflow.decide(application.getId(), own.getId(), "ADMIT", REASON, actor);
+    workflow.decide(application.getId(), own.getId(), "ADMIT", REASON, admissionsProfile());
     entityManager.flush();
     entityManager.clear();
     assertThat(choices.findAllByApplicationIdOrderByChoiceRankAsc(application.getId()))
@@ -2858,7 +2998,11 @@ class AdmissionsWorkflowTasksPostgresqlTest {
     when(academicSetup.getProgrammeHierarchy(fixture.rejectedChoice().getProgrammeId()))
         .thenReturn(hierarchy(fixture.rejectedChoice().getProgrammeId(), unit, "FIRST"));
     workflow.decide(
-        rejectedCase.getId(), fixture.rejectedChoice().getId(), "REJECT", REASON, actor);
+        rejectedCase.getId(),
+        fixture.rejectedChoice().getId(),
+        "REJECT",
+        REASON,
+        admissionsProfile());
     entityManager.flush();
     assertThat(rejectedCase.getStatus()).isEqualTo(ApplicationStatus.REJECTED);
     assertThatThrownBy(
@@ -2879,7 +3023,11 @@ class AdmissionsWorkflowTasksPostgresqlTest {
     when(academicSetup.getProgrammeHierarchy(fixture.rejectedChoice().getProgrammeId()))
         .thenReturn(hierarchy(fixture.rejectedChoice().getProgrammeId(), unit, "FIRST"));
     workflow.decide(
-        rejectedCase.getId(), fixture.rejectedChoice().getId(), "REJECT", REASON, actor);
+        rejectedCase.getId(),
+        fixture.rejectedChoice().getId(),
+        "REJECT",
+        REASON,
+        admissionsProfile());
     entityManager.flush();
 
     workflow.reverseRejection(

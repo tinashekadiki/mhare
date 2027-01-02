@@ -53,6 +53,9 @@ join academic_reviews r on r.id=t.academic_review_id and r.deleted_at is null
 join application_programme_choices c on c.id=r.programme_choice_id and c.deleted_at is null
 join applications a on a.id=r.application_id and a.deleted_at is null
 where t.deleted_at is null and t.review_status = 'PENDING'
+  and (:institutionDecisions or r.recommendation_academic_unit_id=any(cast(:decisionUnits as uuid[]))
+       or exists (select 1 from unnest(cast(:decisionUnits as uuid[])) u(id)
+         where r.hierarchy_path_json @> jsonb_build_array(jsonb_build_object('id',u.id))))
   and r.status='RECOMMENDED' and c.choice_status='UNDER_ACADEMIC_REVIEW'
   and a.status='UNDER_ACADEMIC_REVIEW'
 union all

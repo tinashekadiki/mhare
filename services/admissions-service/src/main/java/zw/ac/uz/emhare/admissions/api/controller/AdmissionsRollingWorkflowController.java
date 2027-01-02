@@ -207,6 +207,7 @@ public class AdmissionsRollingWorkflowController {
   @RequiresPermission(
       value = "ADMISSIONS_DECISION_MAKE",
       name = "Make admission decisions",
+      scopes = {"INSTITUTION", "ACADEMIC_UNIT"},
       risk = PermissionRisk.CRITICAL)
   @PostMapping("/applications/{applicationId}/choices/{choiceId}/academic-recommendation/return")
   public WorkItemCase returnRecommendation(
@@ -215,14 +216,14 @@ public class AdmissionsRollingWorkflowController {
       @PathVariable("choiceId") UUID choiceId,
       @Valid @RequestBody RecommendationReturnRequest request) {
     var profile = coreIdentityClient.syncCurrentUser(authentication);
-    workflowService.returnRecommendation(
-        applicationId, choiceId, request.reason(), profile.user().id());
+    workflowService.returnRecommendation(applicationId, choiceId, request.reason(), profile);
     return workItemService.get(applicationId, profile);
   }
 
   @RequiresPermission(
       value = "ADMISSIONS_DECISION_MAKE",
       name = "Make admission decisions",
+      scopes = {"INSTITUTION", "ACADEMIC_UNIT"},
       risk = PermissionRisk.CRITICAL)
   @PostMapping("/applications/{applicationId}/choices/{choiceId}/decision")
   public AdmissionOfferSummary decide(
@@ -232,7 +233,7 @@ public class AdmissionsRollingWorkflowController {
       @Valid @RequestBody AdmissionDecisionRequest request) {
     var profile = coreIdentityClient.syncCurrentUser(authentication);
     return workflowService.decide(
-        applicationId, choiceId, request.decision(), request.reason(), profile.user().id());
+        applicationId, choiceId, request.decision(), request.reason(), profile);
   }
 
   @RequiresPermission(

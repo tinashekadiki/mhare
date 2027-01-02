@@ -700,6 +700,30 @@ from roles where code='ADMISSIONS_OFFICER'
 
   @Test
   void publishesAndApprovesMixedRole_thenCombinesDirectUserAndGroupAssignments() {
+    governanceService.registerCapabilityManifest(
+        new CapabilityManifestCommand(
+            "ADMISSIONS",
+            "decision-scopes",
+            List.of(
+                new CapabilityDefinition(
+                    "ADMISSIONS_DECISION_MAKE",
+                    "Make admission decisions",
+                    "Make admission decisions",
+                    AuthorizationRiskLevel.CRITICAL,
+                    Set.of(
+                        AuthorizationScopeType.INSTITUTION, AuthorizationScopeType.ACADEMIC_UNIT)),
+                new CapabilityDefinition(
+                    "ADMISSIONS_APPLICATION_REVIEW",
+                    "Review",
+                    "Review applications",
+                    AuthorizationRiskLevel.STANDARD,
+                    Set.of(AuthorizationScopeType.INSTITUTION)),
+                new CapabilityDefinition(
+                    "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
+                    "Recommend",
+                    "Recommend admission",
+                    AuthorizationRiskLevel.STANDARD,
+                    Set.of(AuthorizationScopeType.ACADEMIC_UNIT)))));
     UUID makerId = UUID.randomUUID();
     UUID checkerId = UUID.randomUUID();
     UUID userId = UUID.randomUUID();
@@ -726,6 +750,7 @@ from roles where code='ADMISSIONS_OFFICER'
                         "Faculty recommendation")),
                 List.of(
                     new CapabilityGrantCommand("ADMISSIONS_APPLICATION_REVIEW", "institution"),
+                    new CapabilityGrantCommand("ADMISSIONS_DECISION_MAKE", "faculty"),
                     new CapabilityGrantCommand("ADMISSIONS_ACADEMIC_UNIT_RECOMMEND", "faculty"))));
     UUID versionId = role.versions().getFirst().id();
     AuthorizationApprovalSummary publication =
@@ -789,8 +814,15 @@ values(?,?,?,?,'Admissions test','ACTIVE',now(),now(),0)
         .containsExactly("ADMISSIONS_APPLICATION_REVIEW");
     assertThat(permissionSource.userPermissionsAcrossScopes(caller))
         .containsExactlyInAnyOrder(
-            "ADMISSIONS_APPLICATION_REVIEW", "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND");
+            "ADMISSIONS_DECISION_MAKE",
+            "ADMISSIONS_APPLICATION_REVIEW",
+            "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND");
 
+    assertThat(admissionsStaff(subject, "task=ADMISSION_DECISION&unit=" + facultyId, 200))
+        .isEqualTo("[\"Admissions test\"]");
+    assertThat(admissionsStaff(subject, "task=ADMISSION_DECISION&unit=" + UUID.randomUUID(), 200))
+        .isEqualTo("[]");
+    assertThat(admissionsStaff(subject, "task=ADMISSION_DECISION", 200)).isEqualTo("[]");
     var reviewQuery = "task=ACADEMIC_REVIEW&unit=" + facultyId;
     assertThat(admissionsStaff(subject, reviewQuery, 200)).isEqualTo("[\"Admissions test\"]");
     assertThat(admissionsStaff(subject, reviewQuery + "&claimant=" + userId, 200))
@@ -805,7 +837,7 @@ values(?,?,?,?,'Admissions test','ACTIVE',now(),now(),0)
 
     var row =
         register.roles(Map.of("summary", "true", "ids", role.id().toString())).items().getFirst();
-    assertThat(row.permissionCount()).isEqualTo(2);
+    assertThat(row.permissionCount()).isEqualTo(3);
     assertThat(row.userCount()).isEqualTo(1);
     var keycloak =
         org.mockito.Mockito.mock(

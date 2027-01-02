@@ -141,6 +141,105 @@ test("verification opens academic review directly while lower preferences remain
   await expect(page.getByText("Processing blockers")).toHaveCount(0);
 });
 
+test("a unit decision maker can select only a permitted programme while another is under review", async ({
+  page,
+}) => {
+  const id = "00000000-0000-4000-8000-000000000097";
+  await installStaffSession(page, id, "faculty@example.test");
+  await page.route("**/api/**", (route) =>
+    route.fulfill({ json: { items: [], totalElements: 0 } }),
+  );
+  await page.route("**/api/core/me", (route) =>
+    route.fulfill({
+      json: {
+        user: { id, keycloakUserId: id, displayName: "Faculty", status: "ACTIVE" },
+        realmRoles: [],
+        roleAssignments: [],
+        operationalAccess: true,
+        effectivePermissionCodes: [
+          "ADMISSIONS_APPLICATION_REVIEW",
+          "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
+          "ADMISSIONS_DECISION_MAKE",
+        ],
+      },
+    }),
+  );
+  const programmeChoices = ["SCI", "LAW"].map((code, index) => ({
+    id: code,
+    programmeCode: code,
+    programmeName: code + " degree",
+    owningAcademicUnitName: code + " faculty",
+    choiceStatus: "UNDER_ACADEMIC_REVIEW",
+    choiceRank: index + 1,
+  }));
+  const action = "RECORD_ADMISSION_DECISION";
+  await page.route("**/api/admissions/work-items/" + id, (route) =>
+    route.fulfill({
+      json: {
+        workspace: {
+          application: {
+            id,
+            applicationNumber: "APP-97",
+            paymentClearanceStatus: "NOT_REQUIRED",
+            applicantName: "Applicant",
+            applicationTypeName: "Undergraduate",
+            intakeCode: "AUG",
+            status: "UNDER_ACADEMIC_REVIEW",
+            programmeChoices,
+          },
+          profile: {
+            firstName: "Test",
+            lastName: "Applicant",
+            applicantCategoryCode: "LOCAL",
+            completenessPercentage: 100,
+          },
+          sections: [],
+          qualifications: [],
+          nextOfKin: [],
+          referees: [],
+          employmentHistory: [],
+          missingRequirements: [],
+          documents: {
+            requirements: [],
+            pendingRequirementCodes: [],
+            missingRequirementCodes: [],
+            rejectedRequirementCodes: [],
+          },
+          workflowProgress: {
+            currentStageCode: "ACADEMIC_REVIEW",
+            stages: [
+              {
+                sequence: 2,
+                code: "ACADEMIC_REVIEW",
+                label: "Academic review",
+                state: "CURRENT",
+                statusLabel: "Open",
+              },
+            ],
+          },
+        },
+        programmeReviews: programmeChoices.map((choice, index) => ({
+          ...choice,
+          programmeChoiceId: choice.id,
+          inScope: !index,
+          review: { status: index ? "OPEN" : "RECOMMENDED" },
+          actions: index ? [] : [action],
+        })),
+        availableActions: [action],
+        blockers: [],
+        auditHistory: [],
+        documentVersions: [],
+        publications: [],
+      },
+    }),
+  );
+  await page.goto("/operations/admissions/" + id);
+  await page.getByRole("button", { name: "Decide on admission" }).click();
+  await expect(page.getByRole("radio", { name: /SCI degree/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /LAW degree/ })).toBeDisabled();
+  await page.getByRole("button", { name: "Cancel" }).click();
+});
+
 test("faculty selection cascades, expands ranked programmes per applicant and downloads the filtered list", async ({
   page,
 }) => {

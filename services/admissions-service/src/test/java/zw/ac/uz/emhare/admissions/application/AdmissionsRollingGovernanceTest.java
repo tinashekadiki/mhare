@@ -356,7 +356,8 @@ class AdmissionsRollingGovernanceTest {
     AcademicReview review = recommendedReview(choice);
     AcademicRecommendation recommendation =
         pendingRecommendation(review, RecommendationOutcome.RECOMMEND_ADMIT);
-    service.returnRecommendation(application.getId(), choice.getId(), " " + REASON + " ", actor);
+    service.returnRecommendation(
+        application.getId(), choice.getId(), " " + REASON + " ", decisionMaker());
     assertThat(review.getStatus()).isEqualTo(AcademicReviewStatus.RETURNED);
     assertThat(review.getClaimedByUserId()).isNull();
     assertThat(recommendation.getReviewStatus())
@@ -386,7 +387,8 @@ class AdmissionsRollingGovernanceTest {
     if (decision == DecisionOutcome.ADMIT)
       when(identifiers.nextOfferNumber(application.getIntakeCode())).thenReturn("OFFER-2026-1");
     AdmissionOfferSummary summary =
-        service.decide(application.getId(), first.getId(), decision.name(), REASON, actor);
+        service.decide(
+            application.getId(), first.getId(), decision.name(), REASON, decisionMaker());
     assertThat(recommendation.getReviewStatus()).isEqualTo(reviewStatus);
     assertThat(review.getStatus()).isEqualTo(AcademicReviewStatus.COMPLETED);
     assertThat(application.getStatus())
@@ -416,7 +418,8 @@ class AdmissionsRollingGovernanceTest {
     ApplicationProgrammeChoice second = choice(EvaluationStatus.CONDITIONALLY_ELIGIBLE);
     pendingRecommendation(recommendedReview(first), RecommendationOutcome.RECOMMEND_REJECT);
     hierarchy(second);
-    assertThat(service.decide(application.getId(), first.getId(), "REJECT", REASON, actor))
+    assertThat(
+            service.decide(application.getId(), first.getId(), "REJECT", REASON, decisionMaker()))
         .isNull();
     assertThat(second.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
     assertThat(application.getStatus()).isEqualTo(ApplicationStatus.UNDER_ACADEMIC_REVIEW);
@@ -428,6 +431,7 @@ class AdmissionsRollingGovernanceTest {
   void repeatedDecisionReturnsExistingOutcomeWithoutDuplicatingEvidence(boolean hasOffer) {
     ApplicationProgrammeChoice choice = choice(EvaluationStatus.ELIGIBLE);
     when(decisions.existsByProgrammeChoiceIdAndDeletedAtIsNull(choice.getId())).thenReturn(true);
+    lookupReview(choice, review(choice));
     if (hasOffer) {
       ProgrammeChoiceDecision decision =
           new ProgrammeChoiceDecision(
@@ -438,10 +442,10 @@ class AdmissionsRollingGovernanceTest {
           .thenReturn(Optional.of(existing));
     }
     AdmissionOfferSummary summary =
-        service.decide(application.getId(), choice.getId(), "ADMIT", REASON, actor);
+        service.decide(application.getId(), choice.getId(), "ADMIT", REASON, decisionMaker());
     if (hasOffer) assertThat(summary.offerNumber()).isEqualTo("OFFER-EXISTING");
     else assertThat(summary).isNull();
-    verifyNoInteractions(reviews, recommendations, offerEvents, applicationEvents);
+    verifyNoInteractions(recommendations, offerEvents, applicationEvents);
     verify(decisions, never()).saveAndFlush(any());
   }
 
@@ -451,7 +455,9 @@ class AdmissionsRollingGovernanceTest {
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessage("Application not found.");
     assertThatThrownBy(
-            () -> service.decide(application.getId(), UUID.randomUUID(), "ELIGIBLE", REASON, actor))
+            () ->
+                service.decide(
+                    application.getId(), UUID.randomUUID(), "ELIGIBLE", REASON, decisionMaker()))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessage("Programme choice not found.");
     Application other = newApplication(false);
@@ -459,7 +465,9 @@ class AdmissionsRollingGovernanceTest {
         identified(new ApplicationProgrammeChoice(other, snapshot(), 1));
     when(choices.findById(foreign.getId())).thenReturn(Optional.of(foreign));
     assertThatThrownBy(
-            () -> service.decide(application.getId(), foreign.getId(), "ELIGIBLE", REASON, actor))
+            () ->
+                service.decide(
+                    application.getId(), foreign.getId(), "ELIGIBLE", REASON, decisionMaker()))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("does not belong");
   }
@@ -480,9 +488,10 @@ class AdmissionsRollingGovernanceTest {
                         profile(actor, unit, "ACTIVE", "ACADEMIC_UNIT_STAFF"));
                 case "return" ->
                     service.returnRecommendation(
-                        application.getId(), choice.getId(), REASON, actor);
+                        application.getId(), choice.getId(), REASON, decisionMaker());
                 default ->
-                    service.decide(application.getId(), choice.getId(), "ADMIT", REASON, actor);
+                    service.decide(
+                        application.getId(), choice.getId(), "ADMIT", REASON, decisionMaker());
               }
             })
         .isInstanceOf(IllegalStateException.class)
@@ -497,8 +506,11 @@ class AdmissionsRollingGovernanceTest {
     assertThatThrownBy(
             () -> {
               if (command.equals("return"))
-                service.returnRecommendation(application.getId(), choice.getId(), REASON, actor);
-              else service.decide(application.getId(), choice.getId(), "ADMIT", REASON, actor);
+                service.returnRecommendation(
+                    application.getId(), choice.getId(), REASON, decisionMaker());
+              else
+                service.decide(
+                    application.getId(), choice.getId(), "ADMIT", REASON, decisionMaker());
             })
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("recommendation");
@@ -554,7 +566,8 @@ class AdmissionsRollingGovernanceTest {
     lookupReview(first, firstReview);
     when(identifiers.nextOfferNumber(any(String.class))).thenReturn("OFFER-2");
 
-    assertThat(service.decide(application.getId(), second.getId(), "ADMIT", REASON, actor))
+    assertThat(
+            service.decide(application.getId(), second.getId(), "ADMIT", REASON, decisionMaker()))
         .isNotNull();
 
     assertThat(second.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.ADMITTED);
@@ -576,7 +589,7 @@ class AdmissionsRollingGovernanceTest {
     third.enterAcademicReview();
     pendingRecommendation(recommendedReview(first), RecommendationOutcome.RECOMMEND_REJECT);
 
-    service.decide(application.getId(), first.getId(), "REJECT", REASON, actor);
+    service.decide(application.getId(), first.getId(), "REJECT", REASON, decisionMaker());
 
     assertThat(application.getStatus()).isEqualTo(ApplicationStatus.UNDER_ACADEMIC_REVIEW);
     assertThat(application.getStatusReason())
@@ -593,7 +606,7 @@ class AdmissionsRollingGovernanceTest {
     only.enterAcademicReview();
     AcademicReview old = recommendedReview(only);
     pendingRecommendation(old, RecommendationOutcome.RECOMMEND_REJECT);
-    service.decide(application.getId(), only.getId(), "REJECT", REASON, actor);
+    service.decide(application.getId(), only.getId(), "REJECT", REASON, decisionMaker());
     assertThat(application.getStatus()).isEqualTo(ApplicationStatus.REJECTED);
     ArgumentCaptor<ProgrammeChoiceDecision> saved =
         ArgumentCaptor.forClass(ProgrammeChoiceDecision.class);
@@ -803,6 +816,15 @@ class AdmissionsRollingGovernanceTest {
                 type, "PERSONAL", "Personal details", required, false, 1, 1));
     if (complete) section.recordStatus(ApplicationSectionStatus.COMPLETE, REASON, NOW);
     return section;
+  }
+
+  private CoreCurrentUserProfile decisionMaker() {
+    return new CoreCurrentUserProfile(
+        profile(actor, unit, "ACTIVE", "ADMISSIONS_OFFICER").user(),
+        List.of(),
+        List.of(),
+        List.of("ADMISSIONS_DECISION_MAKE"),
+        true);
   }
 
   private CoreCurrentUserProfile profile(
