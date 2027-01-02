@@ -37,6 +37,7 @@ export function publishedRoleLabel(role: { name: string; code: string }) {
 export type UserRoleChanges = {
   invalid: boolean;
   removals: string[];
+  originalRemovals?: string[];
   selections: Array<{
     assignmentId?: string;
     roleBundleId: string;

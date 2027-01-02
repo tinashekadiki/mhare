@@ -117,7 +117,7 @@ public class AdmissionsPipelineReportService {
       applicationIds.add(row.applicationId());
       addDimension(statusApplications, row.applicationStatus(), row.applicationId());
       addDimension(paymentApplications, paymentStatus(row), row.applicationId());
-      // ADR-0036: the true applicant count is the number of 1st choices.
+      // ADR-0037: the true applicant count is the number of 1st choices.
       if (row.choiceId() != null && row.choiceRank() != null && row.choiceRank() == 1) {
         applicantIds.add(row.choiceId());
         addDimension(

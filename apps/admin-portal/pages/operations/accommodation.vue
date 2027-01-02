@@ -629,6 +629,8 @@ bindWorkflow(
           <EmharePaginatedTable
             record-kind="accommodation-premises"
             record-column="name"
+            report="premises"
+            :report-filters="campusScope"
             :data="register.premises"
             :load-page="campus.loadPage"
             :total-records="campus.count('premises')"
@@ -664,6 +666,8 @@ bindWorkflow(
           <EmharePaginatedTable
             record-kind="accommodation-room-types"
             record-column="name"
+            report="roomTypes"
+            :report-filters="campusScope"
             :data="register.roomTypes"
             :load-page="campus.loadPage"
             :total-records="campus.count('roomTypes')"
@@ -705,6 +709,8 @@ bindWorkflow(
           <EmharePaginatedTable
             record-kind="residence-halls"
             record-column="name"
+            report="residenceHalls"
+            :report-filters="campusScope"
             :data="register.residenceHalls"
             :load-page="campus.loadPage"
             :total-records="campus.count('residenceHalls')"
@@ -748,6 +754,8 @@ bindWorkflow(
           <EmharePaginatedTable
             record-kind="accommodation-rooms"
             record-column="code"
+            report="rooms"
+            :report-filters="campusScope"
             :data="register.rooms"
             :load-page="campus.loadPage"
             :total-records="campus.count('rooms')"
@@ -798,6 +806,8 @@ bindWorkflow(
           <EmharePaginatedTable
             record-kind="accommodation-application-periods"
             record-column="name"
+            report="applicationPeriods"
+            :report-filters="campusScope"
             :data="register.applicationPeriods"
             :load-page="campus.loadPage"
             :total-records="campus.count('applicationPeriods')"

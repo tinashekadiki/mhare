@@ -81,13 +81,15 @@ public class AdmissionsInteractiveRegisterController {
     return register.grades(params);
   }
 
-  @SelfServiceEndpoint
+  @PublicEndpoint("Shared reference data without personal records.")
+  @PreAuthorize("isAuthenticated()")
   @GetMapping("/lookups/subjects")
   public Result<SubjectReferenceOption> subjects(@RequestParam Map<String, String> params) {
     return register.subjects(params, true);
   }
 
-  @SelfServiceEndpoint
+  @PublicEndpoint("Shared reference data without personal records.")
+  @PreAuthorize("isAuthenticated()")
   @GetMapping("/lookups/examBodies")
   public Result<ReferenceOption> bodies(@RequestParam Map<String, String> params) {
     return register.examBodies(params);
@@ -130,7 +132,8 @@ public class AdmissionsInteractiveRegisterController {
     return register.programmes(null, params, true);
   }
 
-  @SelfServiceEndpoint
+  @PublicEndpoint("Shared reference data without personal records.")
+  @PreAuthorize("isAuthenticated()")
   @GetMapping("/lookups/startAvailability")
   public AdmissionsInteractiveRegister.Availability availability(
       @RequestParam String applicantCategoryCode) {
@@ -153,7 +156,8 @@ public class AdmissionsInteractiveRegisterController {
 
   public record Grade(String id, String name, boolean pass, java.math.BigDecimal points) {}
 
-  @SelfServiceEndpoint
+  @PublicEndpoint("Shared reference data without personal records.")
+  @PreAuthorize("isAuthenticated()")
   @GetMapping("/lookups/grades")
   public Result<Grade> grades(@RequestParam Map<String, String> params) {
     var page = register.grades(params);

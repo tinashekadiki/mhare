@@ -8,15 +8,16 @@ async function openWorkbenchPage(page: Page, path: string) {
 }
 
 test.describe("eMhare UI workbench", () => {
-  test("renders shared shell navigation and global search", async ({ page }) => {
+  test("renders shared shell navigation without header search", async ({ page }) => {
     await openWorkbenchPage(page, "/shell");
     await expect(page.getByRole("heading", { name: "Application Shell" })).toBeVisible({
       timeout: 20_000,
     });
     await expect(page.getByText("Shared top bar, sidebar, breadcrumbs")).toBeVisible();
-    await page.getByRole("button", { name: /search/i }).click();
-    await page.getByPlaceholder("Search pages and actions").fill("Data");
-    await expect(page.getByRole("link", { name: "Data Table /data-table" })).toBeVisible();
+    const header = page.locator("header").filter({ hasText: "Workbench" });
+    await expect(header.getByRole("button", { name: "Search" })).toHaveCount(0);
+    await header.getByRole("button", { name: "Quick actions" }).click();
+    await expect(page.getByRole("menuitem", { name: "Open table demo" })).toBeVisible();
   });
 
   test("renders form patterns and wizard states", async ({ page }) => {

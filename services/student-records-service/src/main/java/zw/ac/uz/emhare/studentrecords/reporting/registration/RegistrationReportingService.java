@@ -96,6 +96,15 @@ public class RegistrationReportingService {
     return summary(request);
   }
 
+  @Transactional(readOnly = true)
+  public ReportRequestSummary job(UUID actor, UUID id) {
+    return requests
+        .findByIdAndRequestedByUserId(id, actor)
+        .map(this::summary)
+        .orElseThrow(
+            () -> new IllegalArgumentException("Registration report request was not found."));
+  }
+
   public record JobPage(List<ReportRequestSummary> items, long totalElements, long activeCount) {}
 
   @Transactional(readOnly = true)
@@ -149,9 +158,63 @@ public class RegistrationReportingService {
     else request.fail(reason, clock.instant());
   }
 
+  @org.springframework.beans.factory.annotation.Autowired
+  private zw.ac.uz.emhare.studentrecords.integration.http.AcademicSetupRegistrationHttpService
+      academic;
+
   private String json(ReportScope scope) {
     try {
-      return objectMapper.writeValueAsString(scope);
+      if (academic == null
+          || !(org.springframework.security.core.context.SecurityContextHolder.getContext()
+                  .getAuthentication()
+              instanceof
+              org.springframework.security.oauth2.server.resource.authentication
+                          .JwtAuthenticationToken
+                      jwt)) return objectMapper.writeValueAsString(scope);
+      var auth = "Bearer " + jwt.getToken().getTokenValue();
+      var labels = new java.util.HashMap<String, String>();
+      var data = objectMapper.valueToTree(scope);
+      for (var field :
+          Map.of(
+                  "academicPeriodId",
+                  "academicPeriods",
+                  "academicUnitId",
+                  "academicUnits",
+                  "programmeId",
+                  "programmes",
+                  "moduleId",
+                  "modules")
+              .entrySet()) {
+        var value = data.path(field.getKey());
+        if (!value.isString()) continue;
+        var path = new java.util.ArrayList<String>();
+        var visited = new java.util.HashSet<UUID>();
+        for (UUID current = UUID.fromString(value.asString()); current != null; ) {
+          if (!visited.add(current) || visited.size() > 30)
+            throw new IllegalArgumentException("Invalid academic hierarchy.");
+          var id = current;
+          var option =
+              academic.reportOptions(auth, field.getValue(), id).items().stream()
+                  .filter(item -> id.equals(item.id()))
+                  .findFirst()
+                  .orElseThrow(() -> new IllegalArgumentException("Invalid report filter."));
+          boolean unit = field.getKey().equals("academicUnitId");
+          path.addFirst(
+              unit
+                  ? option.name()
+                  : String.join(
+                      " · ",
+                      java.util.stream.Stream.of(option.code(), option.name())
+                          .filter(java.util.Objects::nonNull)
+                          .distinct()
+                          .toList()));
+          current = unit ? option.parentId() : null;
+        }
+        labels.put(field.getKey(), String.join(" > ", path));
+      }
+      ((tools.jackson.databind.node.ObjectNode) data)
+          .set("labels", objectMapper.valueToTree(labels));
+      return objectMapper.writeValueAsString(data);
     } catch (JacksonException exception) {
       throw new IllegalArgumentException("Registration report scope is invalid.", exception);
     }

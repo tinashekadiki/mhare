@@ -25,6 +25,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PortalAccessGuard;
 import zw.ac.uz.emhare.studentrecords.identitycard.api.controller.StudentIdentityCardController;
 import zw.ac.uz.emhare.studentrecords.integration.CoreIdentityClient;
 import zw.ac.uz.emhare.studentrecords.security.StudentRecordsRbacGuard;
@@ -53,6 +54,12 @@ class StudentIdentityCardAuthorizationTest {
       return mock(CoreIdentityClient.class);
     }
 
+    @Bean
+    PortalAccessGuard portalAccessGuard() {
+      return org.mockito.Mockito.spy(
+          new PortalAccessGuard(() -> java.net.URI.create("http://core")));
+    }
+
     @Bean("studentRecordsRbac")
     StudentRecordsRbacGuard studentRecordsRbacGuard() {
       return mock(StudentRecordsRbacGuard.class);
@@ -66,6 +73,7 @@ class StudentIdentityCardAuthorizationTest {
     }
   }
 
+  @Autowired private PortalAccessGuard portal;
   @Autowired private StudentIdentityCardController controller;
   @Autowired private StudentIdentityCardService service;
   @Autowired private CoreIdentityClient identityClient;
@@ -135,6 +143,9 @@ class StudentIdentityCardAuthorizationTest {
                     new SimpleGrantedAuthority("ROLE_" + role),
                     new SimpleGrantedAuthority("PERM_STUDENT_RECORDS_ID_CARD_MANAGE"))
                 : List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+    org.mockito.Mockito.doReturn(role.equals("student") ? "STUDENT" : "ADMIN")
+        .when(portal)
+        .portal(authentication);
     when(rbac.has(any(), eq("STUDENT_RECORDS_ID_CARD_MANAGE"))).thenReturn(managesCards);
     SecurityContextHolder.getContext().setAuthentication(authentication);
   }

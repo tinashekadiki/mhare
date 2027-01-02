@@ -247,6 +247,9 @@ class AdmissionsReportControllerTest {
             controller.start(reader, payments, null, null, null, null, null, null, null, to, from));
     assertEquals(job, controller.export(reader, code, id, "pdf").getBody());
     assertEquals(job, controller.status(reader, code, id).getBody());
+    var preview = new Job(id, "SUCCEEDED", "RUN", null, query);
+    when(snapshots.status(id, "owner", code)).thenReturn(preview);
+    assertEquals(preview, controller.status(reader, code, id).getBody());
     var params = java.util.Map.of("page", "3");
     controller.page(reader, code, id, params);
     verify(snapshots).page(id, "owner", code, params);
@@ -263,6 +266,13 @@ class AdmissionsReportControllerTest {
         "attachment; filename=\"analysis.pdf\"",
         response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION));
     assertEquals("no-store", response.getHeaders().getFirst(HttpHeaders.CACHE_CONTROL));
+    when(snapshots.status(id, "owner", code)).thenReturn(new Job(id, "SUCCEEDED", "CSV", null));
+    when(snapshots.file(id, "owner", code))
+        .thenReturn(
+            new AdmissionsDetailedExport(content, "text/csv;charset=UTF-8", "analysis.csv"));
+    assertEquals(
+        "text/csv;charset=UTF-8",
+        controller.download(reader, code, id).getHeaders().getContentType().toString());
     when(snapshots.status(id, "owner", code)).thenReturn(new Job(id, "SUCCEEDED", "D_PDF", null));
     org.junit.jupiter.api.Assertions.assertThrows(
         org.springframework.security.access.AccessDeniedException.class,

@@ -31,6 +31,63 @@ class ReportPdfTest {
           new Signatory("Approved by", "C. Officer", "Deputy Registrar (Academic)"));
 
   @ParameterizedTest
+  @ValueSource(ints = {7, 8})
+  void keepsSevenLineSelectionRowsTogetherWhenThereIsWritingRoom(int finalLines) throws Exception {
+    String programme =
+        "AEROV · BACHELOR OF SCIENCE HONOURS DEGREE IN AERONAUTICAL ENGINEERING (AVIONICS)";
+    var header =
+        ReportHeader.snapshot(
+                "Faculty selection list: " + programme,
+                Orientation.LANDSCAPE,
+                NOW,
+                NOW,
+                List.of(
+                    new Field(
+                        "Unit tree",
+                        "FACULTY OF ENGINEERING AND THE BUILT ENVIRONMENT > AUTOMOTIVE AND AERONAUTICAL ENGINEERING"),
+                    new Field("Programme", programme),
+                    new Field("Intake", "AUGUST 2027"),
+                    new Field("Choices", "1")))
+            .withSignatories(
+                List.of(
+                    new Signatory("Reviewed by", "", ""), new Signatory("Selected by", "", "")));
+    var output = new ByteArrayOutputStream();
+    var records = new ArrayList<List<String>>();
+    for (int i = 1; i <= 3; i++)
+      records.add(
+          List.of(
+              "" + i,
+              "Application " + i,
+              String.join("\n", Collections.nCopies(i == 3 ? finalLines : 7, "Mathematics A")),
+              "Physics B",
+              "12",
+              ""));
+    ReportPdf.write(
+        header,
+        output,
+        body -> {
+          body.signatureRows();
+          body.table(
+              List.of(
+                  new Column("No.", 30),
+                  new Column("Applicant", 190),
+                  new Column("O Level", 200),
+                  new Column("A Level", 190),
+                  new Column("Points", 48),
+                  new Column("Decision (Y/N)", 78)),
+              records,
+              List.of());
+        });
+    try (var pdf = Loader.loadPDF(output.toByteArray())) {
+      assertThat(pdf.getNumberOfPages()).isEqualTo(finalLines == 7 ? 1 : 2);
+      var reader = new PDFTextStripper();
+      reader.setStartPage(pdf.getNumberOfPages());
+      assertThat(reader.getText(pdf))
+          .contains("Application 3", "Reviewed by", "Selected by", "Signature", "Date");
+    }
+  }
+
+  @ParameterizedTest
   @ValueSource(ints = {0, 1, 2, 3})
   void repeatsBrandingAndColumnsAndSignsOnlyAtTheEnd(int n) throws Exception {
     for (var layout : Orientation.values()) {

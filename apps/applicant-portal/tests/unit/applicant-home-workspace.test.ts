@@ -3,7 +3,7 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Swal from "sweetalert2";
-import ApplicantHome from "../../pages/index.vue";
+import ApplicantHome from "@emhare/portal-shell/components/self-service/admissions/EmhareApplications.vue";
 import { campusStubs } from "../../../../tests/unit/support/campus-page";
 import {
   clickButton,
@@ -50,6 +50,7 @@ function authentication() {
     authenticated: ref(true),
     displayName: ref("Applicant Example"),
     loadUser: vi.fn().mockResolvedValue(undefined),
+    checkPortal: vi.fn().mockResolvedValue(false),
     syncCoreUser: vi.fn().mockResolvedValue(undefined),
     login: vi.fn(),
     signup: vi.fn(),
@@ -149,8 +150,11 @@ afterEach(() => {
   wrapper?.unmount();
   vi.unstubAllGlobals();
 });
-async function render() {
-  wrapper = mount(ApplicantHome, { global: { stubs, mocks: { navigateTo: context.navigateTo } } });
+async function render(study?: import("@emhare/portal-shell/utils/portal-access").FurtherStudy) {
+  wrapper = mount(ApplicantHome, {
+    props: { study },
+    global: { stubs, mocks: { navigateTo: context.navigateTo } },
+  });
   await flushPromises();
   return wrapper;
 }
@@ -166,6 +170,39 @@ function offerCard(id = "offer") {
 }
 
 describe("applicant home authenticated workspace", () => {
+  it("keeps a returning learner in Student Admissions through offer acceptance", async () => {
+    offers = [offerFixture()];
+    applications = [];
+    await render({ eligible: true, studentNumber: "R270123A", completed: [] });
+    expect(wrapper.text()).toContain("My admissions");
+    expect(wrapper.text()).toContain("Apply for further studies");
+    applications = [applicationFixture()];
+    await refresh();
+    await clickButton(wrapper, "Continue application");
+    expect(context.navigateTo).toHaveBeenCalledWith("/student/admissions/applications/application");
+    await clickButton(wrapper, "Accept offer");
+    expect(writes()).toEqual([
+      [
+        "/api/admissions/offers/offer/response",
+        {
+          method: "POST",
+          body: { response: "ACCEPTED", notes: "Accepted through the Student Portal." },
+        },
+      ],
+    ]);
+  });
+  it("allows history and decline but blocks new applications and acceptance while enrolled", async () => {
+    offers = [offerFixture()];
+    await render({ eligible: false, studentNumber: "R270123A", completed: [] });
+    expect(wrapper.text()).toContain("APP-001");
+    expect(wrapper.text()).toContain("Further studies are unavailable");
+    expect(wrapper.text()).not.toContain("Apply for further studies");
+    expect(offerCard().text()).not.toContain("Accept offer");
+    expect(offerCard().text()).toContain("Decline");
+    applications = [];
+    await refresh();
+    expect(wrapper.text()).not.toContain("Apply for further studies");
+  });
   it("requires account access before requesting any personal application data", async () => {
     auth.authenticated.value = false;
     vi.stubGlobal("useRuntimeConfig", () => ({ app: { baseURL: "/mhare/applicant/" } }));
@@ -512,10 +549,24 @@ describe("applicant home offer decisions", () => {
       );
       expect(offerCard().text()).toContain("Certified results");
       expect(offerCard().text()).toContain("This record cannot be changed.");
-      expect(offerCard().text()).toContain("Student registration in progress");
+      expect(offerCard().text()).toContain("Student conversion in progress");
       expect(offerCard().find('[data-tone="warning"]').text()).toBe("Pending");
     },
   );
+  it("refreshes the portal decision when conversion completes during a session", async () => {
+    vi.useFakeTimers();
+    try {
+      offers = [
+        offerFixture({ status: "ACCEPTED", conversionRequestedAt: "2027-01-02T00:00:00Z" }),
+      ];
+      await render();
+      await vi.advanceTimersByTimeAsync(21000);
+      expect(auth.checkPortal).toHaveBeenCalledExactlyOnceWith("applicant");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows completed student conversion instead of progress", async () => {
     offers = [
       offerFixture({
@@ -526,7 +577,7 @@ describe("applicant home offer decisions", () => {
     ];
     await render();
     expect(offerCard().text()).toContain("Your student number is R260001");
-    expect(offerCard().text()).not.toContain("Student registration in progress");
+    expect(offerCard().text()).not.toContain("Student conversion in progress");
   });
   it("does not send a response when acceptance confirmation is cancelled", async () => {
     offers = [offerFixture()];

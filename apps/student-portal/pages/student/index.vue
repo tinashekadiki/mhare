@@ -779,12 +779,14 @@ function formatDate(value?: string | null) {
 <template>
   <div data-emhare-workspace class="min-h-screen bg-emhare-canvas">
     <div id="emhare-route-content" class="contents">
-      <header class="border-b border-emhare-border bg-default">
-        <UContainer class="flex min-h-16 items-center justify-between gap-4 py-3">
-          <EmhareProductBrand label="eMhare Student" description="Academic self-service" />
-          <div class="flex items-center gap-3">
-            <div class="hidden text-right sm:block">
-              <p class="text-sm font-medium text-highlighted">{{ auth.displayName.value }}</p>
+      <header class="border-b border-emhare-border bg-white">
+        <UContainer class="flex min-h-16 items-center justify-between gap-4">
+          <EmhareProductBrand appearance="portal" />
+          <div class="flex min-w-0 items-center gap-3">
+            <div class="hidden min-w-0 text-right sm:block">
+              <p class="truncate text-sm font-medium text-highlighted">
+                {{ auth.displayName.value }}
+              </p>
               <p class="text-xs text-muted">{{ workspace?.studentNumber ?? "Student account" }}</p>
             </div>
             <UButton
@@ -807,6 +809,12 @@ function formatDate(value?: string | null) {
             :badge="workspace?.studentNumber"
           >
             <template #actions>
+              <UButton
+                label="Admissions"
+                to="/student/admissions"
+                icon="i-lucide-graduation-cap"
+                variant="outline"
+              />
               <UButton
                 label="Refresh"
                 icon="i-lucide-refresh-cw"
@@ -842,7 +850,7 @@ function formatDate(value?: string | null) {
 
           <template v-else-if="workspace">
             <UAlert
-              v-if="workspace.status !== 'ACTIVE'"
+              v-if="!['ACTIVE', 'GRADUATED'].includes(workspace.status)"
               color="warning"
               variant="soft"
               icon="i-lucide-shield-alert"

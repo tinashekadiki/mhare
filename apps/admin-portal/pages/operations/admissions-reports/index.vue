@@ -7,7 +7,7 @@ definePageMeta({ layout: "dashboard" });
 type ReportCode = AdmissionsReportDefinition["code"];
 
 const api = useEmhareApi();
-const auth = useEmhareAuth();
+
 const loading = ref(true);
 const errorMessage = ref("");
 const reportCatalogue = ref<AdmissionsReportDefinition[]>([]);
@@ -62,16 +62,8 @@ async function loadCatalogue() {
   }
 }
 
-function opensOfferWorkspace(reportCode: ReportCode) {
-  return reportCode === "OFFER_LETTERS" && auth.hasPermission("ADMISSIONS_APPLICATION_REVIEW");
-}
 function reportPath(reportCode: ReportCode) {
-  if (opensOfferWorkspace(reportCode)) return "/operations/admissions-offers";
   return `/operations/admissions-reports/${reportCode.toLowerCase().replaceAll("_", "-")}`;
-}
-
-function reportActionLabel(reportCode: ReportCode) {
-  return opensOfferWorkspace(reportCode) ? "Open offer-letter workspace" : "Open report";
 }
 
 function formatLabel(format: string) {
@@ -188,7 +180,7 @@ function formatColor(format: string) {
             <template #footer>
               <UButton
                 :to="reportPath(reportDefinition.code)"
-                :label="reportActionLabel(reportDefinition.code)"
+                label="Open report"
                 :icon="
                   reportDefinition.code === 'OFFER_LETTERS'
                     ? 'i-lucide-mails'

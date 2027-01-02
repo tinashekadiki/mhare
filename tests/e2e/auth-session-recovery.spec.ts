@@ -134,6 +134,32 @@ async function mockStaffSession(page: Page, profileStatus: () => number = () => 
   await installStaffSession(page, staffProfile.user.keycloakUserId, staffProfile.user.email);
 }
 
+test("signs out directly from the staff header after notifications", async ({ page }) => {
+  await mockStaffSession(page);
+  const logoutUrl = `${issuer}/protocol/openid-connect/logout`;
+  await page.route("**/.well-known/openid-configuration", (route) =>
+    route.fulfill({ json: { issuer, end_session_endpoint: logoutUrl } }),
+  );
+  await page.route("**/protocol/openid-connect/logout?**", (route) =>
+    route.fulfill({ status: 302, headers: { Location: new URL("/", page.url()).href } }),
+  );
+  await page.goto("/operations");
+  const header = page
+    .locator("header")
+    .filter({ has: page.getByRole("button", { name: "Notifications" }) });
+  await expect(header.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await expect(header.getByRole("button", { name: "Search" })).toHaveCount(0);
+  await header.getByRole("button", { name: "Notifications" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(header.getByRole("button", { name: "Sign out" })).toBeFocused();
+  const logout = page.waitForRequest((request) => request.url().startsWith(logoutUrl));
+  await page.keyboard.press("Enter");
+  expect(new URL((await logout).url()).searchParams.get("id_token_hint")).toBe(
+    "staff-session-fixture",
+  );
+  await expect(page.getByRole("heading", { name: "You’re signed out" })).toBeVisible();
+});
+
 test("keeps an explicitly signed-out staff portal signed out even with an existing SSO session", async ({
   page,
   isMobile,

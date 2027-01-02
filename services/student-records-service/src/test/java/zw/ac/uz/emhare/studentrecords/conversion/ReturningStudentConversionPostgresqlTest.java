@@ -22,6 +22,8 @@ import zw.ac.uz.emhare.common.messaging.AcceptedOfferReadyForConversionEvent;
 import zw.ac.uz.emhare.common.persistence.RegisterQuery;
 import zw.ac.uz.emhare.studentrecords.conversion.api.controller.OfferRegistrationController;
 import zw.ac.uz.emhare.studentrecords.conversion.api.controller.StudentConversionController;
+import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProfile;
+import zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence.StudentProfileRepository;
 import zw.ac.uz.emhare.studentrecords.lifecycle.api.controller.StudentLifecycleController;
 import zw.ac.uz.emhare.studentrecords.registration.governance.RegistrationOverrideService;
 import zw.ac.uz.emhare.studentrecords.registration.governance.RegistrationWindowAdministrationService;
@@ -59,6 +61,7 @@ class ReturningStudentConversionPostgresqlTest {
   @Autowired ReturningStudentReviewService review;
   @Autowired StudentConversionService conversions;
   @Autowired StudentNumberReservations reservations;
+  @Autowired StudentProfileRepository profiles;
   @Autowired OfferRegistrationController registrationController;
 
   @Test
@@ -119,6 +122,65 @@ class ReturningStudentConversionPostgresqlTest {
       assertThat(conversions.startConversion(event).studentNumber()).isEqualTo(number);
       assertThat(reservations.reserve(request).registrationNumber()).isEqualTo(number);
     }
+  }
+
+  @Test
+  void concurrentApplicantsGetPrivateSequencesAndIndependentPublicNumbers() throws Exception {
+    try (var executor = java.util.concurrent.Executors.newFixedThreadPool(5)) {
+      var results =
+          executor.invokeAll(
+              Collections.nCopies(
+                  32,
+                  (java.util.concurrent.Callable<String>)
+                      () ->
+                          reservations
+                              .reserve(
+                                  new OfferRegistration.Request(
+                                      UUID.randomUUID(), UUID.randomUUID(), "LOCAL", 2042, false))
+                              .registrationNumber()));
+      var numbers = new HashSet<String>();
+      for (var result : results) {
+        String number = result.get();
+        assertThat(number).matches("R42[0-9]{4}[ACDEFHJKMNPRTUVWXY]");
+        assertThat(numbers.add(number)).isTrue();
+      }
+      assertThat(numbers)
+          .anyMatch(number -> Integer.parseInt(number.substring(3, 7)) >= results.size());
+      for (String table :
+          List.of("student_number_reservations", "student_number_reservations_aud")) {
+        assertThat(
+                database.queryForList(
+                    "select allocation_sequence from "
+                        + table
+                        + " where number_prefix='R' and cohort_year=2042 order by allocation_sequence",
+                    Long.class))
+            .containsExactlyElementsOf(
+                java.util.stream.LongStream.range(0, results.size()).boxed().toList());
+      }
+    }
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void skipsHistoricalProfilesAndDeletedReservationsEvenWhenOnlyOneNumberRemains() {
+    var properties = new StudentReferenceNumberProperties();
+    properties.setSerialDigits(1);
+    properties.setCheckLetters("A");
+    var random = org.mockito.Mockito.mock(java.security.SecureRandom.class);
+    org.mockito.Mockito.when(random.nextLong(10L)).thenReturn(8L);
+    var generator = new StudentNumberGenerator(database, properties, random);
+    database.update(
+        """
+        insert into student_number_reservations
+          (id, user_id, source_offer_id, student_number, created_at, updated_at, deleted_at)
+        select gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'FR43' || digit || 'A',
+            now(), now(), case when digit = 8 then now() end
+        from generate_series(0, 9) as digit where digit not in (3, 9)
+        """);
+    profiles.saveAndFlush(new StudentProfile("FR439A", offer(null)));
+    var request =
+        new OfferRegistration.Request(UUID.randomUUID(), UUID.randomUUID(), "SADC", 2043, false);
+    assertThat(generator.newReservation(request).getStudentNumber()).isEqualTo("FR433A");
   }
 
   @Test

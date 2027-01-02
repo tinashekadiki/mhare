@@ -648,6 +648,8 @@ bindWorkflow(
           <EmharePaginatedTable
             record-kind="dining-halls"
             record-column="name"
+            report="diningHalls"
+            :report-filters="campusScope"
             :data="register.diningHalls"
             :load-page="campus.loadPage"
             :total-records="campus.count('diningHalls')"
@@ -680,6 +682,8 @@ bindWorkflow(
           <EmharePaginatedTable
             record-kind="meal-options"
             record-column="name"
+            report="mealOptions"
+            :report-filters="campusScope"
             :data="register.mealOptions"
             :load-page="campus.loadPage"
             :total-records="campus.count('mealOptions')"
@@ -723,6 +727,8 @@ bindWorkflow(
           <EmharePaginatedTable
             record-kind="meal-service-times"
             record-column="diningHallCode"
+            report="serviceTimes"
+            :report-filters="campusScope"
             :data="register.serviceTimes"
             :load-page="campus.loadPage"
             :total-records="campus.count('serviceTimes')"
@@ -756,6 +762,8 @@ bindWorkflow(
           <EmharePaginatedTable
             record-kind="dining-plans"
             record-column="name"
+            report="diningPlans"
+            :report-filters="campusScope"
             :data="register.diningPlans"
             :load-page="campus.loadPage"
             :total-records="campus.count('diningPlans')"
@@ -810,6 +818,8 @@ bindWorkflow(
           <EmharePaginatedTable
             record-kind="dining-plan-meals"
             record-column="diningPlanCode"
+            report="planMeals"
+            :report-filters="campusScope"
             :data="register.planMeals"
             :load-page="campus.loadPage"
             :total-records="campus.count('planMeals')"
@@ -841,6 +851,8 @@ bindWorkflow(
           <EmharePaginatedTable
             record-kind="dining-hall-assignment-rules"
             record-column="priorityRank"
+            report="hallAssignmentRules"
+            :report-filters="campusScope"
             :data="register.hallAssignmentRules"
             :load-page="campus.loadPage"
             :total-records="campus.count('hallAssignmentRules')"
@@ -886,6 +898,8 @@ bindWorkflow(
           <EmharePaginatedTable
             record-kind="dining-attendants"
             record-column="staffNumber"
+            report="attendantAssignments"
+            :report-filters="campusScope"
             :data="register.attendantAssignments"
             :load-page="campus.loadPage"
             :total-records="campus.count('attendantAssignments')"

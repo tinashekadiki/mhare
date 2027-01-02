@@ -18,7 +18,8 @@ vi.mock("sweetalert2", () => ({ default: { fire: vi.fn() } }));
 let context: ReturnType<typeof operationalContext>;
 let wrapper: VueWrapper;
 let register: ReturnType<typeof operationFixture>;
-const today = new Date().toISOString().slice(0, 10);
+// Keep attendance and service sessions inside the selected academic period.
+const today = "2026-10-14";
 const registration = {
   id: "registration",
   studentId: "student",
@@ -186,6 +187,7 @@ function operationFixture() {
 }
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(today + "T12:00:00Z") });
   context = operationalContext();
   register = operationFixture();
   vi.stubGlobal("useAcademicPeriodContext", () => ({
@@ -318,6 +320,7 @@ beforeEach(() => {
 afterEach(() => {
   wrapper?.unmount();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 describe("Dining operations workspace", () => {
   it("scopes assignments, sessions, dietary controls, attendance and history to the selected academic period", async () => {

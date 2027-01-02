@@ -131,6 +131,8 @@ async function record(approve?: boolean) {
       Decision corrections<span v-if="total" class="ml-2 text-xs text-muted">{{ total }}</span>
     </summary>
     <EmharePaginatedTable
+      report="decisionCorrections"
+      :report-filters="{ recordId: props.applicationId }"
       v-if="total"
       :columns="columns"
       :data="corrections"

@@ -1,0 +1,1016 @@
+<script setup lang="ts">
+import { onBeforeUnmount } from "vue";
+import { applicantDisplayNumber } from "@emhare/portal-shell/utils/applicant-identity";
+import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
+import Swal from "sweetalert2";
+import EmhareHelpFooter from "@emhare/portal-shell/components/shell/EmhareHelpFooter.vue";
+import EmhareApplicantPublicLanding from "@emhare/portal-shell/components/public/EmhareApplicantPublicLanding.vue";
+import type {
+  AdmissionOfferSummary,
+  ApplicationDocumentRegister,
+  ApplicationDocumentRequirementState,
+  AdmissionsApplicationSummary,
+} from "@emhare/portal-shell/types/admissions";
+import type { UploadedDocumentSummary } from "@emhare/portal-shell/types/documents";
+
+import { applicationPaths, type FurtherStudy } from "@emhare/portal-shell/utils/portal-access";
+const props = defineProps<{ study?: FurtherStudy }>();
+const paths = applicationPaths(Boolean(props.study));
+const canApply = computed(() => !props.study || props.study.eligible);
+
+const auth = useEmhareAuth();
+const api = useEmhareApi();
+const toast = useToast();
+const { confirmAction, showError, showSuccess } = useEmhareConfirm();
+
+const pageSize = 25;
+const applicationPage = ref(1);
+const offerPage = ref(1);
+const applicationTotal = ref(0),
+  offerTotal = ref(0);
+let applicationTicket = 0,
+  offerTicket = 0;
+const applications = ref<AdmissionsApplicationSummary[]>([]);
+const offers = ref<AdmissionOfferSummary[]>([]);
+const loadingApplications = ref(false);
+const applicationListLoaded = ref(false);
+const submittingApplicationId = ref<string | null>(null);
+const respondingOfferId = ref<string | null>(null);
+const loadError = ref("");
+const documentRegisters = reactive<Record<string, ApplicationDocumentRegister | undefined>>({});
+const documentRegisterErrors = reactive<Record<string, string | undefined>>({});
+const loadingDocumentApplicationId = ref<string | null>(null);
+const documentDrawerOpen = ref(false);
+const selectedDocumentApplication = ref<AdmissionsApplicationSummary | null>(null);
+const uploadingDocument = ref(false);
+const documentUploadForm = reactive<{
+  requirementCode: string;
+  file: File | File[] | null;
+}>({ requirementCode: "", file: null });
+
+const selectedDocumentRegister = computed(() =>
+  selectedDocumentApplication.value
+    ? (documentRegisters[selectedDocumentApplication.value.id] ?? null)
+    : null,
+);
+const uploadableDocumentRequirements = computed(
+  () =>
+    selectedDocumentRegister.value?.requirements
+      .filter((requirement) => requirement.state === "MISSING" || requirement.state === "REJECTED")
+      .map((requirement) => ({
+        label: `${requirement.requirementName}${requirement.required ? " · Required" : " · Optional"}`,
+        value: requirement.requirementCode,
+        description:
+          requirement.state === "REJECTED"
+            ? (requirement.rejectionReason ?? "Replacement requested")
+            : "Not uploaded",
+      })) ?? [],
+);
+const selectedUploadRequirement = computed(
+  () =>
+    selectedDocumentRegister.value?.requirements.find(
+      (requirement) => requirement.requirementCode === documentUploadForm.requirementCode,
+    ) ?? null,
+);
+const selectedDocumentFile = computed(() =>
+  Array.isArray(documentUploadForm.file) ? documentUploadForm.file[0] : documentUploadForm.file,
+);
+const documentUploadDisabled = computed(
+  () =>
+    !selectedDocumentApplication.value ||
+    !selectedUploadRequirement.value ||
+    !selectedDocumentFile.value,
+);
+
+onMounted(async () => {
+  await auth.loadUser();
+  if (!auth.authenticated.value) {
+    return;
+  }
+  await auth.syncCoreUser();
+  await Promise.all([loadApplications(), loadOffers()]);
+});
+
+let conversionCheck: ReturnType<typeof setInterval> | undefined;
+let checkingConversion = false;
+function monitorConversion() {
+  if (
+    props.study ||
+    conversionCheck ||
+    !offers.value.some((offer) => offer.conversionRequestedAt || offer.convertedStudentNumber)
+  )
+    return;
+  conversionCheck = setInterval(async () => {
+    if (checkingConversion || document.hidden) return;
+    checkingConversion = true;
+    try {
+      if (!(await auth.checkPortal("applicant"))) clearInterval(conversionCheck);
+    } catch (cause) {
+      loadError.value = api.errorMessage(cause, "Unable to verify student access.");
+    } finally {
+      checkingConversion = false;
+    }
+  }, 10000);
+}
+onBeforeUnmount(() => clearInterval(conversionCheck));
+
+async function loadApplications() {
+  const ticket = ++applicationTicket;
+  loadingApplications.value = true;
+  applicationListLoaded.value = false;
+  loadError.value = "";
+  try {
+    const response = await requestRegisterPage<AdmissionsApplicationSummary>(
+      api,
+      "/api/admissions/registers/myApplications",
+      { page: applicationPage.value - 1, size: pageSize },
+    );
+    if (ticket !== applicationTicket) return;
+    applications.value = response.items;
+    applicationTotal.value = response.totalElements;
+    applicationListLoaded.value = true;
+    await Promise.all(
+      applications.value.map((application) => loadDocumentRegister(application, false)),
+    );
+  } catch (error) {
+    if (ticket === applicationTicket)
+      loadError.value = api.errorMessage(error, "Applications could not be loaded.");
+  } finally {
+    if (ticket === applicationTicket) loadingApplications.value = false;
+  }
+}
+
+async function loadDocumentRegister(application: AdmissionsApplicationSummary, showLoading = true) {
+  if (showLoading) loadingDocumentApplicationId.value = application.id;
+  documentRegisterErrors[application.id] = undefined;
+  try {
+    documentRegisters[application.id] = await api.request<ApplicationDocumentRegister>(
+      `/api/admissions/applications/${application.id}/documents/mine`,
+    );
+  } catch (error) {
+    documentRegisterErrors[application.id] = api.errorMessage(
+      error,
+      "Document requirements could not be loaded.",
+    );
+  } finally {
+    if (showLoading) loadingDocumentApplicationId.value = null;
+  }
+}
+
+async function openDocumentDrawer(application: AdmissionsApplicationSummary) {
+  selectedDocumentApplication.value = application;
+  Object.assign(documentUploadForm, { requirementCode: "", file: null });
+  documentDrawerOpen.value = true;
+  await loadDocumentRegister(application);
+  documentUploadForm.requirementCode = uploadableDocumentRequirements.value[0]?.value ?? "";
+}
+
+function closeDocumentDrawer() {
+  selectedDocumentApplication.value = null;
+  Object.assign(documentUploadForm, { requirementCode: "", file: null });
+}
+
+function chooseDocumentRequirement(requirement: ApplicationDocumentRequirementState) {
+  if (requirement.state !== "MISSING" && requirement.state !== "REJECTED") return;
+  documentUploadForm.requirementCode = requirement.requirementCode;
+}
+
+async function uploadApplicationDocument() {
+  const application = selectedDocumentApplication.value;
+  const requirement = selectedUploadRequirement.value;
+  const file = selectedDocumentFile.value;
+  if (!application || !requirement || !file) return;
+  uploadingDocument.value = true;
+  try {
+    const uploadBody = new FormData();
+    uploadBody.append("ownerType", "APPLICATION");
+    uploadBody.append("ownerId", application.id);
+    uploadBody.append("documentTypeCode", requirement.requirementCode);
+    if (requirement.state === "REJECTED" && requirement.documentId) {
+      uploadBody.append("replacesDocumentId", requirement.documentId);
+    }
+    uploadBody.append("file", file);
+    const uploadedDocument = await api.request<UploadedDocumentSummary>("/api/documents/uploads", {
+      method: "POST",
+      body: uploadBody,
+    });
+    documentRegisters[application.id] = await api.request<ApplicationDocumentRegister>(
+      `/api/admissions/applications/${application.id}/documents`,
+      {
+        method: "POST",
+        body: {
+          documentId: uploadedDocument.id,
+          requirementCode: requirement.requirementCode,
+        },
+      },
+    );
+    Object.assign(documentUploadForm, {
+      requirementCode: uploadableDocumentRequirements.value[0]?.value ?? "",
+      file: null,
+    });
+    await showSuccess(
+      "Document uploaded",
+      `${requirement.requirementName} is now pending independent verification.`,
+    );
+  } catch (error) {
+    await showError("Document could not be uploaded", api.errorMessage(error));
+  } finally {
+    uploadingDocument.value = false;
+  }
+}
+
+async function loadOffers() {
+  const ticket = ++offerTicket;
+  try {
+    const response = await requestRegisterPage<AdmissionOfferSummary>(
+      api,
+      "/api/admissions/registers/myOffers",
+      { page: offerPage.value - 1, size: pageSize },
+    );
+    if (ticket !== offerTicket) return;
+    offers.value = response.items;
+    monitorConversion();
+    offerTotal.value = response.totalElements;
+  } catch (error) {
+    if (ticket === offerTicket)
+      loadError.value = api.errorMessage(error, "Offers could not be loaded.");
+  }
+}
+
+async function refreshPortal() {
+  await Promise.all([loadApplications(), loadOffers()]);
+}
+
+async function submitApplication(application: AdmissionsApplicationSummary) {
+  const confirmed = await confirmAction({
+    title: "Submit application?",
+    text: `${applicantDisplayNumber(application)} will enter the admissions review queue. Submitted details cannot be treated as a draft.`,
+    confirmButtonText: "Submit application",
+    icon: "question",
+  });
+  if (!confirmed) {
+    return;
+  }
+
+  submittingApplicationId.value = application.id;
+  try {
+    const submittedApplication = await api.request<AdmissionsApplicationSummary>(
+      `/api/admissions/applications/${application.id}/submission`,
+      { method: "POST" },
+    );
+    applications.value = applications.value.map((existingApplication) =>
+      existingApplication.id === submittedApplication.id
+        ? submittedApplication
+        : existingApplication,
+    );
+    toast.add({
+      title: "Application submitted",
+      description: `${applicantDisplayNumber(submittedApplication)} is now ready for admissions review.`,
+      color: "success",
+      icon: "i-lucide-circle-check",
+    });
+  } catch (error) {
+    await showError("Application could not be submitted", api.errorMessage(error));
+  } finally {
+    submittingApplicationId.value = null;
+  }
+}
+
+async function acceptOffer(offer: AdmissionOfferSummary) {
+  const confirmed = await confirmAction({
+    title: "Accept this offer?",
+    text: `${offer.offerNumber} for ${offer.programmeName} will be accepted. This response is permanent and enables controlled student conversion.`,
+    confirmButtonText: "Accept offer",
+    icon: "question",
+  });
+  if (!confirmed) return;
+  await respondToOffer(
+    offer,
+    "ACCEPTED",
+    props.study
+      ? "Accepted through the Student Portal."
+      : "Accepted by applicant through the applicant portal.",
+  );
+}
+
+async function declineOffer(offer: AdmissionOfferSummary) {
+  const result = await Swal.fire({
+    title: "Decline this offer?",
+    text: `${offer.offerNumber} will be permanently declined and the place may be released.`,
+    input: "textarea",
+    inputLabel: "Optional note",
+    inputPlaceholder: "Add context for Admissions",
+    inputAttributes: { maxlength: "1000" },
+    icon: "warning",
+    showCancelButton: true,
+    confirmButtonText: "Decline offer",
+    cancelButtonText: "Keep offer",
+    confirmButtonColor: "#b42318",
+  });
+  if (!result.isConfirmed) return;
+  await respondToOffer(offer, "DECLINED", result.value?.trim() || null);
+}
+
+async function respondToOffer(
+  offer: AdmissionOfferSummary,
+  response: "ACCEPTED" | "DECLINED",
+  notes: string | null,
+) {
+  respondingOfferId.value = offer.id;
+  try {
+    const updatedOffer = await api.request<AdmissionOfferSummary>(
+      `/api/admissions/offers/${offer.id}/response`,
+      {
+        method: "POST",
+        body: { response, notes },
+      },
+    );
+    offers.value = offers.value.map((existingOffer) =>
+      existingOffer.id === updatedOffer.id ? updatedOffer : existingOffer,
+    );
+    monitorConversion();
+    await loadApplications();
+    await showSuccess(
+      response === "ACCEPTED" ? "Offer accepted" : "Offer declined",
+      `${updatedOffer.offerNumber} now records your permanent response.`,
+    );
+  } catch (error) {
+    await showError("Offer response could not be recorded", api.errorMessage(error));
+  } finally {
+    respondingOfferId.value = null;
+  }
+}
+
+function offerStatusTone(status: AdmissionOfferSummary["status"]) {
+  if (status === "SENT") return "info" as const;
+  if (status === "ACCEPTED" || status === "CONVERTED") return "success" as const;
+  if (status === "DECLINED" || status === "EXPIRED" || status === "WITHDRAWN")
+    return "error" as const;
+  return "neutral" as const;
+}
+
+function applicationStatusTone(status: string) {
+  if (status === "SUBMITTED" || status === "UNDER_REVIEW") return "info" as const;
+  if (status === "OFFERED" || status === "ACCEPTED") return "success" as const;
+  if (status === "DECLINED" || status === "WITHDRAWN") return "error" as const;
+  return "neutral" as const;
+}
+
+function paymentStatusTone(status: AdmissionsApplicationSummary["paymentClearanceStatus"]) {
+  if (status === "PAID" || status === "WAIVED" || status === "NOT_REQUIRED")
+    return "success" as const;
+  if (status === "UNRATED") return "warning" as const;
+  return "warning" as const;
+}
+
+function paymentStatusLabel(status: AdmissionsApplicationSummary["paymentClearanceStatus"]) {
+  return {
+    NOT_REQUIRED: "Not required",
+    PENDING: "Payment pending",
+    UNRATED: "Rate pending",
+    PAID: "Paid",
+    WAIVED: "Waived",
+  }[status];
+}
+
+function formatStatus(status: string | null) {
+  if (!status) return "—";
+  return status
+    .toLowerCase()
+    .split("_")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+function documentStatusTone(state: ApplicationDocumentRequirementState["state"]) {
+  if (state === "VERIFIED") return "success" as const;
+  if (state === "REJECTED" || state === "MISSING") return "error" as const;
+  return "warning" as const;
+}
+
+function applicationCanSubmit(application: AdmissionsApplicationSummary) {
+  return (
+    application.canSubmit && Boolean(documentRegisters[application.id]?.requiredDocumentsUploaded)
+  );
+}
+
+function applicationSubmissionGuidance(application: AdmissionsApplicationSummary) {
+  if (application.status !== "DRAFT") return [];
+
+  const instructions: string[] = [];
+  const documentRegister = documentRegisters[application.id];
+
+  if (!application.programmeChoices.length) instructions.push("Add at least one programme choice.");
+  if (
+    application.paymentRequired &&
+    !["PAID", "WAIVED"].includes(application.paymentClearanceStatus)
+  ) {
+    instructions.push(
+      application.paymentClearanceStatus === "UNRATED"
+        ? "Finance needs an effective exchange rate to clear the fee."
+        : "If you paid by bank, upload your proof of payment. You can submit while Finance checks it.",
+    );
+  }
+  if (documentRegister?.missingRequirementCodes.length) {
+    instructions.push(
+      `Upload the missing required documents: ${documentRegister.missingRequirementCodes.join(", ")}.`,
+    );
+  }
+  if (documentRegister?.rejectedRequirementCodes.length) {
+    instructions.push(
+      `Replace the rejected documents: ${documentRegister.rejectedRequirementCodes.join(", ")}.`,
+    );
+  }
+  if (!documentRegister) instructions.push("Wait for the document requirements to finish loading.");
+  if (!application.canSubmit && !instructions.length)
+    instructions.push("Complete all required application sections before submission.");
+  return applicationCanSubmit(application) ? [] : instructions;
+}
+
+function formatDate(value: string | null) {
+  if (!value) return "—";
+  return new Intl.DateTimeFormat("en-ZW", { dateStyle: "medium" }).format(new Date(value));
+}
+</script>
+
+<template>
+  <div data-emhare-workspace>
+    <header v-if="auth.authenticated.value" class="border-b border-emhare-border bg-white">
+      <UContainer class="flex h-16 items-center justify-between gap-3">
+        <EmhareProductBrand appearance="portal" />
+        <div class="flex shrink-0 items-center gap-2">
+          <UButton
+            icon="i-lucide-refresh-cw"
+            color="neutral"
+            variant="ghost"
+            aria-label="Refresh"
+            :loading="loadingApplications"
+            @click="refreshPortal"
+          />
+          <span class="hidden max-w-xs truncate text-sm font-medium text-default sm:block">
+            {{ auth.displayName.value }}
+          </span>
+          <UButton
+            label="Sign out"
+            icon="i-lucide-log-out"
+            color="primary"
+            variant="outline"
+            @click="auth.logout()"
+          />
+        </div>
+      </UContainer>
+    </header>
+
+    <EmhareApplicantPublicLanding
+      v-if="!auth.authenticated.value"
+      @create-account="auth.signup('/')"
+      @sign-in="auth.login('/')"
+    />
+
+    <UContainer v-else class="py-8 sm:py-10">
+      <UButton
+        v-if="study"
+        label="Student workspace"
+        icon="i-lucide-arrow-left"
+        to="/student"
+        variant="ghost"
+        class="mb-3"
+      />
+      <div class="emhare-panel mb-6 px-4 py-3 sm:px-5">
+        <h1 class="text-2xl font-bold tracking-tight text-emhare-ink">
+          {{ study ? "My admissions" : auth.displayName.value }}
+        </h1>
+        <p v-if="!canApply" class="mt-2 text-sm">
+          Further studies are unavailable while a programme is running or your student status
+          requires Registry review.
+        </p>
+      </div>
+
+      <UAlert
+        v-if="loadError"
+        class="mb-4"
+        color="error"
+        variant="soft"
+        icon="i-lucide-circle-alert"
+        title="Applications unavailable"
+        :description="loadError"
+      />
+
+      <section
+        v-if="offers.length"
+        class="mb-6 space-y-3"
+        aria-labelledby="admission-offers-heading"
+      >
+        <div class="flex items-end justify-between gap-3">
+          <div>
+            <h2 id="admission-offers-heading" class="mt-1 text-xl font-semibold text-highlighted">
+              Admission offers
+            </h2>
+          </div>
+          <span class="text-xs text-muted">Responses are permanent</span>
+        </div>
+
+        <div class="space-y-3">
+          <UCard
+            v-for="offer in offers"
+            :key="offer.id"
+            :data-testid="`admission-offer-${offer.id}`"
+            variant="outline"
+          >
+            <template #header>
+              <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <p class="font-mono text-xs text-muted">
+                    {{ offer.offerNumber }}
+                  </p>
+                  <p class="mt-1 text-sm font-medium text-highlighted">
+                    {{ offer.applicantName
+                    }}<span v-if="offer.registrationNumber || offer.convertedStudentNumber">
+                      ({{ offer.registrationNumber || offer.convertedStudentNumber }})</span
+                    >
+                  </p>
+                  <h3 class="mt-1 text-lg font-semibold text-highlighted">
+                    {{ offer.programmeCode }} · {{ offer.programmeName }}
+                  </h3>
+                </div>
+                <EmhareStatusPill
+                  :label="formatStatus(offer.status)"
+                  :tone="offerStatusTone(offer.status)"
+                />
+              </div>
+            </template>
+
+            <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+              <div class="space-y-3">
+                <dl class="grid gap-3 text-sm sm:grid-cols-3">
+                  <div>
+                    <dt class="text-xs text-muted">Offer type</dt>
+                    <dd class="mt-1 font-medium text-highlighted">
+                      {{ formatStatus(offer.offerType) }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="text-xs text-muted">Respond by</dt>
+                    <dd class="mt-1 font-medium text-highlighted">
+                      {{ formatDate(offer.acceptanceDeadline) }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="text-xs text-muted">Commencement</dt>
+                    <dd class="mt-1 font-medium text-highlighted">
+                      {{ formatDate(offer.commencementDate) }}
+                    </dd>
+                  </div>
+                </dl>
+
+                <UAlert
+                  v-if="offer.offerType === 'CONDITIONAL'"
+                  color="warning"
+                  variant="soft"
+                  icon="i-lucide-list-checks"
+                  title="Conditional offer"
+                  :description="
+                    offer.conditionsText || 'Review the listed conditions before responding.'
+                  "
+                />
+                <EmharePaginatedCollection
+                  v-if="offer.conditions.length"
+                  :items="offer.conditions"
+                  :initial-page-size="5"
+                  v-slot="{ items: paginatedConditions }"
+                  ><ul class="space-y-2 rounded-lg border border-muted bg-elevated/40 p-3 text-sm">
+                    <li
+                      v-for="condition in paginatedConditions"
+                      :key="condition.code"
+                      class="flex items-start justify-between gap-3"
+                    >
+                      <span>{{ condition.description }}</span>
+                      <EmhareStatusPill
+                        :label="formatStatus(condition.status)"
+                        :tone="condition.status === 'PENDING' ? 'warning' : 'success'"
+                      />
+                    </li></ul
+                ></EmharePaginatedCollection>
+                <p v-if="offer.response" class="text-sm text-muted">
+                  Response recorded
+                  {{ formatDate(offer.response.respondedAt) }}. This record cannot be changed.
+                </p>
+                <UAlert
+                  v-if="offer.convertedStudentNumber"
+                  color="success"
+                  variant="soft"
+                  icon="i-lucide-graduation-cap"
+                  title="Student conversion complete"
+                  :description="`Your student number is ${offer.convertedStudentNumber}. Your programme enrolment is ready.`"
+                />
+                <UAlert
+                  v-else-if="offer.conversionRequestedAt"
+                  color="info"
+                  variant="soft"
+                  icon="i-lucide-loader-circle"
+                  title="Student conversion in progress"
+                  description="Your student account is being prepared. Access will appear here when it is ready."
+                />
+              </div>
+
+              <div v-if="offer.currentPublicationId || offer.status === 'SENT'" class="space-y-3">
+                <div v-if="offer.currentPublicationId" class="flex flex-wrap justify-end gap-2">
+                  <UButton
+                    v-if="offer.status === 'SENT' && !offer.amendmentPending"
+                    label="Decline"
+                    color="error"
+                    variant="outline"
+                    :loading="respondingOfferId === offer.id"
+                    @click="declineOffer(offer)"
+                  />
+                  <UButton
+                    v-if="canApply && offer.status === 'SENT' && !offer.amendmentPending"
+                    label="Accept offer"
+                    icon="i-lucide-badge-check"
+                    color="primary"
+                    :loading="respondingOfferId === offer.id"
+                    @click="acceptOffer(offer)"
+                  />
+                </div>
+                <UAlert
+                  v-if="offer.status === 'SENT' && !offer.currentPublicationId"
+                  color="info"
+                  variant="soft"
+                  icon="i-lucide-file-clock"
+                  title="Offer being prepared"
+                  description="You can respond once Admissions publishes the offer."
+                />
+                <UAlert
+                  v-else-if="offer.status === 'SENT' && offer.amendmentPending"
+                  color="warning"
+                  variant="soft"
+                  title="Updated offer pending"
+                  description="You can respond once Admissions publishes the updated offer."
+                />
+              </div>
+            </div>
+          </UCard>
+        </div>
+        <UPagination
+          v-if="offerTotal > pageSize"
+          v-model:page="offerPage"
+          class="mt-3"
+          aria-label="Offer pages"
+          :total="offerTotal"
+          :items-per-page="pageSize"
+          @update:page="loadOffers"
+        />
+      </section>
+
+      <div
+        v-if="loadingApplications && !applications.length"
+        class="space-y-3"
+        aria-label="Loading applications"
+      >
+        <USkeleton v-for="index in 3" :key="index" class="h-36 w-full" />
+      </div>
+
+      <UEmpty
+        v-else-if="applicationListLoaded && !applications.length"
+        variant="subtle"
+        icon="i-lucide-file-plus-2"
+        title="No applications yet"
+        :description="
+          canApply ? 'Select an open application type and intake to create a draft.' : undefined
+        "
+      >
+        <template #actions>
+          <UButton
+            v-if="canApply"
+            icon="i-lucide-plus"
+            :label="study ? 'Apply for further studies' : 'Start application'"
+            color="primary"
+            :to="paths.applications + '/new'"
+          />
+        </template>
+      </UEmpty>
+
+      <section v-else>
+        <div class="mb-3 flex items-end justify-between gap-3">
+          <div>
+            <h2 class="mt-1 text-xl font-semibold text-highlighted">My applications</h2>
+            <span class="text-xs text-muted"
+              >{{ applicationTotal }} application{{ applicationTotal === 1 ? "" : "s" }}</span
+            >
+          </div>
+          <UButton
+            v-if="applicationListLoaded && canApply"
+            icon="i-lucide-plus"
+            :label="study ? 'Apply for further studies' : 'Start application'"
+            color="primary"
+            :to="paths.applications + '/new'"
+          />
+        </div>
+
+        <div class="space-y-3">
+          <UCard v-for="application in applications" :key="application.id" variant="outline">
+            <template #header>
+              <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                <div>
+                  <h3 class="mt-1 text-lg font-semibold text-highlighted">
+                    {{ applicantDisplayNumber(application) }}
+                  </h3>
+                  <p class="mt-1 text-sm text-muted">
+                    <span v-if="application.intakeCode">{{ application.intakeCode }} · </span
+                    >{{ application.applicationTypeName }}
+                  </p>
+                </div>
+                <div class="flex flex-wrap gap-2 lg:justify-end">
+                  <EmhareStatusPill
+                    :label="formatStatus(application.status)"
+                    :tone="applicationStatusTone(application.status)"
+                  />
+                  <EmhareStatusPill
+                    :label="paymentStatusLabel(application.paymentClearanceStatus)"
+                    :tone="paymentStatusTone(application.paymentClearanceStatus)"
+                    icon="i-lucide-receipt-text"
+                  />
+                </div>
+              </div>
+            </template>
+
+            <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
+              <div class="space-y-4">
+                <div v-if="application.programmeChoices.length" class="space-y-2">
+                  <p class="text-xs font-medium uppercase tracking-wide text-muted">
+                    Programme choices
+                  </p>
+                  <ol class="space-y-2">
+                    <li
+                      v-for="choice in application.programmeChoices"
+                      :key="choice.id"
+                      class="flex gap-3"
+                    >
+                      <span
+                        class="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
+                      >
+                        {{ choice.choiceRank }}
+                      </span>
+                      <div class="min-w-0">
+                        <p class="font-medium text-highlighted">
+                          {{ choice.programmeCode }} · {{ choice.programmeName }}
+                        </p>
+                        <p class="mt-1 text-xs text-muted">
+                          {{ choice.owningAcademicUnitName
+                          }}{{
+                            choice.programmeVersionCode
+                              ? ` · Curriculum ${choice.programmeVersionCode}`
+                              : ""
+                          }}
+                        </p>
+                      </div>
+                    </li>
+                  </ol>
+                </div>
+                <UAlert
+                  v-else
+                  color="warning"
+                  variant="soft"
+                  icon="i-lucide-list-plus"
+                  title="Programme choices required"
+                  description="Add at least one Programme choice before submission."
+                />
+
+                <UAlert
+                  v-if="application.paymentClearanceStatus === 'UNRATED'"
+                  color="warning"
+                  variant="soft"
+                  icon="i-lucide-scale"
+                  title="Exchange rate pending"
+                  description="Finance needs an effective exchange rate to clear the fee."
+                />
+                <UAlert
+                  v-else-if="application.paymentClearanceStatus === 'WAIVED'"
+                  color="success"
+                  variant="soft"
+                  icon="i-lucide-badge-check"
+                  title="Application fee waived"
+                  :description="
+                    application.paymentWaiverReason ||
+                    'An authorised finance officer waived this fee.'
+                  "
+                />
+                <UAlert
+                  v-if="documentRegisterErrors[application.id]"
+                  color="error"
+                  variant="soft"
+                  title="Document requirements unavailable"
+                  :description="documentRegisterErrors[application.id]"
+                />
+                <UAlert
+                  v-if="applicationSubmissionGuidance(application).length"
+                  color="warning"
+                  variant="soft"
+                  icon="i-lucide-list-checks"
+                  title="Before submission"
+                >
+                  <template #description>
+                    <ul class="mt-1 list-disc space-y-1 pl-4">
+                      <li
+                        v-for="instruction in applicationSubmissionGuidance(application)"
+                        :key="instruction"
+                      >
+                        {{ instruction }}
+                      </li>
+                    </ul>
+                  </template>
+                </UAlert>
+              </div>
+
+              <aside class="space-y-3">
+                <UButton
+                  block
+                  :label="
+                    application.status === 'DRAFT' ? 'Continue application' : 'View application'
+                  "
+                  icon="i-lucide-arrow-right"
+                  color="primary"
+                  @click="navigateTo(`${paths.applications}/${application.id}`)"
+                />
+                <UButton
+                  block
+                  v-if="
+                    application.paymentRequired &&
+                    application.paymentClearanceStatus === 'PENDING' &&
+                    application.payment
+                  "
+                  label="Make payment"
+                  variant="outline"
+                  icon="i-lucide-credit-card"
+                  @click="navigateTo(`${paths.applications}/${application.id}?section=PAYMENT`)"
+                />
+              </aside>
+            </div>
+          </UCard>
+        </div>
+        <UPagination
+          v-if="applicationTotal > pageSize"
+          v-model:page="applicationPage"
+          class="mt-3"
+          aria-label="Application pages"
+          :total="applicationTotal"
+          :items-per-page="pageSize"
+          @update:page="loadApplications"
+        />
+      </section>
+    </UContainer>
+
+    <EmhareRecordDrawer
+      v-model:open="documentDrawerOpen"
+      :title="
+        selectedDocumentApplication
+          ? `Application documents · ${applicantDisplayNumber(selectedDocumentApplication)}`
+          : 'Application documents'
+      "
+      description="Upload your required documents here."
+      submit-label="Upload document"
+      submit-icon="i-lucide-upload"
+      :busy="uploadingDocument"
+      :submit-disabled="documentUploadDisabled"
+      width="lg"
+      @submit="uploadApplicationDocument"
+      @close="closeDocumentDrawer"
+    >
+      <template #body>
+        <div class="space-y-4">
+          <UAlert
+            v-if="
+              selectedDocumentApplication && documentRegisterErrors[selectedDocumentApplication.id]
+            "
+            color="error"
+            variant="soft"
+            title="Document requirements unavailable"
+            :description="documentRegisterErrors[selectedDocumentApplication.id]"
+          />
+          <div v-if="selectedDocumentRegister" class="grid gap-3 sm:grid-cols-3">
+            <EmhareKpiCard
+              label="Missing"
+              :value="selectedDocumentRegister.missingRequirementCodes.length"
+              icon="i-lucide-file-question"
+              tone="error"
+            />
+            <EmhareKpiCard
+              label="Pending"
+              :value="selectedDocumentRegister.pendingRequirementCodes.length"
+              icon="i-lucide-clock-3"
+              tone="warning"
+            />
+            <EmhareKpiCard
+              label="Verified"
+              :value="
+                selectedDocumentRegister.requirements.filter(
+                  (requirement) => requirement.state === 'VERIFIED',
+                ).length
+              "
+              icon="i-lucide-shield-check"
+              tone="success"
+            />
+          </div>
+
+          <EmharePaginatedTable
+            :data="selectedDocumentRegister?.requirements ?? []"
+            :columns="[
+              { accessorKey: 'requirementName', header: 'Requirement' },
+              { accessorKey: 'state', header: 'Status' },
+              { id: 'actions', header: 'Action' },
+            ]"
+            :loading="loadingDocumentApplicationId === selectedDocumentApplication?.id"
+            :query-fields="{ requirementName: ['requirementName', 'fileName', 'rejectionReason'] }"
+            ><template #requirementName-cell="{ row: { original: requirement } }">
+              <p class="font-medium text-highlighted">
+                {{ requirement.requirementName }}
+              </p>
+              <p class="mt-1 text-xs text-muted">
+                {{ requirement.required ? "Required" : "Optional"
+                }}<template v-if="requirement.fileName"> · {{ requirement.fileName }}</template>
+              </p>
+              <p v-if="requirement.rejectionReason" class="mt-1 text-xs text-error">
+                {{ requirement.rejectionReason }}
+              </p>
+            </template>
+            <template #state-cell="{ row: { original: requirement } }">
+              <EmhareStatusPill
+                :label="formatStatus(requirement.state)"
+                :tone="documentStatusTone(requirement.state)"
+              />
+            </template>
+            <template #actions-cell="{ row: { original: requirement } }"
+              ><div class="text-right">
+                <UButton
+                  v-if="requirement.state === 'MISSING' || requirement.state === 'REJECTED'"
+                  :label="requirement.state === 'REJECTED' ? 'Replace' : 'Upload'"
+                  icon="i-lucide-upload"
+                  color="primary"
+                  variant="soft"
+                  @click="chooseDocumentRequirement(requirement)"
+                />
+                <span v-else class="text-xs text-muted">No action</span>
+              </div></template
+            >
+            <template #empty>
+              This application type has no document requirements.
+            </template></EmharePaginatedTable
+          >
+
+          <template v-if="uploadableDocumentRequirements.length">
+            <USeparator label="Upload evidence" />
+            <EmhareFormField
+              v-model="documentUploadForm.requirementCode"
+              type="searchable-select"
+              name="documentRequirementCode"
+              label="Document requirement"
+              :items="uploadableDocumentRequirements"
+              placeholder="Select missing or rejected evidence"
+              required
+            />
+            <UAlert
+              v-if="selectedUploadRequirement?.state === 'REJECTED'"
+              color="warning"
+              variant="soft"
+              icon="i-lucide-file-warning"
+              title="Replacement required"
+              :description="
+                selectedUploadRequirement.rejectionReason ??
+                'Upload corrected evidence for the recorded requirement.'
+              "
+            />
+            <EmhareFormField
+              v-model="documentUploadForm.file"
+              type="drop-file"
+              name="applicationDocumentFile"
+              label="Document file"
+              description="PDF, JPEG or PNG. Maximum 10 MB."
+              required
+            />
+          </template>
+          <UAlert
+            v-else-if="selectedDocumentRegister?.requirements.length"
+            :color="selectedDocumentRegister.requiredDocumentsVerified ? 'success' : 'warning'"
+            variant="soft"
+            :icon="
+              selectedDocumentRegister.requiredDocumentsVerified
+                ? 'i-lucide-shield-check'
+                : 'i-lucide-clock-3'
+            "
+            :title="
+              selectedDocumentRegister.requiredDocumentsVerified
+                ? 'All required documents are verified'
+                : 'Verification in progress'
+            "
+            :description="
+              selectedDocumentRegister.requiredDocumentsVerified
+                ? 'No further evidence action is required.'
+                : 'Admissions will review the uploaded evidence. You will be notified if a replacement is required.'
+            "
+          />
+        </div>
+      </template>
+    </EmhareRecordDrawer>
+    <EmhareHelpFooter v-if="!study && auth.authenticated.value" />
+  </div>
+</template>

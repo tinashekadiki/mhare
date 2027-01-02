@@ -36,6 +36,11 @@ const loading = ref(false);
 const saving = ref(false);
 const loadError = ref("");
 const pageSize = 25;
+const amendmentSize = ref(pageSize);
+const transferSize = ref(pageSize);
+function reportFilters(query: string) {
+  return Object.fromEntries(new URLSearchParams(query));
+}
 const amendmentPage = ref(0);
 const amendmentQuery = ref("");
 async function applyAmendmentQuery(query: string) {
@@ -146,11 +151,11 @@ async function loadWorkspace() {
     const [amendmentData, transferData] = await Promise.all([
       canRequestAmendment.value || canApproveAmendment.value
         ? api.request<PageSummary<RegistrationAmendmentSummary>>(
-            `/api/student-records/registration-amendments?page=${amendmentPage.value}&size=${pageSize}${amendmentQuery.value}`,
+            `/api/student-records/registration-amendments?page=${amendmentPage.value}&size=${amendmentSize.value}${amendmentQuery.value}`,
           )
         : Promise.resolve(emptyPage<RegistrationAmendmentSummary>()),
       api.request<PageSummary<ProgrammeTransferSummary>>(
-        `/api/student-records/programme-transfers?page=${transferPage.value}&size=${pageSize}${transferQuery.value}`,
+        `/api/student-records/programme-transfers?page=${transferPage.value}&size=${transferSize.value}${transferQuery.value}`,
       ),
     ]);
     amendments.value = amendmentData;
@@ -332,9 +337,14 @@ function canDecideTransfer(item: ProgrammeTransferSummary) {
   }
   return false;
 }
-async function changePage(kind: "amendment" | "transfer", direction: -1 | 1) {
+async function changePage(kind: "amendment" | "transfer", nextPage: number, size?: number) {
   const page = kind === "amendment" ? amendmentPage : transferPage;
-  page.value = Math.max(0, page.value + direction);
+  if (!size && page.value === nextPage - 1) return;
+  page.value = Math.max(0, nextPage - 1);
+  if (size) {
+    const pageSize = kind === "amendment" ? amendmentSize : transferSize;
+    pageSize.value = size;
+  }
   await loadWorkspace();
 }
 function emptyPage<T>(): PageSummary<T> {
@@ -391,104 +401,94 @@ function formatDate(value: string) {
           title="Registration changes unavailable"
           :description="loadError"
         />
-        <section class="emhare-page-banner space-y-1 px-4 py-3">
-          <h2 class="text-base font-semibold">Registration amendments</h2>
-          <p class="text-sm text-white/90">
-            Confirmed registrations remain unchanged. Each row preserves the before and proposed
-            Module snapshots.
-          </p>
-        </section>
-        <section class="grid gap-3">
-          <EmhareRegistrationFilters
-            v-if="canRequestAmendment || canApproveAmendment"
-            label="amendments"
-            :fields="{
-              registrationNumber: 'Registration',
-              amendmentNumber: 'Amendment',
-              reason: 'Reason',
-              requestedAt: 'Requested',
-              status: 'Status',
-            }"
-            @apply="applyAmendmentQuery"
-          />
-          <article
-            v-for="item in amendments.content"
-            :key="item.id"
-            class="emhare-panel grid min-w-0 gap-3 p-4 md:grid-cols-[1.2fr_1fr_auto] md:items-center"
-          >
-            <div>
-              <p class="font-medium">
-                <EmhareCompactRecordLink kind="registration-amendments" :record-id="item.id">
-                  {{ item.registrationNumber }} · Amendment {{ item.amendmentNumber }}
-                </EmhareCompactRecordLink>
-              </p>
-              <p class="text-sm text-muted">{{ item.reason }}</p>
-            </div>
-            <div>
-              <EmhareStatusPill
-                :label="title(item.status)"
-                :tone="
-                  item.status === 'APPLIED'
-                    ? 'success'
-                    : item.status === 'REQUESTED'
-                      ? 'warning'
-                      : item.status === 'REJECTED'
-                        ? 'error'
-                        : 'neutral'
-                "
-              />
-              <p class="mt-1 text-xs text-muted">
-                {{
-                  item.approvalRequired
-                    ? "Independent approval required"
-                    : "Applied in open add/drop window"
-                }}
-              </p>
-            </div>
-            <div v-if="item.status === 'REQUESTED' && canApproveAmendment" class="flex gap-2">
-              <UButton
-                label="Approve"
-                size="sm"
-                @click="decide('amendment', item.id, true)"
-              /><UButton
-                label="Reject"
-                size="sm"
-                color="error"
-                variant="outline"
-                @click="decide('amendment', item.id, false)"
-              />
-            </div>
-          </article>
-          <p
-            v-if="!loading && !amendments.content.length"
-            class="rounded-xl border border-dashed border-muted p-8 text-center text-muted"
-          >
-            No registration amendments have been recorded.
-          </p>
-          <div v-if="amendments.totalPages > 1" class="flex items-center justify-between">
-            <p class="text-xs text-muted">
-              Page {{ amendments.number + 1 }} of {{ amendments.totalPages }}
+        <template v-if="canRequestAmendment || canApproveAmendment">
+          <section class="emhare-page-banner space-y-1 px-4 py-3">
+            <h2 class="text-base font-semibold">Registration amendments</h2>
+            <p class="text-sm text-white/90">
+              Confirmed registrations remain unchanged. Each row preserves the before and proposed
+              Module snapshots.
             </p>
-            <div class="flex gap-2">
-              <UButton
-                label="Previous"
-                size="sm"
-                color="neutral"
-                variant="outline"
-                :disabled="amendments.first || loading"
-                @click="changePage('amendment', -1)"
-              />
-              <UButton
-                label="Next"
-                size="sm"
-                color="neutral"
-                variant="outline"
-                :disabled="amendments.last || loading"
-                @click="changePage('amendment', 1)"
-              />
-            </div>
-          </div>
-        </section>
+          </section>
+          <section class="grid gap-3">
+            <EmhareRegistrationFilters
+              label="amendments"
+              :fields="{
+                registrationNumber: 'Registration',
+                amendmentNumber: 'Amendment',
+                reason: 'Reason',
+                requestedAt: 'Requested',
+                status: 'Status',
+              }"
+              @apply="applyAmendmentQuery"
+            />
+            <UCard :ui="{ body: 'p-0' }"
+              ><EmharePaginatedTable
+                report="registrationAmendments"
+                :report-filters="reportFilters(amendmentQuery)"
+                :columns="[
+                  { accessorKey: 'registrationNumber', header: 'Registration' },
+                  { accessorKey: 'reason', header: 'Reason' },
+                  { accessorKey: 'status', header: 'Status' },
+                  { id: 'actions', header: 'Actions' },
+                ]"
+                :data="amendments.content"
+                :total-records="amendments.totalElements"
+                :loading="loading"
+                manual-pagination
+                :page="amendmentPage + 1"
+                :page-size="amendmentSize"
+                @update:page="changePage('amendment', $event)"
+                @update:page-size="changePage('amendment', 1, $event)"
+                ><template #registrationNumber-cell="{ row: { original: item } }"
+                  ><EmhareCompactRecordLink kind="registration-amendments" :record-id="item.id">
+                    {{ item.registrationNumber }} · Amendment {{ item.amendmentNumber }}
+                  </EmhareCompactRecordLink></template
+                >
+                <template #status-cell="{ row: { original: item } }"
+                  ><EmhareStatusPill
+                    :label="title(item.status)"
+                    :tone="
+                      item.status === 'APPLIED'
+                        ? 'success'
+                        : item.status === 'REQUESTED'
+                          ? 'warning'
+                          : item.status === 'REJECTED'
+                            ? 'error'
+                            : 'neutral'
+                    "
+                  />
+                  <p class="mt-1 text-xs text-muted">
+                    {{
+                      item.approvalRequired
+                        ? "Independent approval required"
+                        : "Applied in open add/drop window"
+                    }}
+                  </p>
+                </template>
+                <template #actions-cell="{ row: { original: item } }"
+                  ><div
+                    v-if="item.status === 'REQUESTED' && canApproveAmendment"
+                    class="flex gap-2"
+                  >
+                    <UButton
+                      label="Approve"
+                      size="sm"
+                      @click="decide('amendment', item.id, true)"
+                    /><UButton
+                      label="Reject"
+                      size="sm"
+                      color="error"
+                      variant="outline"
+                      @click="decide('amendment', item.id, false)"
+                    /></div
+                ></template>
+                <template #empty
+                  >No registration amendments have been recorded.</template
+                ></EmharePaginatedTable
+              ></UCard
+            >
+          </section>
+        </template>
         <section>
           <p class="text-xs font-semibold uppercase tracking-wide text-primary">
             Programme history
@@ -510,105 +510,100 @@ function formatDate(value: string) {
             }"
             @apply="applyTransferQuery"
           />
-          <article
-            v-for="item in transfers.content"
-            :key="item.id"
-            class="grid gap-3 rounded-xl border border-muted bg-default p-4 md:grid-cols-[1.2fr_1fr_auto] md:items-center"
-          >
-            <div>
-              <p class="font-medium">
-                <EmhareCompactRecordLink kind="programme-transfers" :record-id="item.id">
+          <UCard :ui="{ body: 'p-0' }"
+            ><EmharePaginatedTable
+              report="programmeTransfers"
+              :report-filters="reportFilters(transferQuery)"
+              :columns="[
+                { accessorKey: 'studentNumber', header: 'Student' },
+                { accessorKey: 'sourceProgrammeCode', header: 'Programme' },
+                { accessorKey: 'status', header: 'Status' },
+                { id: 'details', header: 'Decisions' },
+                { id: 'actions', header: 'Actions' },
+              ]"
+              :data="transfers.content"
+              :total-records="transfers.totalElements"
+              :loading="loading"
+              manual-pagination
+              :page="transferPage + 1"
+              :page-size="transferSize"
+              @update:page="changePage('transfer', $event)"
+              @update:page-size="changePage('transfer', 1, $event)"
+              ><template #studentNumber-cell="{ row: { original: item } }"
+                ><EmhareCompactRecordLink kind="programme-transfers" :record-id="item.id">
                   {{ item.studentNumber }}
-                </EmhareCompactRecordLink>
-              </p>
-              <p class="text-sm">{{ item.sourceProgrammeCode }} → {{ item.targetProgrammeCode }}</p>
-              <p class="text-xs text-muted">
-                Effective {{ formatDate(item.effectiveDate) }} · {{ title(item.transferKind) }}
-              </p>
-            </div>
-            <div>
-              <EmhareStatusPill
-                :label="title(item.status)"
-                :tone="
-                  item.status === 'APPLIED'
-                    ? 'success'
-                    : item.status === 'REQUESTED'
-                      ? 'warning'
-                      : item.status === 'REJECTED'
-                        ? 'error'
-                        : 'neutral'
-                "
-              />
-              <p class="mt-1 text-xs text-muted">{{ item.reason }}</p>
-              <p v-if="item.currentDecisionStage" class="mt-1 text-xs font-medium text-primary">
-                Current: {{ title(item.currentDecisionStage) }}
-              </p>
-            </div>
-            <div
-              v-if="['REQUESTED', 'IN_REVIEW'].includes(item.status) && canDecideTransfer(item)"
-              class="flex gap-2"
-            >
-              <UButton
-                label="Approve"
-                size="sm"
-                @click="decide('transfer', item.id, true, item.currentDecisionStage)"
-              /><UButton
-                label="Reject"
-                size="sm"
-                color="error"
-                variant="outline"
-                @click="decide('transfer', item.id, false, item.currentDecisionStage)"
-              />
-            </div>
-            <ol class="col-span-full grid gap-2 border-t border-muted pt-3 md:grid-cols-3">
-              <li
-                v-for="decisionItem in item.decisions"
-                :key="decisionItem.id"
-                class="rounded-lg bg-muted/40 px-3 py-2"
+                </EmhareCompactRecordLink></template
               >
-                <p class="text-xs font-medium">
-                  <EmhareCompactRecordLink
-                    kind="programme-transfer-decisions"
-                    :record-id="decisionItem.id"
-                  >
-                    {{ title(decisionItem.decisionStage) }}
-                  </EmhareCompactRecordLink>
+              <template #sourceProgrammeCode-cell="{ row: { original: item } }"
+                ><p class="text-sm">
+                  {{ item.sourceProgrammeCode }} → {{ item.targetProgrammeCode }}
                 </p>
-                <p class="text-xs text-muted">{{ title(decisionItem.status) }}</p>
-              </li>
-            </ol>
-          </article>
-          <p
-            v-if="!loading && !transfers.content.length"
-            class="rounded-xl border border-dashed border-muted p-8 text-center text-muted"
+                <p class="text-xs text-muted">
+                  Effective {{ formatDate(item.effectiveDate) }} · {{ title(item.transferKind) }}
+                </p>
+              </template>
+              <template #details-cell="{ row: { original: item } }"
+                ><ol class="grid gap-1">
+                  <li
+                    v-for="decisionItem in item.decisions"
+                    :key="decisionItem.id"
+                    class="rounded-lg bg-muted/40 px-3 py-2"
+                  >
+                    <p class="text-xs font-medium">
+                      <EmhareCompactRecordLink
+                        kind="programme-transfer-decisions"
+                        :record-id="decisionItem.id"
+                      >
+                        {{ title(decisionItem.decisionStage) }}
+                      </EmhareCompactRecordLink>
+                    </p>
+                    <p class="text-xs text-muted">{{ title(decisionItem.status) }}</p>
+                  </li>
+                </ol></template
+              >
+              <template #status-cell="{ row: { original: item } }"
+                ><EmhareStatusPill
+                  :label="title(item.status)"
+                  :tone="
+                    item.status === 'APPLIED'
+                      ? 'success'
+                      : item.status === 'REQUESTED'
+                        ? 'warning'
+                        : item.status === 'REJECTED'
+                          ? 'error'
+                          : 'neutral'
+                  "
+                />
+                <p class="mt-1 text-xs text-muted">{{ item.reason }}</p>
+                <p v-if="item.currentDecisionStage" class="mt-1 text-xs font-medium text-primary">
+                  Current: {{ title(item.currentDecisionStage) }}
+                </p>
+              </template>
+              <template #actions-cell="{ row: { original: item } }"
+                ><div
+                  v-if="['REQUESTED', 'IN_REVIEW'].includes(item.status) && canDecideTransfer(item)"
+                  class="flex gap-2"
+                >
+                  <UButton
+                    label="Approve"
+                    size="sm"
+                    @click="decide('transfer', item.id, true, item.currentDecisionStage)"
+                  /><UButton
+                    label="Reject"
+                    size="sm"
+                    color="error"
+                    variant="outline"
+                    @click="decide('transfer', item.id, false, item.currentDecisionStage)"
+                  /></div
+              ></template>
+              <template #empty
+                >No programme transfers have been requested.</template
+              ></EmharePaginatedTable
+            ></UCard
           >
-            No programme transfers have been requested.
-          </p>
-          <div v-if="transfers.totalPages > 1" class="flex items-center justify-between">
-            <p class="text-xs text-muted">
-              Page {{ transfers.number + 1 }} of {{ transfers.totalPages }}
-            </p>
-            <div class="flex gap-2">
-              <UButton
-                label="Previous"
-                size="sm"
-                color="neutral"
-                variant="outline"
-                :disabled="transfers.first || loading"
-                @click="changePage('transfer', -1)"
-              />
-              <UButton
-                label="Next"
-                size="sm"
-                color="neutral"
-                variant="outline"
-                :disabled="transfers.last || loading"
-                @click="changePage('transfer', 1)"
-              />
-            </div>
-          </div>
-        </section></div
-    ></template>
+        </section>
+      </div></template
+    >
   </UDashboardPanel>
   <EmhareRecordDrawer
     v-model:open="amendmentDrawerOpen"

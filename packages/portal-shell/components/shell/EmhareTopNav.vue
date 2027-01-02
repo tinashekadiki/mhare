@@ -15,19 +15,17 @@ withDefaults(
 </script>
 
 <template>
-  <header
-    class="sticky top-0 z-20 border-b border-emhare-border bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85"
-  >
+  <header class="sticky top-0 z-20 border-b border-emhare-border bg-white">
     <div
-      class="mx-auto flex max-w-[80rem] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6"
+      class="mx-auto flex max-w-[80rem] flex-wrap items-center justify-between gap-3 px-4 py-1 sm:px-6"
     >
-      <div class="flex min-w-0 flex-1 basis-64 items-center gap-3">
+      <div class="flex min-w-0 flex-1 basis-80 items-center gap-3">
         <NuxtLink
           :to="homeTo"
           class="shrink-0 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-uzazure-700"
           aria-label="eMhare home"
         >
-          <EmhareProductBrand appearance="wordmark" tone="blue-gold" />
+          <EmhareProductBrand appearance="portal" class="max-sm:w-36" />
         </NuxtLink>
         <nav aria-label="Breadcrumb" class="min-w-0">
           <ol class="flex min-w-0 items-center gap-1.5 text-sm">

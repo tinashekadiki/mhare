@@ -24,6 +24,10 @@ const saving = ref(false);
 const search = ref("");
 const kindFilter = ref<CommunicationContentKind | undefined>();
 const appliedQuery = ref("");
+const reportFilters = computed(() => {
+  const params = new URLSearchParams(appliedQuery.value);
+  return { search: params.get("query") ?? undefined, kind: params.get("kind") ?? undefined };
+});
 const queue = ref<EditorialCommunicationPage>({
   items: [],
   page: 0,
@@ -547,7 +551,14 @@ function statusTone(status: string) {
     <template #header>
       <UDashboardNavbar title="Communications">
         <template #right
-          ><UButton label="New public item" icon="i-lucide-plus" @click="startDraft"
+          ><UButton
+            label="Reports"
+            variant="outline"
+            icon="i-lucide-file-chart-column"
+            to="/operations/module-reports/communications" /><UButton
+            label="New public item"
+            icon="i-lucide-plus"
+            @click="startDraft"
         /></template>
       </UDashboardNavbar>
     </template>
@@ -596,6 +607,8 @@ function statusTone(status: string) {
             </div>
             <div v-else-if="queue.items.length" class="overflow-x-auto">
               <EmharePaginatedTable
+                report="editorial"
+                :report-filters="reportFilters"
                 :data="queue.items"
                 :columns="[
                   { accessorKey: 'title', header: 'Title' },

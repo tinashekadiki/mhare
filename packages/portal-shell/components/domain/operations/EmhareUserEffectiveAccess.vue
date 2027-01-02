@@ -112,6 +112,8 @@ const filtered = computed(() => {
       <template v-if="activeRoles.length">
         <h2 class="text-base font-semibold text-emhare-ink">Active roles</h2>
         <EmharePaginatedTable
+          report="activeRoles"
+          :report-filters="{ recordId: props.userId }"
           :columns="roleColumns"
           :data="activeRoles"
           :query-fields="queryFields"
@@ -138,6 +140,8 @@ const filtered = computed(() => {
         class="w-full sm:w-80"
       />
       <EmharePaginatedTable
+        report="effectiveAccess"
+        :report-filters="{ recordId: props.userId, search }"
         v-if="filtered.length"
         :key="userId"
         :columns="columns"

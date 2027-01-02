@@ -98,7 +98,9 @@ public class AdmissionsApplicationController {
     return admissionsApplicationService.listApplicationsForApplicant(profile.user().id());
   }
 
-  @RequiresPermission(
+  @org.springframework.security.access.prepost.PreAuthorize(
+      "@admissionEligibility.canApply(authentication)")
+  @zw.ac.uz.emhare.common.security.permission.ScopedPermission(
       value = "ADMISSIONS_APPLICATION_APPLY",
       name = "Apply for admission",
       scopes = {"SELF"})
@@ -133,7 +135,12 @@ public class AdmissionsApplicationController {
         "JWT authentication is required for governed application-fee pricing.");
   }
 
-  @SelfServiceEndpoint
+  @org.springframework.security.access.prepost.PreAuthorize(
+      "@admissionEligibility.canApply(authentication)")
+  @zw.ac.uz.emhare.common.security.permission.ScopedPermission(
+      value = "ADMISSIONS_APPLICATION_APPLY",
+      name = "Apply for admission",
+      scopes = {"SELF"})
   @PostMapping("/{applicationId}/submission")
   public ApplicationSummary submitApplication(
       Authentication authentication, @PathVariable("applicationId") UUID applicationId) {

@@ -1,7 +1,6 @@
 package zw.ac.uz.emhare.admissions.reporting.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -106,7 +105,7 @@ class AdmissionsOperationalReportExportServiceTest {
     assertThat(export.contentType())
         .isEqualTo("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(export.content()))) {
-      assertThat(workbook.getSheet("Report").getRow(1).getCell(0).getStringCellValue())
+      assertThat(workbook.getSheet("Report").getRow(4).getCell(0).getStringCellValue())
           .isEqualTo("'=malicious");
       assertThat(workbook.getSheet("Report").getPaneInformation().isFreezePane()).isTrue();
     }
@@ -191,7 +190,8 @@ class AdmissionsOperationalReportExportServiceTest {
                 new AdmissionsOperationalReport.ChartPoint("HCS", 6, "Programme choices"),
                 new AdmissionsOperationalReport.ChartPoint("HACCN", 6, "Programme choices")),
             List.of(
-                "Applications and applicants are distinct. Choice counts include every ranked Programme choice."));
+                "Applications and applicants are distinct. Choice counts include every ranked"
+                    + " Programme choice."));
     when(reportService.generate(
             AdmissionsReportCode.APPLICATION_DEMAND, AdmissionsPipelineReportQuery.empty()))
         .thenReturn(demand);
@@ -270,19 +270,29 @@ class AdmissionsOperationalReportExportServiceTest {
   }
 
   @Test
-  void keepsOfferLetterPdfAndEmailInsideTheGovernedOfferWorkspace() {
-    when(reportService.generate(
-            AdmissionsReportCode.OFFER_LETTERS, AdmissionsPipelineReportQuery.empty()))
-        .thenReturn(report(AdmissionsReportCode.OFFER_LETTERS, "OFF-001", "Published"));
-
-    assertThatThrownBy(
-            () ->
-                exportService.export(
-                    AdmissionsReportCode.OFFER_LETTERS,
-                    AdmissionsPipelineReportQuery.empty(),
-                    AdmissionsDetailedExportFormat.PDF))
-        .isInstanceOf(IllegalArgumentException.class)
-        .hasMessageContaining("governed offer-letter workspace");
+  void exportsOfferStatusRowsWithoutGeneratingLetters() throws Exception {
+    var code = AdmissionsReportCode.OFFER_LETTERS;
+    var query = AdmissionsPipelineReportQuery.empty();
+    when(reportService.generate(code, query)).thenReturn(report(code, "OFF-001", "Published"));
+    for (var format : AdmissionsDetailedExportFormat.values()) {
+      var file = exportService.export(code, query, format);
+      assertThat(file.fileName()).startsWith("offer-status-");
+      switch (format) {
+        case PDF -> {
+          try (var pdf = Loader.loadPDF(file.content())) {
+            assertThat(new PDFTextStripper().getText(pdf)).contains("OFF-001", "Published");
+          }
+        }
+        case CSV ->
+            assertThat(new String(file.content(), java.nio.charset.StandardCharsets.UTF_8))
+                .contains("OFF-001", "Published");
+        case XLSX -> {
+          try (var book = new XSSFWorkbook(new ByteArrayInputStream(file.content()))) {
+            assertThat(book.getSheetAt(0).getRow(4).getCell(0).toString()).isEqualTo("OFF-001");
+          }
+        }
+      }
+    }
   }
 
   @Test
@@ -324,7 +334,7 @@ class AdmissionsOperationalReportExportServiceTest {
 
     try (XSSFWorkbook workbook =
         new XSSFWorkbook(new ByteArrayInputStream(prefixedExport.content()))) {
-      var row = workbook.getSheet("Report").getRow(1);
+      var row = workbook.getSheet("Report").getRow(4);
       assertThat(row.getCell(0).getStringCellValue()).isEqualTo("'=1");
       assertThat(row.getCell(1).getStringCellValue()).isEqualTo("'+1");
       assertThat(row.getCell(2).getStringCellValue()).isEqualTo("'-1");
@@ -407,29 +417,14 @@ class AdmissionsOperationalReportExportServiceTest {
   }
 
   @Test
-  void rejectsCsvEvenWhenAReportDefinitionAccidentallyAdvertisesIt() {
-    AdmissionsReportDefinition definition =
-        new AdmissionsReportDefinition(
-            AdmissionsReportCode.EXECUTIVE_STATISTICS,
-            "Executive",
-            "Executive",
-            "Test",
-            List.of("CSV"),
-            List.of());
-    when(reportService.generate(
-            AdmissionsReportCode.EXECUTIVE_STATISTICS, AdmissionsPipelineReportQuery.empty()))
-        .thenReturn(
-            new AdmissionsOperationalReport(
-                definition, GENERATED_AT, List.of(), List.of(), List.of(), List.of(), List.of()));
-
-    assertThatThrownBy(
-            () ->
-                exportService.export(
-                    AdmissionsReportCode.EXECUTIVE_STATISTICS,
-                    AdmissionsPipelineReportQuery.empty(),
-                    AdmissionsDetailedExportFormat.CSV))
-        .isInstanceOf(IllegalArgumentException.class)
-        .hasMessage("CSV is not enabled for this report family.");
+  void csvEscapesQuotesAndProtectsFormulaLikeValues() {
+    var file =
+        exportService.render(
+            report(AdmissionsReportCode.EXECUTIVE_STATISTICS, "=a,\"b\"", "1"),
+            AdmissionsDetailedExportFormat.CSV,
+            AdmissionsPipelineReportQuery.empty());
+    assertThat(new String(file.content(), java.nio.charset.StandardCharsets.UTF_8))
+        .contains("\"Name\",\"Count\"", "\"'=a,\"\"b\"\"\",\"1\"");
   }
 
   private static AdmissionsOperationalReport report(AdmissionsReportCode code, String... values) {

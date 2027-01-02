@@ -91,14 +91,16 @@ public class AdmissionsReportController {
   private static Set<String> allowedFormats(Authentication auth) {
     var grants = auth.getAuthorities().stream().map(grant -> grant.getAuthority()).toList();
     if (grants.contains("PERM_ADMISSIONS_APPLICATION_REVIEW"))
-      return Set.of("PDF", "XLSX", "D_PDF", "D_XLSX", "D_CSV");
-    if (grants.contains("PERM_ADMISSIONS_REPORT_EXPORT")) return Set.of("PDF", "XLSX");
+      return Set.of("CSV", "PDF", "XLSX", "D_PDF", "D_XLSX", "D_CSV");
+    if (grants.contains("PERM_ADMISSIONS_REPORT_EXPORT")) return Set.of("CSV", "PDF", "XLSX");
     return Set.of();
   }
 
   private Job authorizedJob(Authentication auth, AdmissionsReportCode reportCode, UUID id) {
     var job = snapshots.status(id, auth.getName(), reportCode);
-    if (job.format() != null && !allowedFormats(auth).contains(job.format()))
+    if (job.format() != null
+        && !("RUN".equals(job.format()) && !allowedFormats(auth).isEmpty())
+        && !allowedFormats(auth).contains(job.format()))
       throw new AccessDeniedException("Export permission required.");
     return job;
   }

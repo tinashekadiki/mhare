@@ -512,6 +512,31 @@ class CatalogueDatabaseImportTest {
         pages.register(resource, Map.of("search", "%"));
         pages.lookup(resource, Map.of("search", "%"));
       }
+      var curricula =
+          pages.register(
+              "programmeVersions",
+              Map.of("search", "Cascade programme", "sort", "programmeCode", "size", "25"));
+      assertThat(curricula.totalElements()).isOne();
+      assertThat(curricula.items())
+          .singleElement()
+          .satisfies(
+              row ->
+                  assertThat(row)
+                      .containsEntry("programmeCode", "CAS1")
+                      .containsEntry("programmeName", "Cascade programme")
+                      .containsEntry("versionCode", "CASCADE_V1")
+                      .containsEntry("curriculumModuleCount", 1L));
+      assertThat(
+              pages
+                  .register(
+                      "programmeVersions",
+                      Map.of("filter.programmeCode", "CAS1", "size", "1", "page", "1"))
+                  .items())
+          .isEmpty();
+      assertThatThrownBy(() -> pages.lookup("programmeVersions", Map.of()))
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThatThrownBy(() -> pages.register("programmeVersions", Map.of("versionTab", "draft")))
+          .isInstanceOf(IllegalArgumentException.class);
       assertThat(
               pages
                   .register("programmeVersions", Map.of("programmeId", programme.id().toString()))
@@ -863,6 +888,8 @@ class CatalogueDatabaseImportTest {
                   pages.register(
                       "registrationRequirements",
                       Map.of("programmeVersionId", UUID.randomUUID().toString())))
+          .isInstanceOf(AccessDeniedException.class);
+      assertThatThrownBy(() -> pages.register("programmeVersions", Map.of()))
           .isInstanceOf(AccessDeniedException.class);
       assertThatThrownBy(() -> pages.lookup("modules", Map.of("deleted", "true")))
           .isInstanceOf(AccessDeniedException.class);

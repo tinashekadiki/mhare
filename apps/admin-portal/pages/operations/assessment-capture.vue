@@ -442,6 +442,8 @@ function componentWindow(component: AssessmentComponentSummary) {
             :inert="saving || loading"
           >
             <EmharePaginatedTable
+              report="roster"
+              :report-filters="{ search, parentId: componentId }"
               :data="roster"
               manual-pagination
               server-columns
@@ -557,6 +559,8 @@ function componentWindow(component: AssessmentComponentSummary) {
             />
           </div>
           <EmharePaginatedTable
+            report="calculationOutcomes"
+            :report-filters="{ recordId: calculation?.id }"
             :key="calculation.id"
             :data="outcomes.items"
             :total-records="outcomes.totalElements"

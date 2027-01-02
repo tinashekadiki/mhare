@@ -325,6 +325,13 @@ it("limits faculty selection to the current branch and exports the same filters 
   try {
     await flushPromises();
     const vm = wrapper.vm as any;
+    const generator = wrapper.get("[data-table-report] button[aria-expanded]");
+    expect(generator.text()).toContain("Faculty selection");
+    expect(generator.attributes("aria-expanded")).toBe("false");
+    expect(wrapper.find('[aria-label="Generate report"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain("BEDHSMPA");
+    await generator.trigger("click");
+    expect(generator.attributes("aria-expanded")).toBe("true");
     const filter = wrapper
       .findAllComponents({ name: "EmhareRemoteSelect" })
       .find((select) => select.attributes("aria-label") === "Selection list intake")!;
@@ -362,27 +369,29 @@ it("limits faculty selection to the current branch and exports the same filters 
     vm.page = 2;
     await flushPromises();
     const listed = new URL(lists().at(-1)![0], "https://test").searchParams;
-    api.request.mockResolvedValueOnce(new Blob(["pdf"]));
-    await Promise.all([vm.downloadSelection(), vm.downloadSelection()]);
-    const downloaded = new URL(api.request.mock.calls.at(-1)![0], "https://test");
-    expect(downloaded.pathname).toBe("/api/admissions/work-items/selection/pdf");
+    vi.stubGlobal("navigateTo", vi.fn());
+    api.request.mockResolvedValueOnce({ id: "run" });
+    await Promise.all([vm.generateList(), vm.generateList()]);
     listed.delete("page");
     listed.delete("size");
-    expect(Object.fromEntries(downloaded.searchParams)).toEqual(Object.fromEntries(listed));
+    expect(api.request.mock.calls.at(-1)).toEqual([
+      "/api/admissions/reports/runs/selection",
+      { method: "POST", retry: 0, body: Object.fromEntries(listed) },
+    ]);
     expect(Object.fromEntries(listed)).toMatchObject({
       academicUnitId: "maths",
       programmeId: "HFM",
       intakeId: "february-2027",
     });
-    expect(click).toHaveBeenCalledOnce();
+    expect(click).not.toHaveBeenCalled();
     vm.selectUnit(0, undefined);
     await flushPromises();
     expect(vm.unitLevels).toBe(1);
     expect(vm.programmeId).toBe("");
     expect(vm.page).toBe(0);
-    api.request.mockRejectedValueOnce(Error());
-    await vm.downloadSelection();
-    expect(api.notify).toHaveBeenCalledWith(expect.objectContaining({ color: "error" }));
+    api.request.mockRejectedValueOnce(Error("offline"));
+    await vm.generateList();
+    expect(vm.startError).toBeTruthy();
   } finally {
     click.mockRestore();
     wrapper.unmount();
@@ -398,20 +407,11 @@ it("filters and downloads by the choices present in the selection list", async (
     { value: 1, label: "Choice 1", applications: 4 },
     { value: 2, label: "Choice 2", applications: 1 },
   ];
-  let disposition: string | null =
-    'attachment; filename="Faculty selection - HCS Computer Science - Department of Computing - Faculty of Science - Choice 2.pdf"';
+  vi.stubGlobal("navigateTo", vi.fn());
   api.request.mockImplementation(async (path: string, options?: any) => {
     if (path.includes("/selection/choices")) {
       if (choices instanceof Error) throw choices;
       return choices;
-    }
-    if (path.includes("/selection/pdf")) {
-      options.onResponse({
-        response: {
-          headers: new Headers(disposition ? { "content-disposition": disposition } : {}),
-        },
-      });
-      return new Blob(["pdf"]);
     }
     return { content: [], totalElements: 5 };
   });
@@ -428,6 +428,7 @@ it("filters and downloads by the choices present in the selection list", async (
   try {
     await flushPromises();
     const vm = wrapper.vm as any;
+    await wrapper.get("[data-table-report] button[aria-expanded]").trigger("click");
     expect(vm.choiceItems).toEqual([
       { value: 1, label: "Choice 1 (4)" },
       { value: 2, label: "Choice 2 (1)" },
@@ -437,22 +438,9 @@ it("filters and downloads by the choices present in the selection list", async (
     expect(
       new URL(api.request.mock.calls.at(-1)![0], "https://test").searchParams.get("choiceRanks"),
     ).toBe("2");
-    await vm.downloadSelection();
-    const pdf = api.request.mock.calls.find((call) => String(call[0]).includes("/pdf"))![0];
-    expect(new URL(pdf, "https://test").searchParams.get("choiceRanks")).toBe("2");
-    expect(names.at(-1)).toBe(
-      "Faculty selection - HCS Computer Science - Department of Computing - Faculty of Science - Choice 2.pdf",
-    );
-    disposition = "attachment; filename*=UTF-8''Faculty%20selection%20-%20Facult%C3%A9.pdf";
-    await vm.downloadSelection();
-    expect(names.at(-1)).toBe("Faculty selection - Facult\u00e9.pdf");
-    disposition = "attachment; filename*=UTF-8''%E0%A4%A.pdf";
-    await vm.downloadSelection();
-    expect(names.at(-1)).toBe("faculty-selection.pdf");
-    disposition = null;
-    await vm.downloadSelection();
-    expect(names.at(-1)).toBe("faculty-selection.pdf");
-
+    await vm.generateList();
+    expect(api.request.mock.calls.at(-1)?.[1].body.choiceRanks).toBe("2");
+    expect(names).toEqual([]);
     // Narrowing to a programme without choice 2 drops it and reloads the choices for that scope.
     choices = [{ value: 1, label: "Choice 1", applications: 3 }];
     vm.programmeId = "HCS";
@@ -525,6 +513,7 @@ it("opens the selection tab independently of the central verification queue", as
       await flushPromises();
       const active = faculty.getComponent(WorkList).vm as any;
       expect(active.stage).toBe("ALL");
+      await faculty.get("[data-table-report] button[aria-expanded]").trigger("click");
       expect(faculty.text()).toContain("Narrow the list");
       expect(faculty.text()).toContain("Choice 3");
       expect(faculty.find('[aria-label="Stage"]').exists()).toBe(false);
@@ -546,7 +535,7 @@ it.each([
   ["ADMISSIONS_CASE_READ", false],
   ["ADMISSIONS_REPORT_EXPORT", true],
 ] as const)(
-  "shows accepted students with scoped downloads for %s",
+  "shows final outcomes with scoped downloads for %s",
   async (permission, exportAllowed) => {
     const api = operationalContext();
     vi.stubGlobal("useRoute", () => ({ query: { stage: "verification" } }));
@@ -561,7 +550,7 @@ it.each([
           applicantName: "Student Example",
           registrationNumber: "R270001A",
           outcome: "ACCEPTED",
-          acceptedAt: "2027-01-01",
+          outcomeDate: "2027-01-01",
           programmeName: "Computing",
           intakeCode: "AUG2027",
         },
@@ -571,12 +560,21 @@ it.each([
           applicantName: "Second Example",
           registrationNumber: null,
           outcome: "CONVERTED",
-          acceptedAt: null,
+          outcomeDate: null,
+        },
+        {
+          applicationId: "three",
+          applicationNumber: "A-03",
+          outcome: "REJECTED",
+          programmeCode: "BIO\nCHEM",
+          programmeName: "Biology\nChemistry",
+          programmes: "BIO · Biology\nCHEM · Chemistry",
+          outcomeDate: "2027-01-01",
         },
       ],
       totalElements: 45,
     });
-    const tab = (await import("../../pages/operations/admissions/accepted-students.vue")).default;
+    const tab = (await import("../../pages/operations/admissions/outcomes-report.vue")).default;
     const wrapper = mount(tab, {
       global: { stubs: { ...operationalStubs, EmhareRemoteSelect: true, EmhareInfoTip: true } },
     });
@@ -584,15 +582,35 @@ it.each([
     try {
       await flushPromises();
       const vm = wrapper.getComponent(WorkList).vm as any;
-      const base = "/api/admissions/work-items/accepted-students";
+      const generator = wrapper.get("[data-table-report] button[aria-expanded]");
+      expect(generator.text()).toContain("Outcomes report");
+      expect(generator.attributes("aria-expanded")).toBe("false");
+      expect(wrapper.find('[aria-label="Outcome"]').exists()).toBe(false);
+      await generator.trigger("click");
+      expect(wrapper.text().includes("Recent reports")).toBe(exportAllowed);
+      const base = "/api/admissions/work-items/outcomes";
       expect(api.request.mock.calls.at(-1)![0]).toBe(base + "?page=0&size=25");
       expect(wrapper.text()).toContain("R270001A");
-      expect(wrapper.text()).toContain("45 students");
+      expect(wrapper.text()).toContain("45 applications");
+      expect(wrapper.text()).toContain("Biology");
+      expect(wrapper.text()).toContain("Chemistry");
+      expect(wrapper.find('[aria-label="Choices"]').exists()).toBe(false);
+      await wrapper.get('[aria-label="Outcome"]').setValue("ACCEPTED");
+      expect(vm.filters().get("outcome")).toBe("ACCEPTED");
+      await generator.trigger("click");
+      expect(wrapper.text()).toContain("R270001A");
+      await generator.trigger("click");
+      expect(vm.filters().get("outcome")).toBe("ACCEPTED");
+      await wrapper.get('[aria-label="Outcome"]').setValue("ALL");
+      expect(vm.filters().has("outcome")).toBe(false);
+      await flushPromises();
       vm.total = 1;
       await flushPromises();
-      expect(wrapper.text()).toContain("1 student");
+      expect(wrapper.text()).toContain("1 application");
       expect(wrapper.text()).toContain("A-02");
-      expect(wrapper.text().includes("Download accepted students")).toBe(exportAllowed);
+      expect(wrapper.findAll("button").some((button) => button.text() === "Generate")).toBe(
+        exportAllowed,
+      );
       expect(wrapper.find('[aria-label="Stage"]').exists()).toBe(false);
       expect(wrapper.text()).not.toContain("Print offer letters");
       expect(
@@ -604,19 +622,21 @@ it.each([
         vm.intakeId = "aug";
         vm.page = 1;
         await flushPromises();
-        api.request.mockResolvedValueOnce(new Blob(["pdf"]));
-        await vm.downloadSelection();
-        const url = new URL(api.request.mock.calls.at(-1)![0], "https://test");
-        expect(url.pathname).toBe(base + "/pdf");
-        expect(Object.fromEntries(url.searchParams)).toEqual({
+        await wrapper.get('[aria-label="Outcome"]').setValue("REJECTED");
+        await flushPromises();
+        expect(vm.page).toBe(0);
+        expect(vm.filters().has("choiceRanks")).toBe(false);
+        vi.stubGlobal("navigateTo", vi.fn());
+        api.request.mockResolvedValueOnce({ id: "run" });
+        await vm.generateList();
+        expect(api.request.mock.calls.at(-1)?.[0]).toBe("/api/admissions/reports/runs/outcomes");
+        expect(api.request.mock.calls.at(-1)?.[1].body).toEqual({
           academicUnitId: "science",
           programmeId: "cs",
           intakeId: "aug",
+          outcome: "REJECTED",
         });
-        expect(click).toHaveBeenCalledOnce();
-        api.request.mockRejectedValueOnce(Error());
-        await vm.downloadSelection();
-        expect(api.notify).toHaveBeenCalledWith(expect.objectContaining({ color: "error" }));
+        expect(click).not.toHaveBeenCalled();
       }
     } finally {
       click.mockRestore();

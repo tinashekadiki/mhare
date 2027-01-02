@@ -45,7 +45,8 @@ This folder records the architecture decisions for the new eMhare before impleme
 | [ADR-0033](0033-offer-registration-numbers.md)                            | Offer notifications and registration numbers                      | Accepted                       |
 | [ADR-0034](0034-admissions-programme-assignment.md)                       | Admissions programme assignment                                   | Amended by ADR-0035            |
 | [ADR-0035](0035-concurrent-faculty-selection-and-rejection-reversal.md)   | Concurrent faculty selection and rejection reversal               | Accepted                       |
-| [ADR-0036](0036-first-choice-applicant-counts-and-payments-received-report.md) | First-choice applicant counts and payments received report | Accepted                       |
+| [ADR-0036](0036-exclusive-portal-access.md) | Exclusive portal access and further studies | Accepted |
+| [ADR-0037](0037-first-choice-applicant-counts-and-payments-received-report.md) | First-choice applicant counts and payments received report | Accepted |
 
 ## Rules
 
@@ -57,4 +58,4 @@ This folder records the architecture decisions for the new eMhare before impleme
 
 | Version | Date       | Changed by | Changes                          |
 | ------- | ---------- | ---------- | -------------------------------- |
-| 1.1     | 2027-01-01 | Tinashe D  | Indexed ADR-0035 and ADR-0036.   |
+| 1.1     | 2027-01-01 | Tinashe D  | Indexed ADR-0035 and ADR-0037.   |

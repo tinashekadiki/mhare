@@ -3,7 +3,6 @@ package zw.ac.uz.emhare.studentrecords.conversion.api.controller;
 import jakarta.validation.Valid;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -34,43 +33,44 @@ public class StudentSelfServiceController {
     this.coreIdentityClient = coreIdentityClient;
   }
 
-  @PreAuthorize("hasAuthority('ROLE_student')")
-  @SelfServiceEndpoint
+  @SelfServiceEndpoint("STUDENT")
   @GetMapping
   public StudentWorkspaceSummary workspace(Authentication authentication) {
     return studentSelfService.workspaceForUser(actor(authentication));
   }
 
-  @PreAuthorize("hasAuthority('ROLE_student')")
-  @SelfServiceEndpoint
+  @SelfServiceEndpoint("STUDENT")
   @PutMapping("/profile")
   public StudentWorkspaceSummary updateProfile(
       Authentication authentication, @Valid @RequestBody StudentContactUpdateRequest request) {
     return studentSelfService.updateContactAndWellbeing(actor(authentication), request);
   }
 
-  @PreAuthorize("hasAuthority('ROLE_student')")
-  @SelfServiceEndpoint
+  @SelfServiceEndpoint("STUDENT")
   @PutMapping("/photo")
   public StudentWorkspaceSummary linkPhoto(
       Authentication authentication, @Valid @RequestBody StudentPhotoLinkRequest request) {
     return studentSelfService.linkVerifiedPhoto(actor(authentication), request);
   }
 
-  @PreAuthorize("hasAuthority('ROLE_student')")
-  @SelfServiceEndpoint
+  @SelfServiceEndpoint("STUDENT")
   @GetMapping("/lookups/programmeEnrolments")
   public StudentSelfServiceService.EnrolmentPage activeEnrolments(
       Authentication authentication, @RequestParam Map<String, String> params) {
     return studentSelfService.enrolments(actor(authentication), true, params);
   }
 
-  @PreAuthorize("hasAuthority('ROLE_student')")
-  @SelfServiceEndpoint
+  @SelfServiceEndpoint("STUDENT")
   @GetMapping("/registers/programmeEnrolments")
   public StudentSelfServiceService.EnrolmentPage enrolments(
       Authentication authentication, @RequestParam Map<String, String> params) {
     return studentSelfService.enrolments(actor(authentication), false, params);
+  }
+
+  @SelfServiceEndpoint("STUDENT")
+  @GetMapping("/further-study")
+  public FurtherStudy furtherStudy(Authentication authentication) {
+    return studentSelfService.furtherStudy(actor(authentication));
   }
 
   private UUID actor(Authentication authentication) {

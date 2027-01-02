@@ -116,7 +116,13 @@ bindWorkflow(
   <UDashboardPanel>
     <template #header>
       <EmhareRegisterToolbar title="Student accounts">
-        <template #actions>
+        <template #actions
+          ><UButton
+            label="Reports"
+            variant="outline"
+            icon="i-lucide-file-chart-column"
+            to="/operations/module-reports/finance?report=balances"
+          />
           <UButton
             label="Refresh"
             icon="i-lucide-refresh-cw"
@@ -149,6 +155,7 @@ bindWorkflow(
         </details>
         <UCard :ui="{ body: 'p-0' }">
           <EmharePaginatedTable
+            report="accounts"
             :data="accounts"
             :loading="loading"
             :total-records="accountCount"
@@ -290,6 +297,8 @@ bindWorkflow(
               </p>
             </section>
             <EmharePaginatedTable
+              report="accountEntries"
+              :report-filters="{ recordId: selectedAccountId }"
               :data="statement.lines"
               :ui="{ th: 'px-3 py-2', td: 'px-3 py-2 tabular-nums' }"
               sticky

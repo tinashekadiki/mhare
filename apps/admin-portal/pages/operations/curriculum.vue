@@ -17,7 +17,7 @@ import type {
 } from "@emhare/portal-shell/types/academic";
 import { notifyCurriculumVersionApproved } from "@emhare/portal-shell/utils/curriculum-version-updates";
 
-definePageMeta({ layout: "dashboard" });
+definePageMeta({ layout: "dashboard", key: (route) => route.fullPath });
 
 const route = useRoute();
 const api = useEmhareApi();
@@ -35,6 +35,27 @@ const {
 const selectedProgrammeId = ref(
   typeof route.query.programmeId === "string" ? route.query.programmeId : "",
 );
+const versionDetail = Boolean(selectedProgrammeId.value);
+const versionSearch = ref("");
+const versions = useServerRegister(
+  "programmeVersions",
+  () => (versionDetail ? null : { programmeId: selectedProgrammeId.value || undefined }),
+  versionSearch,
+);
+const versionColumns = [
+  { accessorKey: "programmeCode", header: "Code" },
+  { accessorKey: "programmeName", header: "Programme" },
+  { accessorKey: "versionCode", header: "Version" },
+  { accessorKey: "effectiveFrom", header: "Effective from" },
+  { accessorKey: "effectiveTo", header: "Effective to" },
+  { accessorKey: "curriculumModuleCount", header: "Modules" },
+  { accessorKey: "totalCredits", header: "Credits" },
+  { accessorKey: "status", header: "Status" },
+  { id: "actions", header: "Open" },
+];
+function curriculumLink(programmeId: string, versionId: string) {
+  return { path: "/operations/curriculum", query: { programmeId, versionId } };
+}
 const selectedVersionId = ref("");
 const canReadDeletedPlacements = computed(() =>
   [
@@ -96,7 +117,9 @@ const programmeRegister = useServerRegister("programmes", () => ({
   id: selectedProgrammeId.value || undefined,
   size: 1,
 }));
-const activeModules = useServerRegister("modules", () => ({ status: "ACTIVE", size: 1 }));
+const activeModules = useServerRegister("modules", () =>
+  versionDetail ? { status: "ACTIVE", size: 1 } : null,
+);
 const availableModules = useServerRegister("modules", () =>
   selectedVersionId.value
     ? { status: "ACTIVE", availableForVersionId: selectedVersionId.value, size: 1 }
@@ -118,13 +141,16 @@ const archived = useServerRegister(
   modulePlacementSearch,
 );
 const academicSetup = useServerRegisters(
+  versions,
   programmeRegister,
   activeModules,
   availableModules,
   placements,
   archived,
 );
-const selectedProgramme = computed(() => programmeRegister.items[0]);
+const selectedProgramme = computed(() =>
+  programmeRegister.items.find((programme) => programme.id === selectedProgrammeId.value),
+);
 const yearOfStudyOptions = computed(() =>
   yearOfStudyItems(selectedProgramme.value?.maximumDurationPeriods ?? 16),
 );
@@ -167,8 +193,6 @@ onMounted(async () => {
       placementStatus.value = "deleted";
     }
     await academicSetup.refresh();
-    if (!selectedProgrammeId.value && programmeRegister.total)
-      selectedProgrammeId.value = programmeRegister.items[0]!.id;
     if (route.query.action === "create-version" && selectedProgramme.value) {
       versionModalOpen.value = true;
     }
@@ -182,7 +206,7 @@ watch(
   async (programmeId) => {
     selectedVersion.value = undefined;
     selectedVersionId.value = "";
-    if (programmeId)
+    if (versionDetail && programmeId)
       await loadProgrammeVersions(
         programmeId,
         typeof route.query.versionId === "string" ? route.query.versionId : "",
@@ -248,14 +272,15 @@ async function createVersion() {
         body: { ...versionForm, effectiveTo: versionForm.effectiveTo || null },
       },
     );
-    selectedVersion.value = created;
-    selectedVersionId.value = created.id;
     versionModalOpen.value = false;
     toast.add({
       title: "Draft curriculum version created",
       color: "success",
       icon: "i-lucide-git-branch-plus",
     });
+    if (!versionDetail) return navigateTo(curriculumLink(selectedProgrammeId.value, created.id));
+    selectedVersion.value = created;
+    selectedVersionId.value = created.id;
   } catch (error) {
     await showError("Programme version could not be created", api.errorMessage(error));
   } finally {
@@ -498,8 +523,19 @@ bindCompactAction(
   <UDashboardPanel>
     <template #header>
       <EmhareRegisterToolbar title="Curriculum versions">
+        <UInput
+          v-if="!versionDetail"
+          v-model="versionSearch"
+          type="search"
+          aria-label="Search curriculum versions"
+          placeholder="Search curriculum versions"
+          icon="i-lucide-search"
+          class="min-w-0 grow basis-full sm:basis-44"
+        />
         <EmhareRemoteSelect
-          v-model="selectedProgrammeId"
+          :model-value="selectedProgrammeId || 'ALL'"
+          :items="versionDetail ? [] : [{ label: 'All programmes', value: 'ALL' }]"
+          @update:model-value="selectedProgrammeId = $event === 'ALL' ? '' : $event"
           resource="programmes"
           :params="{}"
           placeholder="Select programme"
@@ -509,6 +545,7 @@ bindCompactAction(
           class="min-w-0 basis-full sm:min-w-48 sm:flex-1 lg:max-w-md"
         />
         <EmhareRemoteSelect
+          v-if="versionDetail"
           role="combobox"
           v-model="selectedVersionId"
           resource="programmeVersions"
@@ -580,7 +617,46 @@ bindCompactAction(
           description="Create a programme before building its curriculum."
         />
 
-        <template v-if="selectedProgramme">
+        <UCard v-if="!versionDetail" :ui="{ body: 'p-0' }">
+          <EmharePaginatedTable
+            v-bind="versions.table"
+            :data="versions.items"
+            :columns="versionColumns"
+            :loading="versions.loading"
+            :ui="{ th: 'px-3 py-2', td: 'px-3 py-2' }"
+            aria-label="Curriculum versions"
+            sticky
+          >
+            <template #programmeName-cell="{ row }">
+              <span class="block min-w-48 whitespace-normal font-medium">{{
+                row.original.programmeName
+              }}</span>
+            </template>
+            <template #status-cell="{ row }">
+              <EmhareStatusPill
+                :label="row.original.status"
+                :tone="versionTone(row.original.status)"
+              />
+            </template>
+            <template #actions-cell="{ row }">
+              <EmhareRowAction
+                label="Open"
+                icon="i-lucide-arrow-right"
+                :to="curriculumLink(row.original.programmeId, row.original.id)"
+              />
+            </template>
+            <template #empty>No curriculum versions match this view.</template>
+          </EmharePaginatedTable>
+        </UCard>
+        <UButton
+          v-else
+          label="All curriculum versions"
+          icon="i-lucide-arrow-left"
+          color="neutral"
+          variant="link"
+          to="/operations/curriculum"
+        />
+        <template v-if="versionDetail && selectedProgramme">
           <UButton
             label="Back to programme in Academic Structure"
             icon="i-lucide-arrow-left"

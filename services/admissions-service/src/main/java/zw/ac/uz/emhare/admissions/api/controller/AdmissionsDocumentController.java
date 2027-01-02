@@ -72,7 +72,9 @@ public class AdmissionsDocumentController {
     return documentService.applicantRegister(applicationId, applicantUserId);
   }
 
-  @RequiresPermission(
+  @org.springframework.security.access.prepost.PreAuthorize(
+      "@admissionEligibility.canApply(authentication)")
+  @zw.ac.uz.emhare.common.security.permission.ScopedPermission(
       value = "ADMISSIONS_APPLICATION_APPLY",
       name = "Apply for admission",
       scopes = {"SELF"})

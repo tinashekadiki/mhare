@@ -776,6 +776,8 @@ function tone(status: string) {
           <EmharePaginatedTable
             record-kind="accommodation-applications"
             record-column="applicationNumber"
+            report="accommodationApplications"
+            :report-filters="campusScope"
             :data="register.applications"
             :load-page="campus.loadPage"
             :total-records="campus.count('applications')"
@@ -819,6 +821,8 @@ function tone(status: string) {
           <EmharePaginatedTable
             record-kind="accommodation-waitlist"
             record-column="waitlistPosition"
+            report="waitlistEntries"
+            :report-filters="campusScope"
             :data="register.waitlistEntries"
             :load-page="campus.loadPage"
             :total-records="campus.count('waitlistEntries')"
@@ -856,6 +860,8 @@ function tone(status: string) {
           <EmharePaginatedTable
             record-kind="room-allocations"
             record-column="allocationNumber"
+            report="roomAllocations"
+            :report-filters="campusScope"
             :data="register.allocations"
             :load-page="campus.loadPage"
             :total-records="campus.count('allocations')"
@@ -947,6 +953,8 @@ function tone(status: string) {
           <EmharePaginatedTable
             record-kind="accommodation-rates"
             record-column="applicationPeriodCode"
+            report="rates"
+            :report-filters="campusScope"
             :data="register.rates"
             :load-page="campus.loadPage"
             :total-records="campus.count('rates')"
@@ -1015,6 +1023,8 @@ function tone(status: string) {
           ><EmharePaginatedTable
             record-kind="allocation-events"
             record-column="occurredAt"
+            report="allocationEvents"
+            :report-filters="campusScope"
             :data="register.allocationEvents"
             :load-page="campus.loadPage"
             :total-records="campus.count('allocationEvents')"

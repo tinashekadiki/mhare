@@ -69,6 +69,13 @@ function refreshedAtLabel() {
         <template #right>
           <UButton
             v-if="moduleDefinition"
+            :to="'/operations/module-reports/' + moduleKey"
+            label="Reports"
+            icon="i-lucide-file-chart-column"
+            variant="outline"
+          />
+          <UButton
+            v-if="moduleDefinition"
             :to="moduleDefinition.workspacePath"
             label="Open workspace"
             :icon="moduleDefinition.icon"

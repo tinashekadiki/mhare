@@ -2071,7 +2071,11 @@ test.describe("Applicant programme choices", () => {
     }, `oidc.user:${issuer}:${clientId}`);
     await page.route("**/api/core/me", (route) =>
       route.fulfill({
-        json: { user: { id: "applicant", displayName: "Applicant Example" }, roleAssignments: [] },
+        json: {
+          user: { id: "applicant", displayName: "Applicant Example" },
+          portalAccess: "APPLICANT",
+          roleAssignments: [],
+        },
       }),
     );
     await page.route("**/api/admissions/registers/myApplications?**", (route) =>

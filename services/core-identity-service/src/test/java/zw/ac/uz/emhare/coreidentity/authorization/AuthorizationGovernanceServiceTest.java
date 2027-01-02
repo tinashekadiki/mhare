@@ -80,6 +80,7 @@ class AuthorizationGovernanceServiceTest {
             mock(AuthorizationApprovalRequestRepository.class),
             mock(AuthorizationPermissionEpochRepository.class),
             mock(AuthorizationKeycloakSyncEventRepository.class),
+            mock(DirectAssignments.class),
             Clock.fixed(now, ZoneOffset.UTC));
 
     assertThatThrownBy(
@@ -236,6 +237,7 @@ class AuthorizationGovernanceServiceTest {
         mock(AuthorizationApprovalRequestRepository.class),
         mock(AuthorizationPermissionEpochRepository.class),
         syncEvents,
+        mock(DirectAssignments.class),
         Clock.fixed(now, ZoneOffset.UTC));
   }
 }

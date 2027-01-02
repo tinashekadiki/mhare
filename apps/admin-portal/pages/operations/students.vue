@@ -27,6 +27,14 @@ const auth = useEmhareAuth();
 const { showError } = useEmhareConfirm();
 
 const students = ref<PageSummary<StudentProfileSummary>>(emptyPage());
+const pendingPageNumber = ref(1);
+const pendingPageSize = ref(25);
+function loadPendingPage(page: number, size = pendingPageSize.value) {
+  if (page === pendingPageNumber.value && size === pendingPageSize.value) return;
+  pendingPageNumber.value = page;
+  pendingPageSize.value = size;
+  return loadWorkspace();
+}
 const pendingRequests = ref<PageSummary<StudentLifecycleRequestSummary>>(emptyPage());
 const selectedStudent = ref<StudentProfileSummary | null>(null);
 const studentRequests = ref<PageSummary<StudentLifecycleRequestSummary>>(emptyPage());
@@ -95,7 +103,7 @@ async function loadWorkspace() {
         : Promise.resolve(emptyPage<StudentProfileSummary>()),
       canApprove.value
         ? api.request<PageSummary<StudentLifecycleRequestSummary>>(
-            "/api/student-records/students/lifecycle-requests/pending?page=0&size=25",
+            `/api/student-records/students/lifecycle-requests/pending?page=${pendingPageNumber.value - 1}&size=${pendingPageSize.value}`,
           )
         : Promise.resolve(emptyPage<StudentLifecycleRequestSummary>()),
     ]);
@@ -426,48 +434,52 @@ function emptyPage<T>(): PageSummary<T> {
               Only a Sysadmin may approve their own status or student-type change.
             </p>
           </div>
-          <div class="grid gap-3 lg:grid-cols-2">
-            <UCard v-for="request in pendingRequests.content" :key="request.id">
-              <div class="flex items-start justify-between gap-3">
-                <div>
-                  <p class="font-semibold text-highlighted">
-                    <EmhareCompactRecordLink
-                      kind="student-lifecycle-requests"
-                      :record-id="request.id"
-                    >
-                      {{ request.studentName }}
-                    </EmhareCompactRecordLink>
-                  </p>
-                  <p class="font-mono text-xs text-primary">{{ request.studentNumber }}</p>
+          <UCard :ui="{ body: 'p-0' }"
+            ><EmharePaginatedTable
+              manual-pagination
+              report="pendingLifecycle"
+              :data="pendingRequests.content"
+              :total-records="pendingRequests.totalElements"
+              :page="pendingPageNumber"
+              :page-size="pendingPageSize"
+              :loading="loading"
+              @update:page="loadPendingPage($event)"
+              @update:page-size="loadPendingPage(1, $event)"
+              :columns="[
+                { accessorKey: 'studentNumber', header: 'Student number' },
+                { accessorKey: 'studentName', header: 'Student' },
+                { accessorKey: 'requestType', header: 'Change' },
+                { accessorKey: 'reason', header: 'Reason' },
+                { id: 'actions', header: 'Actions' },
+              ]"
+              ><template #studentName-cell="{ row: { original: request } }"
+                ><EmhareCompactRecordLink kind="student-lifecycle-requests" :record-id="request.id">
+                  {{ request.studentName }}
+                </EmhareCompactRecordLink></template
+              >
+              <template #requestType-cell="{ row: { original: request } }">{{
+                formatRequestTarget(request)
+              }}</template>
+              <template #actions-cell="{ row: { original: request } }"
+                ><div class="flex justify-end gap-2">
+                  <UButton
+                    label="Reject"
+                    color="error"
+                    variant="outline"
+                    :loading="saving"
+                    @click="decideRequest(request, 'reject')"
+                  />
+                  <UButton
+                    label="Approve and apply"
+                    icon="i-lucide-badge-check"
+                    :loading="saving"
+                    @click="decideRequest(request, 'approve')"
+                  />
                 </div>
-                <EmhareStatusPill label="Pending" tone="warning" />
-              </div>
-              <p class="mt-4 text-sm font-medium">{{ formatRequestTarget(request) }}</p>
-              <p class="mt-1 text-sm text-muted">{{ request.reason }}</p>
-              <div class="mt-4 flex justify-end gap-2">
-                <UButton
-                  label="Reject"
-                  color="error"
-                  variant="outline"
-                  :loading="saving"
-                  @click="decideRequest(request, 'reject')"
-                />
-                <UButton
-                  label="Approve and apply"
-                  icon="i-lucide-badge-check"
-                  :loading="saving"
-                  @click="decideRequest(request, 'approve')"
-                />
-              </div>
-            </UCard>
-            <UAlert
-              v-if="!pendingRequests.content.length"
-              color="success"
-              variant="soft"
-              title="No lifecycle decisions are waiting"
-              description="New status and student-type requests will appear here."
-            />
-          </div>
+              </template>
+              <template #empty>No lifecycle decisions are waiting</template></EmharePaginatedTable
+            ></UCard
+          >
         </section>
 
         <section
@@ -480,6 +492,7 @@ function emptyPage<T>(): PageSummary<T> {
             </div>
             <div class="overflow-x-auto">
               <EmharePaginatedTable
+                report="students"
                 :data="students.content"
                 :columns="[
                   { accessorKey: 'firstName', header: 'Student' },

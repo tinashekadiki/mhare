@@ -5,7 +5,9 @@ import org.springframework.http.*;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import zw.ac.uz.emhare.admissions.api.model.AdmissionsDownload;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
+import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsDetailedExportFormat;
 import zw.ac.uz.emhare.admissions.reporting.application.FacultySelectionSheet;
 import zw.ac.uz.emhare.common.security.permission.*;
 
@@ -52,7 +54,7 @@ public class FacultySelectionController {
         size);
   }
 
-  @PostMapping(value = "/pdf", produces = "application/pdf")
+  @PostMapping("/{format:pdf|csv|xlsx}")
   @PreAuthorize(ACCESS)
   @DeclaresPermissions({
     "ADMISSIONS_APPLICATION_REVIEW",
@@ -60,18 +62,14 @@ public class FacultySelectionController {
     "ADMISSIONS_CASE_READ"
   })
   public ResponseEntity<byte[]> download(
-      Authentication authentication, @RequestParam Map<String, String> filters) {
-    var file = sheet.pdf(identity.syncCurrentUser(authentication), filters);
-    return ResponseEntity.ok()
-        .cacheControl(CacheControl.noStore())
-        .header(
-            HttpHeaders.CONTENT_DISPOSITION,
-            ContentDisposition.attachment()
-                .filename(file.fileName(), java.nio.charset.StandardCharsets.UTF_8)
-                .build()
-                .toString())
-        .header(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, HttpHeaders.CONTENT_DISPOSITION)
-        .body(file.content());
+      Authentication authentication,
+      @PathVariable String format,
+      @RequestParam Map<String, String> filters) {
+    return AdmissionsDownload.attachment(
+        sheet.export(
+            identity.syncCurrentUser(authentication),
+            filters,
+            AdmissionsDetailedExportFormat.from(format)));
   }
 
   /** Preference ranks present in the caller's selection list, for the Choice filter. */

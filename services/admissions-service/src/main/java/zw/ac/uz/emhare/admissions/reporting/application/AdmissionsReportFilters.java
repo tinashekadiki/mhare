@@ -15,7 +15,7 @@ final class AdmissionsReportFilters {
     var fields = new ArrayList<Field>();
     add(fields, repository, "intakes", "Intake", scope.intakeId());
     if (scope.academicUnit() != null)
-      fields.add(new Field("Academic unit", scope.academicUnit().name()));
+      fields.add(new Field("Unit tree", scope.academicUnit().name()));
     if (scope.applicationStatus() != null) {
       var status = scope.applicationStatus().name().toLowerCase(Locale.ROOT).replace('_', ' ');
       fields.add(
@@ -39,9 +39,16 @@ final class AdmissionsReportFilters {
     if (id == null) return;
     String value =
         repository.options(resource, Map.of("ids", id.toString(), "size", "1")).items().stream()
-            .map(option -> Objects.requireNonNullElse(option.code(), option.id()))
+            .map(
+                option ->
+                    String.join(
+                        " · ",
+                        java.util.stream.Stream.of(option.code(), option.name())
+                            .filter(Objects::nonNull)
+                            .distinct()
+                            .toList()))
             .findFirst()
-            .orElse(id.toString());
+            .orElse("Unavailable");
     fields.add(new Field(label, value));
   }
 }

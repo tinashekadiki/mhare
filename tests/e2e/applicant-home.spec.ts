@@ -49,7 +49,11 @@ async function signInFixture(page: import("@playwright/test").Page) {
   }, `oidc.user:${issuer}:${clientId}`);
   await page.route("**/api/core/me", (route) =>
     route.fulfill({
-      json: { user: { id: "applicant", displayName: "Applicant Example" }, roleAssignments: [] },
+      json: {
+        user: { id: "applicant", displayName: "Applicant Example" },
+        portalAccess: "APPLICANT",
+        roleAssignments: [],
+      },
     }),
   );
 }

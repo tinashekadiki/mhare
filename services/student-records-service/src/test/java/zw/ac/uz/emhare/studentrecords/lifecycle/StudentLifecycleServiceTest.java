@@ -26,11 +26,14 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 import zw.ac.uz.emhare.common.messaging.AcceptedOfferReadyForConversionEvent;
 import zw.ac.uz.emhare.common.persistence.RegisterReader;
+import zw.ac.uz.emhare.studentrecords.conversion.domain.model.ProgrammeEnrolmentStatus;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProfile;
+import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProgrammeEnrolment;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentStatus;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentStatusEvent;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentType;
 import zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence.StudentProfileRepository;
+import zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence.StudentProgrammeEnrolmentRepository;
 import zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence.StudentStatusEventRepository;
 import zw.ac.uz.emhare.studentrecords.lifecycle.domain.model.StudentLifecycleChangeRequest;
 import zw.ac.uz.emhare.studentrecords.lifecycle.domain.model.StudentLifecycleRequestStatus;
@@ -48,6 +51,8 @@ class StudentLifecycleServiceTest {
   private StudentStatusEventRepository statusEvents;
   private StudentLifecycleChangeRequestRepository requests;
   private StudentLifecycleService service;
+  private final StudentProgrammeEnrolmentRepository enrolments =
+      mock(StudentProgrammeEnrolmentRepository.class);
 
   @BeforeEach
   void setUp() {
@@ -56,7 +61,12 @@ class StudentLifecycleServiceTest {
     requests = mock(StudentLifecycleChangeRequestRepository.class);
     service =
         new StudentLifecycleService(
-            registers, students, statusEvents, requests, Clock.fixed(NOW, ZoneOffset.UTC));
+            registers,
+            students,
+            statusEvents,
+            requests,
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            enrolments);
     when(requests.save(any(StudentLifecycleChangeRequest.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
     when(students.save(any(StudentProfile.class)))
@@ -265,6 +275,40 @@ class StudentLifecycleServiceTest {
             NOW.minusSeconds(60));
     ReflectionTestUtils.setField(request, "id", UUID.randomUUID());
     return request;
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.EnumSource(
+      value = StudentStatus.class,
+      names = {"GRADUATED", "WITHDRAWN"})
+  void approvedClosureReleasesOnlyTheCurrentProgramme(StudentStatus target) {
+    var student = activeStudent();
+    var row =
+        new StudentProgrammeEnrolment(student, mock(AcceptedOfferReadyForConversionEvent.class));
+    assertThrows(IllegalStateException.class, () -> row.closeFor(target, "Unfinished", NOW));
+    row.activate(NOW);
+    var request =
+        StudentLifecycleChangeRequest.statusChange(
+            student,
+            target,
+            LocalDate.of(2027, 2, 1),
+            null,
+            "Registry verified programme closure.",
+            UUID.randomUUID(),
+            NOW);
+    var id = UUID.randomUUID();
+    ReflectionTestUtils.setField(request, "id", id);
+    when(requests.findById(id)).thenReturn(Optional.of(request));
+    when(enrolments.findAllByStudentIdAndDeletedAtIsNullOrderByCommencementDateDesc(
+            student.getId()))
+        .thenReturn(List.of(row));
+    service.approve(id, "Approval recorded by Registry.", 0, UUID.randomUUID());
+    assertEquals(
+        target == StudentStatus.GRADUATED
+            ? ProgrammeEnrolmentStatus.COMPLETED
+            : ProgrammeEnrolmentStatus.WITHDRAWN,
+        row.getStatus());
+    assertEquals(LocalDate.of(2027, 2, 1), row.completionDate());
   }
 
   private static StudentProfile activeStudent() {

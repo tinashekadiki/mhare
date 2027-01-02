@@ -71,6 +71,15 @@ class FacultySelectionPdfTest {
   }
 
   @Test
+  void showsTheActualRankWhenOnlyOneOfTwoRequestedChoicesHasMatches() throws Exception {
+    var selection =
+        new FacultySelectionPdf(List.of(row(1, 5, "August 2027", "Physics A")), List.of(1, 5));
+    try (var pdf = Loader.loadPDF(selection.render(SNAPSHOT, List.of()))) {
+      assertThat(new PDFTextStripper().getText(pdf)).contains("Rank 5").doesNotContain("Rank 1");
+    }
+  }
+
+  @Test
   void printSelectionSheetWithOneScopeAndOnlyOneDecisionColumn() throws Exception {
     var rows =
         IntStream.rangeClosed(1, 3)
@@ -118,6 +127,7 @@ class FacultySelectionPdfTest {
               "Department of Computer Science",
               "Choices",
               "All")
+          .contains("Rank 1", "Rank 2", "Rank 3")
           .containsOnlyOnce("Decision")
           .doesNotMatch("(?s).*\\bChoice\\b.*")
           .doesNotContain(

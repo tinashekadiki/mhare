@@ -196,77 +196,91 @@ bindWorkflow(
             query = $event;
             load();
           "
-        />
-        <div class="space-y-3">
-          <UCard v-for="batch in batches" :key="batch.id" :ui="{ body: 'p-4' }"
-            ><div class="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p class="text-xs font-medium text-primary">
-                  <EmhareCompactRecordLink kind="result-batches" :record-id="batch.id">
-                    {{ batch.batchNumber }}
-                  </EmhareCompactRecordLink>
-                </p>
-                <h2 class="mt-1 font-semibold">{{ batch.moduleCode }} · {{ batch.moduleName }}</h2>
-                <p class="mt-1 text-sm text-muted">
-                  {{ batch.academicPeriodCode }} · {{ batch.resultCount }} result{{
-                    batch.resultCount === 1 ? "" : "s"
-                  }}
-                </p>
-              </div>
-              <UBadge
-                :label="batch.status"
-                :color="
-                  batch.status === 'PUBLISHED'
-                    ? 'success'
-                    : batch.status === 'APPROVED'
-                      ? 'primary'
-                      : batch.status === 'MODERATED'
-                        ? 'warning'
-                        : 'neutral'
-                "
-                variant="subtle"
-              />
-            </div>
-            <UButton
-              label="View Module results"
-              color="neutral"
-              variant="outline"
-              :aria-expanded="evidence.visibleId.value === batch.id"
-              @click="evidence.toggle(batch.id)" />
-            <EmharePaginatedTable
-              v-if="evidence.visibleId.value === batch.id"
-              :data="evidence.page.value.items"
-              :total-records="evidence.page.value.totalElements"
-              :load-page="evidence.loadPage"
+          v-slot="{ table }"
+          ><UCard :ui="{ body: 'p-0' }"
+            ><EmharePaginatedTable
+              v-bind="table"
+              report="batches"
+              :loading="loading"
+              :data="batches"
+              :report-filters="{
+                ...table.reportFilters,
+                academicPeriodId: academicPeriodContext.selectedAcademicPeriodId.value,
+              }"
               :columns="[
-                { accessorKey: 'studentNumber', header: 'Student' },
-                { accessorKey: 'courseworkMark', header: 'Coursework' },
-                { accessorKey: 'examinationMark', header: 'Exam' },
-                { accessorKey: 'finalMark', header: 'Final' },
-                { accessorKey: 'grade', header: 'Grade' },
-                { accessorKey: 'remark', header: 'Remark' },
+                { accessorKey: 'batchNumber', header: 'Batch' },
+                { accessorKey: 'moduleCode', header: 'Code' },
+                { accessorKey: 'moduleName', header: 'Module' },
+                { accessorKey: 'academicPeriodCode', header: 'Period' },
+                { accessorKey: 'resultCount', header: 'Results' },
+                { accessorKey: 'status', header: 'Status' },
+                { id: 'actions', header: 'Actions' },
               ]"
-              ><template #studentNumber-cell="{ row: { original: result } }"
-                ><div class="font-medium">
-                  <EmhareCompactRecordLink kind="module-results" :record-id="result.id">
-                    {{ result.studentNumber }}
-                  </EmhareCompactRecordLink>
-                </div></template
+              sticky
+              ><template #status-cell="{ row: { original: batch } }"
+                ><UBadge
+                  :label="batch.status"
+                  :color="
+                    batch.status === 'PUBLISHED'
+                      ? 'success'
+                      : batch.status === 'APPROVED'
+                        ? 'primary'
+                        : batch.status === 'MODERATED'
+                          ? 'warning'
+                          : 'neutral'
+                  "
+                  variant="subtle"
+                />
+                <p class="text-xs text-muted">{{ batch.statusReason }}</p></template
               >
-              <template #finalMark-cell="{ row: { original: result } }"
-                ><div class="font-semibold">{{ result.finalMark }}</div></template
+              <template #batchNumber-cell="{ row: { original: batch } }"
+                ><EmhareCompactRecordLink kind="result-batches" :record-id="batch.id">
+                  {{ batch.batchNumber }}
+                </EmhareCompactRecordLink></template
               >
-            </EmharePaginatedTable>
-            <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
-              <p class="text-xs text-muted">{{ batch.statusReason }}</p>
-              <UButton
-                v-if="nextAction(batch)"
-                :label="nextAction(batch)?.label"
-                icon="i-lucide-arrow-right"
-                @click="move(batch)"
-              /></div
-          ></UCard>
-        </div>
+              <template #actions-cell="{ row: { original: batch } }"
+                ><div class="flex flex-wrap gap-2">
+                  <UButton
+                    label="View Module results"
+                    color="neutral"
+                    variant="outline"
+                    :aria-expanded="evidence.visibleId.value === batch.id"
+                    @click="evidence.toggle(batch.id)"
+                  />
+                  <UButton
+                    v-if="nextAction(batch)"
+                    :label="nextAction(batch)?.label"
+                    icon="i-lucide-arrow-right"
+                    @click="move(batch)"
+                  /></div
+              ></template> </EmharePaginatedTable></UCard
+        ></EmhareCollectionControls>
+        <EmharePaginatedTable
+          report="batchResults"
+          :report-filters="{ parentId: evidence.visibleId.value }"
+          v-if="batches.some((entry) => entry.id === evidence.visibleId.value)"
+          :data="evidence.page.value.items"
+          :total-records="evidence.page.value.totalElements"
+          :load-page="evidence.loadPage"
+          :columns="[
+            { accessorKey: 'studentNumber', header: 'Student' },
+            { accessorKey: 'courseworkMark', header: 'Coursework' },
+            { accessorKey: 'examinationMark', header: 'Exam' },
+            { accessorKey: 'finalMark', header: 'Final' },
+            { accessorKey: 'grade', header: 'Grade' },
+            { accessorKey: 'remark', header: 'Remark' },
+          ]"
+          ><template #studentNumber-cell="{ row: { original: result } }"
+            ><div class="font-medium">
+              <EmhareCompactRecordLink kind="module-results" :record-id="result.id">
+                {{ result.studentNumber }}
+              </EmhareCompactRecordLink>
+            </div></template
+          >
+          <template #finalMark-cell="{ row: { original: result } }"
+            ><div class="font-semibold">{{ result.finalMark }}</div></template
+          >
+        </EmharePaginatedTable>
         <UAlert
           v-if="!loading && !batches.length"
           color="neutral"

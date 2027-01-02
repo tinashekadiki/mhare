@@ -15,6 +15,12 @@ export async function installStaffSession(page: Page, userId: string, email: str
       route.fulfill({ json: { items: [], totalElements: 0, activeCount: 0 } }),
     );
   }
+  await page.route("**/api/reports/runs/tables/catalogue", (route) => route.fulfill({ json: {} }));
+  for (const path of ["reports", "admissions/reports"]) {
+    await page.route("**/api/" + path + "/runs?**", (route) =>
+      route.fulfill({ json: { items: [], totalElements: 0, activeCount: 0 } }),
+    );
+  }
   const issuer =
     process.env.NUXT_PUBLIC_OIDC_ISSUER ??
     process.env.VITE_EMHARE_OIDC_ISSUER ??

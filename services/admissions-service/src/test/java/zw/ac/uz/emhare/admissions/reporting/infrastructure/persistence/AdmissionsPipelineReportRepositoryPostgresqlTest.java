@@ -110,7 +110,7 @@ class AdmissionsPipelineReportRepositoryPostgresqlTest {
         repository.dashboard(AdmissionsPipelineReportQuery.empty(), java.time.Instant.EPOCH);
     assertEquals(2, dashboard.totalApplications());
     assertEquals(2, dashboard.totalApplicants());
-    // ADR-0036: Computer Science is a 1st choice once, so it has one applicant.
+    // ADR-0037: Computer Science is a 1st choice once, so it has one applicant.
     assertEquals(
         1,
         dashboard.programmeStatistics().stream()
@@ -663,7 +663,9 @@ INSERT INTO application_programme_choices (
                         .content()))) {
       var text = new PDFTextStripper().getText(doc);
       assertTrue(text.contains("Science") && text.contains("Submitted"), text);
-      assertEquals(1, sheet.getSheetAt(0).getLastRowNum());
+      assertEquals(
+          sheet.getSheetAt(0).getPaneInformation().getHorizontalSplitPosition(),
+          sheet.getSheetAt(0).getLastRowNum());
     }
   }
 
@@ -704,11 +706,17 @@ INSERT INTO application_programme_choices (
     try (var workbook = new XSSFWorkbook(new ByteArrayInputStream(excel.content()));
         var document = Loader.loadPDF(pdf.content())) {
       var sheet = workbook.getSheetAt(0);
-      assertEquals(14, sheet.getLastRowNum());
+      assertEquals(
+          14, sheet.getLastRowNum() - sheet.getPaneInformation().getHorizontalSplitPosition() + 1);
       var text = new PDFTextStripper().getText(document);
       for (int index = 0; index < report.rows().size(); index++) {
         var reference = report.rows().get(index).getFirst();
-        assertEquals(reference, sheet.getRow(index + 1).getCell(0).getStringCellValue());
+        assertEquals(
+            reference,
+            sheet
+                .getRow(index + sheet.getPaneInformation().getHorizontalSplitPosition())
+                .getCell(0)
+                .getStringCellValue());
         assertEquals(1, text.split(reference, -1).length - 1, reference);
       }
     }

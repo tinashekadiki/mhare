@@ -1,3 +1,4 @@
+import { reportRun, verifyDownload, reportId as previewId } from "./support/report-run";
 import { academicPageRoute, fulfillAcademicPage } from "./academic-page-route";
 // Author: Tinashe K
 import { expect, test } from "@playwright/test";
@@ -73,16 +74,18 @@ test("a summary reader opens the assigned admissions report without export or ca
   await expect(page.getByRole("link", { name: "Open report" })).toBeVisible({ timeout: 30000 });
   await expect(page.getByRole("link", { name: "Applicant registers", exact: true })).toHaveCount(0);
   await page.getByRole("link", { name: "Open report" }).click();
-  const task = page.getByRole("progressbar", { name: "Preparing admissions report" });
+  await page.getByRole("button", { name: "Generate", exact: true }).click();
+  const task = page.getByRole("progressbar", { name: "Report progress" });
   const pending = page.getByRole("progressbar", { name: "Processing requests" });
   try {
-    await expect(task).toBeVisible();
+    await expect(task).toHaveAttribute("value", "1");
     await expect(pending).toBeVisible();
   } finally {
     statusCheck.resolve();
   }
   await expect(page.getByText("Bachelor of Science", { exact: true })).toBeVisible();
-  await expect(task).toHaveCount(0);
+  await expect(task).toHaveAttribute("value", "4");
+  await expect(page.getByLabel("Download format")).toHaveCount(0);
   await expect(pending).toHaveCount(0);
   const matching = page.waitForRequest(
     (request) => new URL(request.url()).searchParams.get("search") === "Science",
@@ -152,15 +155,28 @@ test("an application reviewer downloads the detailed register from Applicant reg
   ]);
   const jobs = "**/api/admissions/reports/APPLICANT_REGISTERS/jobs";
   const filters = { academicUnitId: "dept", applicationStatus: "SUBMITTED", programmeId: "hcs" };
-  await page.route(jobs + "?**", (route) => {
-    expect(Object.fromEntries(new URL(route.request().url()).searchParams)).toEqual(filters);
-    scoped = true;
-    return route.fulfill({ json: { id: "snapshot", state: "SUCCEEDED" } });
-  });
-  await page.route(jobs, (route) =>
-    route.fulfill({ json: { id: "snapshot", state: "SUCCEEDED" } }),
+  const count = await reportRun(
+    page,
+    "APPLICANT_REGISTERS",
+    "applicant-registers",
+    "admissions/reports",
+    (body) => {
+      scoped = !!body.programmeId;
+      if (scoped) expect(body).toEqual(filters);
+    },
   );
-  await page.route(jobs + "/snapshot/page?**", (route) =>
+  await page.route(jobs + "/" + previewId, (route) =>
+    route.fulfill({
+      json: {
+        id: previewId,
+        state: "SUCCEEDED",
+        filters: scoped
+          ? { ...filters, academicUnit: { path: ["faculty", "dept"], hasChildren: false } }
+          : {},
+      },
+    }),
+  );
+  await page.route(jobs + "/" + previewId + "/page?**", (route) =>
     route.fulfill({
       json: {
         definition: {
@@ -188,21 +204,10 @@ test("an application reviewer downloads the detailed register from Applicant reg
       },
     }),
   );
-  await page.route("**/api/admissions/reports/detailed-export/jobs?format=pdf**", (route) => {
-    expect(Object.fromEntries(new URL(route.request().url()).searchParams)).toEqual({
-      format: "pdf",
-      ...filters,
-    });
-    expect(route.request().method()).toBe("POST");
-    return route.fulfill({ status: 202, json: { id: "detail", state: "QUEUED" } });
-  });
-  await page.route(jobs + "/detail", (route) =>
-    route.fulfill({ json: { id: "detail", state: "SUCCEEDED", format: "D_PDF" } }),
-  );
-  await page.route(jobs + "/detail/file", (route) =>
-    route.fulfill({ contentType: "application/pdf", body: "%PDF-1.4\n%%EOF" }),
-  );
+  await page.route("**/api/admissions/reports/catalogue", (route) => route.fulfill({ json: [] }));
   await page.goto("/operations/admissions-reports/applicant-registers");
+  await page.getByRole("button", { name: "Generate", exact: true }).click();
+  await page.getByRole("link", { name: "View rows" }).click();
   await expect(page.getByText("14 rows", { exact: true })).toBeVisible({ timeout: 30000 });
   const table = page.getByLabel("Admissions report results table");
   await expect(table.getByRole("cell", { name: /^A[0-9]{7}$/ })).toHaveCount(14);
@@ -217,10 +222,50 @@ test("an application reviewer downloads the detailed register from Applicant reg
     await page.getByLabel(label, { exact: true }).first().click();
     await page.getByRole("option", { name: option, exact: true }).click();
   }
-  await page.getByRole("button", { name: "Apply filters" }).click();
+  await page.getByRole("button", { name: "Generate", exact: true }).click();
+  await page.getByRole("link", { name: "View rows" }).click();
   await expect(page.getByText("7 rows", { exact: true })).toBeVisible();
   await expect(table.getByRole("cell", { name: /^A[0-9]{7}$/ })).toHaveCount(7);
-  const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Detailed register PDF" }).click({ timeout: 30000 });
-  expect((await download).suggestedFilename()).toMatch(/^admissions-application-register-.*\.pdf$/);
+  expect(count()).toBe(2);
+  await reportRun(
+    page,
+    "detailed",
+    "admissions-application-register",
+    "admissions/reports",
+    (body) => expect(body).toEqual(filters),
+  );
+  await page.getByRole("button", { name: "Generate detailed register" }).click();
+  await verifyDownload(page, "admissions-application-register");
+});
+
+test("offer status downloads the previewed report in all formats without generating letters", async ({
+  page,
+}) => {
+  const id = "00000000-0000-4000-8000-000000000077";
+  const jobs = "**/api/admissions/reports/OFFER_LETTERS/jobs";
+  const exports: string[] = [];
+  await page.route("**/api/**", (route) =>
+    route.fulfill({ json: { items: [], totalElements: 0 } }),
+  );
+  await installStaffSession(page, id, "reporter@example.test");
+  await page.route("**/api/core/me", (route) =>
+    route.fulfill({
+      json: {
+        user: { id, keycloakUserId: id, displayName: "Report officer", status: "ACTIVE" },
+        operationalAccess: true,
+        effectivePermissionCodes: [
+          "ADMISSIONS_REPORT_OFFER_LETTERS_READ",
+          "ADMISSIONS_REPORT_EXPORT",
+        ],
+        realmRoles: [],
+        roleAssignments: [],
+      },
+    }),
+  );
+  const submitted = await reportRun(page, "OFFER_LETTERS", "offer-status");
+  await page.route("**/api/admissions/reports/catalogue", (route) => route.fulfill({ json: [] }));
+  await page.goto("/operations/admissions-reports/offer-letters");
+  await page.getByRole("button", { name: "Generate", exact: true }).click();
+  for (const format of ["CSV", "Excel", "PDF"]) await verifyDownload(page, "offer-status", format);
+  expect(submitted()).toBe(1);
 });

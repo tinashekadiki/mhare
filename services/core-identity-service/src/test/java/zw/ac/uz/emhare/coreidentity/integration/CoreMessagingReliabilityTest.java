@@ -278,4 +278,57 @@ class CoreMessagingReliabilityTest {
     ReflectionTestUtils.setField(task, "id", UUID.randomUUID());
     return task;
   }
+
+  @Test
+  void studentActivationValidatesCompletionAndClaimsItOnlyOnce() {
+    var inbox = mock(CoreIdentityIntegrationInbox.class);
+    var provisioning =
+        mock(
+            zw.ac.uz.emhare.coreidentity.provisioning.StudentPortalAccessProvisioningService.class);
+    var listener =
+        new StudentPortalAccessProvisioningEventListener(
+            inbox, provisioning, outbox, mapper, clock);
+    var event =
+        new StudentConversionCompletedEvent(
+            UUID.randomUUID(),
+            1,
+            NOW,
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            "R270001A",
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            UUID.randomUUID());
+    var payload = mapper.writeValueAsString(event);
+    for (String key :
+        List.of(
+            "eventId",
+            "conversionRequestId",
+            "programmeEnrolmentId",
+            "offerId",
+            "applicationId",
+            "occurredAt",
+            "schemaVersion")) {
+      var invalid = mapper.readTree(payload).deepCopy();
+      ((tools.jackson.databind.node.ObjectNode) invalid).remove(key);
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> listener.completed(new Message(mapper.writeValueAsBytes(invalid))));
+    }
+    verifyNoInteractions(inbox, provisioning);
+    when(inbox.claim(
+            event.eventId(),
+            EmhareMessagingTopology.STUDENT_CONVERSION_COMPLETED_EVENT,
+            "student-records-service",
+            payload,
+            NOW))
+        .thenReturn(true, false);
+    var message = new Message(payload.getBytes(StandardCharsets.UTF_8));
+    listener.completed(message);
+    listener.completed(message);
+    verify(provisioning).activate(event);
+    verify(inbox).markProcessed(event.eventId(), NOW);
+    new CoreIdentityMessagingConfiguration().coreIdentityMessagingTopology();
+  }
 }

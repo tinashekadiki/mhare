@@ -66,11 +66,16 @@ class EcoCashPaymentPersistenceTest {
   @Autowired zw.ac.uz.emhare.finance.collections.GovernedFinanceCollectionsService collections;
   @Autowired tools.jackson.databind.ObjectMapper mapper;
   @Autowired zw.ac.uz.emhare.finance.integration.ApplicationFeeReceiptStoredListener storedReceipts;
+
+  @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+  zw.ac.uz.emhare.common.security.permission.PortalAccessGuard portal;
+
   @MockitoBean EcoCashOnlinePayments provider;
   @MockitoBean PaymentConnectionTester connectionTester;
 
   @org.junit.jupiter.api.BeforeEach
   void establishTestedEcoCashFixture() {
+    doReturn("APPLICANT").when(portal).portal(any());
     when(connectionTester.check(any(EcoCashSettings.class), eq(true)))
         .thenReturn(new PaymentConnectionResult("Enquiry", true, 200, "Status reply"));
     when(connectionTester.check(any(CbzIveriLiteProperties.class), eq(true)))
@@ -78,6 +83,14 @@ class EcoCashPaymentPersistenceTest {
     when(connectionTester.check(any(ZimSwitchSettings.class)))
         .thenReturn(new PaymentConnectionResult("Enquiry", true, 200, "Status reply"));
     if (!defaults.current().active().contains("ECOCASH")) activateTestedWallet();
+  }
+
+  @org.junit.jupiter.api.Test
+  void staffCannotEnterLearnerPaymentSelfService() throws Exception {
+    doReturn("ADMIN").when(portal).portal(any());
+    mvc.perform(
+            get("/api/finance/payment-methods").with(jwt().authorities(() -> "ROLE_system-admin")))
+        .andExpect(status().isForbidden());
   }
 
   private ApplicationPaymentDefaultsService.Settings activateTestedWallet() {
@@ -291,12 +304,12 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
     for (String providerCode : java.util.List.of("CBZ_IVERI_LITE", "ZIMSWITCH")) {
       db.update(
           """
-          insert into application_payment_provider_attempts
-          (id,payment_reference_id,source_application_id,provider_code,merchant_trace,merchant_reference,
-           return_nonce_hash,transaction_currency_code,transaction_amount,gateway_url,status,expires_at,
-           created_at,updated_at,version)
-          values (?,?,?,?,?,?,'private','USD',20,'private','FAILED',now(),now(),now(),0)
-          """,
+insert into application_payment_provider_attempts
+(id,payment_reference_id,source_application_id,provider_code,merchant_trace,merchant_reference,
+ return_nonce_hash,transaction_currency_code,transaction_amount,gateway_url,status,expires_at,
+ created_at,updated_at,version)
+values (?,?,?,?,?,?,'private','USD',20,'private','FAILED',now(),now(),now(),0)
+""",
           UUID.randomUUID(),
           fee.id(),
           application,
@@ -572,7 +585,8 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
         .andExpect(jsonPath("$.items[0].feeStatus").value("PAID"));
     assertThat(
             db.queryForObject(
-                "select count(*) from ecocash_payment_attempts_aud where payment_reference_id=? and state='PAID_ELSEWHERE'",
+                "select count(*) from ecocash_payment_attempts_aud where payment_reference_id=? and"
+                    + " state='PAID_ELSEWHERE'",
                 Integer.class,
                 fee.id()))
         .isGreaterThanOrEqualTo(2);
@@ -648,7 +662,8 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
     mobile.start(application, user, UUID.randomUUID(), "0771234567", "Test Applicant");
     var fee = finance.findApplicantPaymentReference(application, user);
     return db.queryForObject(
-        "update ecocash_payment_attempts set created_at=now()-interval '71 seconds' where payment_reference_id=? returning id",
+        "update ecocash_payment_attempts set created_at=now()-interval '71 seconds' where"
+            + " payment_reference_id=? returning id",
         UUID.class,
         fee.id());
   }
@@ -750,7 +765,8 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
         .isEqualTo("PENDING");
     verify(provider, never()).lookup(any());
     db.update(
-        "update ecocash_payment_attempts set created_at=now()-interval '71 seconds', provider_reference=? where id=?",
+        "update ecocash_payment_attempts set created_at=now()-interval '71 seconds',"
+            + " provider_reference=? where id=?",
         "UNCLEAR-" + application,
         id);
     when(provider.lookup(any()))

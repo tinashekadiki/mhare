@@ -2413,6 +2413,11 @@ function formatDateTime(value: string | null | undefined) {
                           </div>
                           <div class="overflow-x-auto">
                             <EmharePaginatedTable
+                              report="qualificationResults"
+                              :report-filters="{
+                                recordId: applicationId,
+                                sittingId: qualification.id,
+                              }"
                               :data="qualification.results"
                               :columns="[
                                 { accessorKey: 'subjectNameSnapshot', header: 'Subject' },

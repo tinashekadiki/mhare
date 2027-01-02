@@ -20,7 +20,9 @@ type CoreUserSummary = {
   lastLoginAt?: string | null;
 };
 
+import { assignedPortal } from "@emhare/portal-shell/utils/portal-access";
 type CoreCurrentUserProfile = {
+  portalAccess?: string;
   user: CoreUserSummary;
   roleAssignments: Array<{
     id: string;
@@ -207,6 +209,8 @@ export function useEmhareAuth() {
     );
   }
   const operationalAccess = computed(() => {
+    if (currentUserProfile.value?.portalAccess !== undefined)
+      return assignedPortal(currentUserProfile.value.portalAccess) === "staff";
     if (currentUserProfile.value?.operationalAccess !== undefined) {
       return currentUserProfile.value.operationalAccess;
     }
@@ -242,21 +246,27 @@ export function useEmhareAuth() {
     );
   }
 
-  function assignedSelfServicePortalUrl() {
-    const localRoleCodes = new Set(
-      currentUserProfile.value?.roleAssignments.map((assignment) => assignment.roleCode) ?? [],
-    );
-    if (realmRoles.value.has("student") || localRoleCodes.has("STUDENT")) {
-      return publicEnv("NUXT_PUBLIC_STUDENT_PORTAL_URL", portalDestinationUrl("student"));
-    }
-    return publicEnv("NUXT_PUBLIC_APPLICANT_PORTAL_URL", portalDestinationUrl("applicant"));
-  }
-
   function redirectToAssignedPortal() {
-    if (import.meta.server) {
+    if (import.meta.server) return;
+    const portal = assignedPortal(currentUserProfile.value?.portalAccess);
+    if (!portal) {
+      showError({ statusCode: 403, statusMessage: "No portal access. Contact the university." });
       return;
     }
-    window.location.replace(assignedSelfServicePortalUrl());
+    window.location.replace(portalDestinationUrl(portal));
+  }
+
+  async function checkPortal(expected: "staff" | "applicant" | "student") {
+    const profile = await syncCoreUser();
+    if (assignedPortal(profile?.portalAccess) === expected) return true;
+    if (
+      expected === "staff" &&
+      profile?.portalAccess === undefined &&
+      profile?.operationalAccess === true
+    )
+      return true;
+    redirectToAssignedPortal();
+    return false;
   }
 
   function clearSessionState() {
@@ -530,6 +540,7 @@ export function useEmhareAuth() {
     hasPermission,
     hasRole,
     hasPermissionPrefix,
+    checkPortal,
     redirectToAssignedPortal,
   };
 }

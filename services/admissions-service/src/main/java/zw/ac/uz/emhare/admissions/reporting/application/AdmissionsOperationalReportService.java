@@ -933,7 +933,7 @@ public class AdmissionsOperationalReportService {
         };
   }
 
-  /** ADR-0036: an applicant is counted once, by their 1st choice. */
+  /** ADR-0037: an applicant is counted once, by their 1st choice. */
   static boolean firstChoice(AdmissionsOperationalReportRow row) {
     return row.choiceId() != null && row.choiceRank() != null && row.choiceRank() == 1;
   }

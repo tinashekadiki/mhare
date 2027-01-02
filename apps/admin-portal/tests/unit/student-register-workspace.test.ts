@@ -221,6 +221,31 @@ describe("Student register and lifecycle workspace", () => {
     expect(request).toHaveBeenCalledWith(
       `/api/student-records/identity-cards/students/${student.id}/latest`,
     );
+    const pending = mounted.findAllComponents(operationalStubs.EmharePaginatedTable)[0]!;
+    const endpoint = "/api/student-records/students/lifecycle-requests/pending?";
+    request.mockClear();
+    request.mockImplementation(async (path: string) =>
+      path.startsWith(endpoint) ? page([lifecycleRequest]) : page([student]),
+    );
+    pending.vm.$emit("update:page", 2);
+    await flushPromises();
+    expect(request).toHaveBeenCalledWith(endpoint + "page=1&size=25");
+    pending.vm.$emit("update:pageSize", 50);
+    pending.vm.$emit("update:page", 1);
+    await flushPromises();
+    expect(request).toHaveBeenCalledWith(endpoint + "page=0&size=50");
+    expect(request.mock.calls.filter(([path]) => path.startsWith(endpoint))).toHaveLength(2);
+    for (const label of ["Reject", "Approve and apply"]) {
+      fire.mockResolvedValueOnce({ isConfirmed: false });
+      await pending
+        .findAll("button")
+        .find((button) => button.text() === label)!
+        .trigger("click");
+      await flushPromises();
+      expect(fire).toHaveBeenLastCalledWith(
+        expect.objectContaining({ title: expect.stringContaining(label.split(" ")[0]!) }),
+      );
+    }
     expect(viewModel.title("BLOCK_RELEASE")).toBe("Block Release");
     expect(viewModel.tone("ACTIVE")).toBe("success");
     expect(viewModel.tone("REJECTED")).toBe("error");

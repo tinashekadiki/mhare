@@ -46,8 +46,9 @@ describe("Applicant offer-letter access", () => {
   });
 
   it("omits letter actions from the application workspace and preserves qualification editing", async () => {
-    const ApplicantApplicationPage = (await import("../../pages/applications/[applicationId].vue"))
-      .default;
+    const ApplicantApplicationPage = (
+      await import("@emhare/portal-shell/components/self-service/admissions/EmhareApplicationWorkspace.vue")
+    ).default;
     const wrapper = shallowMount(ApplicantApplicationPage, {
       global: {
         stubs: {
@@ -124,8 +125,9 @@ describe("Applicant offer-letter access", () => {
   });
 
   it("maps editable qualification OCR proposals into the aggregate form", async () => {
-    const ApplicantApplicationPage = (await import("../../pages/applications/[applicationId].vue"))
-      .default;
+    const ApplicantApplicationPage = (
+      await import("@emhare/portal-shell/components/self-service/admissions/EmhareApplicationWorkspace.vue")
+    ).default;
     const wrapper = shallowMount(ApplicantApplicationPage);
     const viewModel = wrapper.vm as unknown as {
       applyDocumentPrefill: (documentId: string, qualificationLevel?: string) => Promise<void>;
@@ -256,7 +258,9 @@ describe("Applicant offer-letter access", () => {
   });
 
   it("requires a country and a positive duration before submitting non-school evidence", async () => {
-    const Page = (await import("../../pages/applications/[applicationId].vue")).default;
+    const Page = (
+      await import("@emhare/portal-shell/components/self-service/admissions/EmhareApplicationWorkspace.vue")
+    ).default;
     const wrapper = shallowMount(Page);
     const vm = wrapper.vm as unknown as {
       qualificationForm: Record<string, unknown>;
@@ -282,8 +286,9 @@ describe("Applicant offer-letter access", () => {
   });
 
   it("keeps applicant-entered O Level sitting metadata when OCR proposes a different year (UAT-ADM-003)", async () => {
-    const ApplicantApplicationPage = (await import("../../pages/applications/[applicationId].vue"))
-      .default;
+    const ApplicantApplicationPage = (
+      await import("@emhare/portal-shell/components/self-service/admissions/EmhareApplicationWorkspace.vue")
+    ).default;
     const wrapper = shallowMount(ApplicantApplicationPage);
     const viewModel = wrapper.vm as unknown as {
       applyDocumentPrefill: (documentId: string, qualificationLevel?: string) => Promise<void>;

@@ -28,9 +28,8 @@ class AdmissionsReportCatalogueServiceTest {
             AdmissionsReportCode.ADMISSIONS_ANALYSIS,
             AdmissionsReportCode.OFFER_LETTERS,
             AdmissionsReportCode.PAYMENTS_RECEIVED);
-    assertThat(reports.subList(0, 7))
-        .allSatisfy(report -> assertThat(report.formats()).contains("XLSX", "PDF"));
-    assertThat(reports.get(7).formats()).containsExactly("PDF", "EMAIL");
-    assertThat(reports.get(8).formats()).containsExactly("SCREEN", "XLSX", "PDF");
+    assertThat(reports)
+        .allSatisfy(report -> assertThat(report.formats()).contains("CSV", "XLSX", "PDF"));
+    assertThat(reports.get(7).formats()).doesNotContain("EMAIL");
   }
 }

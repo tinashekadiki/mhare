@@ -162,6 +162,7 @@ test("waits for the selected study stage before creating a registration draft", 
     route.fulfill({
       json: {
         user: { id: studentId, displayName: "Registration Test Student", status: "ACTIVE" },
+        portalAccess: "STUDENT",
         realmRoles: ["student"],
         roleAssignments: [],
         effectivePermissionCodes: [],

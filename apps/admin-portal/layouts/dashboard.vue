@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import EmhareNotificationInbox from "@emhare/portal-shell/components/shell/EmhareNotificationInbox.vue";
+import { provideTableReports } from "@emhare/portal-shell/composables/useTableReports";
 const auth = useEmhareAuth();
+provideTableReports();
 const route = useRoute();
 const { canAccessNavigationGroup, canAccessNavigationItem, visibleItems } = useOperationsAccess();
 
@@ -100,9 +102,9 @@ const navigationGroups = [
       },
       {
         workspace: "Applications",
-        label: "Accepted students",
+        label: "Outcomes report",
         icon: "i-lucide-user-round-check",
-        to: "/operations/admissions/accepted-students",
+        to: "/operations/admissions/outcomes-report",
       },
       {
         workspace: "Applications",
@@ -143,6 +145,11 @@ const navigationGroups = [
         label: "Finance overview",
         icon: "i-lucide-layout-dashboard",
         to: "/operations/dashboard/finance",
+      },
+      {
+        label: "Finance reports",
+        icon: "i-lucide-file-chart-column",
+        to: "/operations/module-reports/finance",
       },
       {
         label: "Defaults",

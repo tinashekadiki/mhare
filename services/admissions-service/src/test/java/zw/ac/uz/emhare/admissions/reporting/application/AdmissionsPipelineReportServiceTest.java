@@ -113,7 +113,7 @@ class AdmissionsPipelineReportServiceTest {
             .findFirst()
             .orElseThrow();
     assertEquals(2, computerScience.applications());
-    // Only the application that put HCS 1st counts as an HCS applicant (ADR-0036).
+    // Only the application that put HCS 1st counts as an HCS applicant (ADR-0037).
     assertEquals(1, computerScience.applicants());
     assertEquals(2, computerScience.choices());
     assertRank(computerScience.rankedChoiceCounts(), 1, 1, 1);
@@ -194,7 +194,7 @@ class AdmissionsPipelineReportServiceTest {
 
     assertCount(report.paymentCounts(), "PENDING", 1);
     assertCount(report.paymentCounts(), "WAIVED", 1);
-    // ADR-0036: applications without a 1st choice add no applicants or demographics.
+    // ADR-0037: applications without a 1st choice add no applicants or demographics.
     assertEquals(0, report.totalApplicants());
     assertEquals(List.of(), report.categoryCounts());
     assertEquals(List.of(), report.genderCounts());

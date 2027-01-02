@@ -398,6 +398,11 @@ bindWorkflow(
             <USkeleton v-for="index in 3" :key="index" class="h-48 w-full" />
           </div>
           <EmharePaginatedTable
+            report="registrations"
+            :report-filters="{
+              status: activeFilter,
+              academicPeriodId: academicPeriodContext.selectedAcademicPeriodId.value,
+            }"
             v-else
             :data="registrations"
             :total-records="totalElements"

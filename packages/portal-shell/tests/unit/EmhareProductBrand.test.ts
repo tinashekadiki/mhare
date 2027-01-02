@@ -5,6 +5,17 @@ import { describe, expect, it } from "vitest";
 import EmhareProductBrand from "../../components/brand/EmhareProductBrand.vue";
 
 describe("EmhareProductBrand", () => {
+  it("pairs the portal wordmark with the UZ crest without a subtitle", () => {
+    const wrapper = mount(EmhareProductBrand, { props: { appearance: "portal" } });
+    expect(
+      wrapper.findAll("img").map((image) => [image.attributes("src"), image.attributes("alt")]),
+    ).toEqual([
+      ["/images/brand/emhare-wordmark-blue-gold.png", "eMhare"],
+      ["/images/brand/university-of-zimbabwe-logo.png", "University of Zimbabwe"],
+    ]);
+    expect(wrapper.text()).toBe("");
+  });
+
   it("uses the compact emblem with app context in operational headers", async () => {
     const wrapper = mount(EmhareProductBrand, {
       props: {

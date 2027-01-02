@@ -302,6 +302,11 @@ function statusColour(status: PublishedResultAmendmentSummary["status"]) {
           </div>
           <div class="mt-4 overflow-x-auto">
             <EmharePaginatedTable
+              report="publishedResults"
+              :report-filters="{
+                studentNumber: appliedStudentNumber,
+                academicPeriodId: appliedPeriodId,
+              }"
               :data="publishedResultPage.content"
               :total-records="publishedResultPage.totalElements"
               :load-page="loadResultPage"
@@ -380,6 +385,8 @@ function statusColour(status: PublishedResultAmendmentSummary["status"]) {
             </p>
           </div>
           <EmharePaginatedTable
+            report="amendments"
+            :report-filters="{ academicPeriodId: appliedPeriodId }"
             :data="amendments.content"
             :columns="[
               {

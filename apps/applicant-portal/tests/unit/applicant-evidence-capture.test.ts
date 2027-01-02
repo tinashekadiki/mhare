@@ -5,7 +5,9 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const source = readFileSync(
-  resolve("apps/applicant-portal/pages/applications/[applicationId].vue"),
+  resolve(
+    "packages/portal-shell/components/self-service/admissions/EmhareApplicationWorkspace.vue",
+  ),
   "utf8",
 );
 const identityMismatchPanelSource = readFileSync(

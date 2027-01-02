@@ -5,22 +5,26 @@ import {
   importJobStatus,
   type ImportJob,
 } from "./import-jobs";
+import { reportEndpoints, reportPreview, type ReportRun } from "./report-downloads";
 import type { RegistrationReportRequestSummary } from "../types/student-records";
 
-const admissionsPermissions = [
+const admissionsRunPermissions = [
   "ADMISSIONS_APPLICATION_REVIEW",
-  ...[
-    "APPLICATION_DEMAND",
-    "EXECUTIVE_STATISTICS",
-    "APPLICANT_REGISTERS",
-    "SPECIAL_CATEGORY_REGISTERS",
-    "SELECTION_SCHEDULES",
-    "INTAKE_MOVEMENTS",
-    "ADMISSIONS_ANALYSIS",
-    "OFFER_LETTERS",
-    "PAYMENTS_RECEIVED",
-  ].map((code) => "ADMISSIONS_REPORT_" + code + "_READ"),
+  "ADMISSIONS_CASE_READ",
+  "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
+  "ADMISSIONS_REPORT_EXPORT",
 ];
+const summaryPermissions = [
+  "APPLICATION_DEMAND",
+  "EXECUTIVE_STATISTICS",
+  "APPLICANT_REGISTERS",
+  "SPECIAL_CATEGORY_REGISTERS",
+  "SELECTION_SCHEDULES",
+  "INTAKE_MOVEMENTS",
+  "ADMISSIONS_ANALYSIS",
+  "OFFER_LETTERS",
+  "PAYMENTS_RECEIVED",
+].map((code) => "ADMISSIONS_REPORT_" + code + "_READ");
 export const taskSources = {
   imports: {
     label: "Imports",
@@ -29,8 +33,64 @@ export const taskSources = {
   },
   reports: {
     label: "Admissions",
+    path: reportEndpoints.reports,
+    permissions: admissionsRunPermissions,
+  },
+  summaries: {
+    label: "Admissions summaries",
     path: "/api/admissions/reports/jobs",
-    permissions: admissionsPermissions,
+    permissions: summaryPermissions,
+  },
+  overview: {
+    label: "Module reports",
+    path: reportEndpoints.overview,
+    permissions: [
+      "CORE_AUDIT_READ",
+      "CORE_AUTHORIZATION_ROLE_MANAGE",
+      "CORE_AUTHORIZATION_ASSIGN",
+      "CORE_USER_MANAGE",
+      "CORE_WORKFLOW_MANAGE",
+      "CORE_WORKFLOW_TASK",
+      "CORE_REFERENCE_MANAGE",
+      "ADMISSIONS_APPLICATION_REVIEW",
+      "ADMISSIONS_SETUP_MANAGE",
+      "NOTIFICATIONS_DEFAULTS_MANAGE",
+      "STUDENT_RECORDS_REPORT_READ",
+      "STUDENT_RECORDS_PROFILE_READ",
+      "STUDENT_RECORDS_ADMISSION_CORRECTION_CONFIRM",
+      "FINANCE_ADMISSION_CORRECTION_CONFIRM",
+      "FINANCE_APPLICATION_PAYMENT_READ",
+      "FINANCE_PAYMENT_DEFAULTS_MANAGE",
+      "FINANCE_CLEARANCE_POLICY_READ",
+      "FINANCE_FEE_CATALOGUE_READ",
+      "FINANCE_FEE_STRUCTURE_READ",
+      "FINANCE_STUDENT_DISCOUNT_READ",
+      "FINANCE_BILLING_READ",
+      "STUDENT_RECORDS_REGISTRATION_WINDOW_MANAGE",
+      "STUDENT_RECORDS_REGISTRATION_WINDOW_APPROVE",
+      "STUDENT_RECORDS_REGISTRATION_OVERRIDE_REQUEST",
+      "STUDENT_RECORDS_REGISTRATION_OVERRIDE_APPROVE",
+      "ASSESSMENT_RESULTS_COMPONENT_ROSTER_READ",
+      "ASSESSMENT_RESULTS_CALCULATION_READ",
+      "ASSESSMENT_RESULTS_DECISION_READ",
+      "ASSESSMENT_RESULTS_BATCH_READ",
+      "ASSESSMENT_RESULTS_PUBLISHED_RESULT_READ",
+      "ASSESSMENT_RESULTS_AMENDMENT_READ",
+      "EXAMS_RUN_READ",
+      "EXAMS_INVIGILATION_READ",
+      "ACCOMMODATION_OPERATION_READ",
+      "DINING_OPERATION_READ",
+      "FINANCE_STUDENT_ACCOUNT_READ",
+      "FINANCE_COLLECTIONS_READ",
+      "STUDENT_RECORDS_CONVERSION_MANAGE",
+      "ASSESSMENT_RESULTS_OFFERING_READ",
+      "EXAMS_SETUP_READ",
+      "ACCOMMODATION_SETUP_READ",
+      "DINING_SETUP_READ",
+      "DOCUMENTS_OFFICIAL_READ",
+      "NOTIFICATIONS_NOTIFICATION_READ",
+      "COMMUNICATIONS_READ",
+    ],
   },
   registration: {
     label: "Registration",
@@ -49,9 +109,22 @@ export const taskSources = {
   },
 };
 export type TaskSource = keyof typeof taskSources;
-export function permittedTaskSources(hasPermission: (code: string) => boolean) {
-  return (Object.keys(taskSources) as TaskSource[]).filter((key) =>
-    taskSources[key].permissions.some(hasPermission),
+export function permittedTaskSources(
+  hasPermission: (code: string) => boolean,
+  hasPrefix?: (prefix: string) => boolean,
+) {
+  return (Object.keys(taskSources) as TaskSource[]).filter(
+    (key) =>
+      ((key !== "summaries" ||
+        !(
+          hasPermission("ADMISSIONS_APPLICATION_REVIEW") ||
+          hasPermission("ADMISSIONS_REPORT_EXPORT")
+        )) &&
+        taskSources[key].permissions.some(hasPermission)) ||
+      (key === "overview" &&
+        (hasPrefix?.("ACADEMIC_SETUP_") ||
+          hasPrefix?.("ACADEMIC_REGISTRATION_RULE_") ||
+          (hasPermission("ADMISSIONS_CASE_READ") && hasPermission("ADMISSIONS_REPORT_EXPORT")))),
   );
 }
 
@@ -65,10 +138,6 @@ interface OutputJob {
   expiresAt?: string;
   completed?: number;
   total?: number;
-}
-interface ReportJob extends OutputJob {
-  reportCode: string;
-  label: string;
 }
 interface Calculation {
   id: string;
@@ -99,7 +168,6 @@ export interface BackgroundTask {
   errorCount?: number;
   to?: { path: string; query?: Record<string, string | undefined> };
   file?: { path: string; name: string; signed?: boolean };
-  exportPath?: string;
 }
 
 export function isActiveTask(task: BackgroundTask) {
@@ -115,7 +183,7 @@ const states = {
 export function backgroundTask(
   source: TaskSource,
   item: unknown,
-  canExport: boolean,
+  _canExport: boolean,
   canViewRoster: boolean,
 ): BackgroundTask {
   switch (source) {
@@ -130,41 +198,31 @@ export function backgroundTask(
         to: importJobDestination(record),
       };
     }
-    case "reports": {
-      const report = item as ReportJob;
-      const path =
-        "/api/admissions/reports/" +
-        encodeURIComponent(report.reportCode) +
-        "/jobs/" +
-        encodeURIComponent(report.id);
-      const ready = report.state === "SUCCEEDED";
-      const task = { ...report, source, status: states[report.state], title: report.label };
-      if (report.format) {
-        return {
-          ...task,
-          label:
-            (report.format.startsWith("D_") ? "Detailed export" : "Admissions export") +
-            " · " +
-            report.format.replace(/^D_/, ""),
-          file:
-            ready && report.filename ? { path: path + "/file", name: report.filename } : undefined,
-        };
-      }
+    case "summaries": {
+      const report = item as OutputJob & { label: string; reportCode: string };
       return {
-        ...task,
+        ...report,
+        source,
+        status: states[report.state],
+        title: report.label,
         label: "Admissions report",
-        to: ready
-          ? {
-              path:
-                "/operations/admissions-reports/" +
-                report.reportCode.toLowerCase().replaceAll("_", "-"),
-              query: { job: report.id },
-            }
-          : undefined,
-        exportPath:
-          ready && canExport && report.reportCode !== "OFFER_LETTERS"
-            ? path + "/exports"
-            : undefined,
+        to: {
+          path:
+            "/operations/admissions-reports/" +
+            report.reportCode.toLowerCase().replaceAll("_", "-"),
+          query: { job: report.id },
+        },
+      };
+    }
+    case "overview":
+    case "reports": {
+      const run = item as ReportRun;
+      return {
+        ...run,
+        source,
+        label: source === "overview" ? "Module report" : "Admissions report",
+        status: states[run.state],
+        to: reportPreview(source, run.id),
       };
     }
     case "registration": {
@@ -180,7 +238,10 @@ export function backgroundTask(
       return {
         source,
         id: request.id,
-        label: "Registration export · " + request.outputFormat,
+        to: reportPreview("registration", request.id),
+        label: "Registration report",
+        completed: state === "SUCCEEDED" ? 4 : state === "RUNNING" ? 2 : 0,
+        total: 4,
         title: request.reportType
           .replaceAll("_", " ")
           .toLowerCase()
@@ -189,17 +250,6 @@ export function backgroundTask(
         status: states[state],
         createdAt: request.requestedAt,
         detail: request.failureReason ?? undefined,
-        file:
-          state === "SUCCEEDED" && request.generatedDocumentId
-            ? {
-                path:
-                  "/api/documents/" +
-                  encodeURIComponent(request.generatedDocumentId) +
-                  "/registration-report-download?disposition=attachment",
-                name: request.reportType + "." + request.outputFormat.toLowerCase(),
-                signed: true,
-              }
-            : undefined,
       };
     }
     case "offers": {

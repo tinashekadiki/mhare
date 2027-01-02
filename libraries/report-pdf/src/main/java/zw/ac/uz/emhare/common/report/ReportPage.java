@@ -23,12 +23,20 @@ final class ReportPage implements AutoCloseable {
       SHADE = new Color(0xF5F8FC),
       TOTAL = new Color(0xE6EDF7);
   static final float LEFT = 36;
-  private static final DateTimeFormatter TIMESTAMP =
+  static final DateTimeFormatter TIMESTAMP =
       DateTimeFormatter.ofPattern("d MMM uuuu, HH:mm 'CAT'", Locale.ENGLISH)
           .withZone(ReportHeader.HARARE);
   final PDFont regular = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
   final PDFont bold = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
-  private static final Color BRAND_DIVIDER = new Color(0xACB4C3);
+  static final float FIRST_PAGE_SCALE = .62f,
+      WORDMARK_HEIGHT = 54,
+      CREST_HEIGHT = 88,
+      DIVIDER_OFFSET = 15,
+      DIVIDER_HALF_HEIGHT = 25,
+      CREST_OFFSET = 16;
+  static final String WORDMARK = "emhare-wordmark-blue-gold.png",
+      CREST = "university-of-zimbabwe-logo.png";
+  static final Color BRAND_DIVIDER = new Color(0xACB4C3);
   private final PDDocument document;
   private final ReportHeader header;
   private final ReportSignatureRows signatureRows;
@@ -54,8 +62,8 @@ final class ReportPage implements AutoCloseable {
     width = right - LEFT;
     bottom = size.getHeight() - 62;
     signatureRows = useSignatureRows ? new ReportSignatureRows(this, header.signatories()) : null;
-    crest = image("university-of-zimbabwe-logo.png");
-    wordmark = image("emhare-wordmark-blue-gold.png");
+    crest = image(CREST);
+    wordmark = image(WORDMARK);
   }
 
   // Allow space for headings and a readable minimum cell width before wrapping long data.
@@ -85,7 +93,7 @@ final class ReportPage implements AutoCloseable {
     stream = new PDPageContentStream(document, page);
     float top = size == PDRectangle.A4 ? 32 : 24;
     float side = continued ? 35 : 51;
-    float logoEnd = drawHeaderLogos(top + side / 2, continued ? .45f : .62f);
+    float logoEnd = drawHeaderLogos(top + side / 2, continued ? .45f : FIRST_PAGE_SCALE);
     float titleSize = continued ? 16 : 18;
     float baseline = top + (continued ? 14 : 22);
     for (String line : wrap(header.title(), bold, titleSize, right - logoEnd - 16)) {
@@ -112,15 +120,21 @@ final class ReportPage implements AutoCloseable {
 
   // Scale the public masthead as a unit, including its gaps and divider.
   private float drawHeaderLogos(float center, float scale) throws IOException {
-    float wordmarkHeight = 54 * scale;
+    float wordmarkHeight = WORDMARK_HEIGHT * scale;
     float wordmarkWidth = wordmarkHeight * wordmark.getWidth() / wordmark.getHeight();
-    float divider = LEFT + wordmarkWidth + 15 * scale;
-    float crestLeft = divider + 16 * scale;
-    float crestHeight = 88 * scale;
+    float divider = LEFT + wordmarkWidth + DIVIDER_OFFSET * scale;
+    float crestLeft = divider + CREST_OFFSET * scale;
+    float crestHeight = CREST_HEIGHT * scale;
     float crestWidth = crestHeight * crest.getWidth() / crest.getHeight();
     float centerY = size.getHeight() - center;
     stream.drawImage(wordmark, LEFT, centerY - wordmarkHeight / 2, wordmarkWidth, wordmarkHeight);
-    rule(divider, center - 25 * scale, divider, center + 25 * scale, BRAND_DIVIDER, scale);
+    rule(
+        divider,
+        center - DIVIDER_HALF_HEIGHT * scale,
+        divider,
+        center + DIVIDER_HALF_HEIGHT * scale,
+        BRAND_DIVIDER,
+        scale);
 
     // Replace just the raster caption with searchable text in the same position.
     stream.saveGraphicsState();

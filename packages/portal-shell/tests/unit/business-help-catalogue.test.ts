@@ -80,7 +80,9 @@ describe("Business process documentation coverage", () => {
       "utf8",
     ).split("const quickActions")[0]!;
     const destinations = [...navigation.matchAll(/to: "(\/operations[^"]*)"/g)].map((x) =>
-      x[1]!.replace(/^\/operations\/dashboard\/.+$/, "/operations/dashboard/[module]"),
+      x[1]!
+        .replace(/^\/operations\/module-reports\/.+$/, "/operations/module-reports/[module]")
+        .replace(/^\/operations\/dashboard\/.+$/, "/operations/dashboard/[module]"),
     );
     const staff = catalogue
       .filter((t) => t.audience === "staff")

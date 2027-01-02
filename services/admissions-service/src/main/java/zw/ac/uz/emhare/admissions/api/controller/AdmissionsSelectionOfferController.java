@@ -269,7 +269,13 @@ public class AdmissionsSelectionOfferController {
     return workflowService.expireOffer(offerId, currentUser(authentication).user().id());
   }
 
-  @SelfServiceEndpoint
+  @org.springframework.security.access.prepost.PreAuthorize(
+      "#request.response() == 'DECLINED' ? @portalAccessGuard.permits(authentication, 'ADMISSIONS')"
+          + " : @admissionEligibility.canApply(authentication)")
+  @zw.ac.uz.emhare.common.security.permission.ScopedPermission(
+      value = "ADMISSIONS_APPLICATION_APPLY",
+      name = "Apply for admission",
+      scopes = {"SELF"})
   @PostMapping("/offers/{offerId}/response")
   public AdmissionOfferSummary respondToOffer(
       Authentication authentication,

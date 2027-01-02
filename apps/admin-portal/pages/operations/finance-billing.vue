@@ -355,6 +355,8 @@ bindWorkflow(
             :data="events.items"
             :total-records="events.total"
             :load-page="events.loadPage"
+            :report="events.report"
+            :report-filters="events.reportFilters"
             :columns="[
               { id: 'select', header: 'Select' },
               { accessorKey: 'eventNumber', header: 'Event and source' },
@@ -463,6 +465,8 @@ bindWorkflow(
           :data="policies.items"
           :total-records="policies.total"
           :load-page="policies.loadPage"
+          :report="policies.report"
+          :report-filters="policies.reportFilters"
           :loading="loading"
           :columns="[
             { accessorKey: 'name', header: 'Billing policy' },
@@ -514,6 +518,8 @@ bindWorkflow(
           :data="invoices.items"
           :total-records="invoices.total"
           :load-page="invoices.loadPage"
+          :report="invoices.report"
+          :report-filters="invoices.reportFilters"
           :loading="loading"
           :columns="[
             { accessorKey: 'invoiceNumber', header: 'Invoice' },
@@ -635,6 +641,8 @@ bindWorkflow(
         </div>
         <EmharePaginatedTable
           class="rounded-lg border border-default"
+          report="invoiceEvents"
+          :report-filters="{ ids: selectedEventIds.join(',') }"
           :data="selectedEvents"
           :columns="[
             { accessorKey: 'eventNumber', header: 'Event' },

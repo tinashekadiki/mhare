@@ -5,7 +5,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -43,15 +42,13 @@ public class StudentIdentityCardController {
     this.currentUserResolver = currentUserResolver;
   }
 
-  @PreAuthorize("hasAuthority('ROLE_student')")
-  @SelfServiceEndpoint
+  @SelfServiceEndpoint("STUDENT")
   @GetMapping("/mine")
   public List<StudentIdentityCardSummary> mine(Authentication authentication) {
     return cardService.listForUser(coreIdentityClient.syncCurrentUserId(authentication));
   }
 
-  @PreAuthorize("hasAuthority('ROLE_student')")
-  @SelfServiceEndpoint
+  @SelfServiceEndpoint("STUDENT")
   @PostMapping("/mine")
   public StudentIdentityCardSummary requestMine(
       Authentication authentication, @Valid @RequestBody IdentityCardRequest request) {
@@ -59,8 +56,7 @@ public class StudentIdentityCardController {
         coreIdentityClient.syncCurrentUserId(authentication), request.reason());
   }
 
-  @PreAuthorize("hasAuthority('ROLE_student')")
-  @SelfServiceEndpoint
+  @SelfServiceEndpoint("STUDENT")
   @PostMapping("/mine/{cardId}/unavailable")
   public StudentIdentityCardSummary reportMineUnavailable(
       Authentication authentication,

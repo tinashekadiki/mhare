@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import EmhareTableReport from "../reports/EmhareTableReport.vue";
+import type { RegisterParams } from "../../utils/register-page";
 import EmhareListingColumns from "./EmhareListingColumns.vue";
 import { usePortalListing } from "../../utils/listing-columns";
 import EmhareRowAction from "../actions/EmhareRowAction.vue";
 import EmhareColumnHeader from "./EmhareColumnHeader.vue";
-import { columnSize } from "../../utils/table-records";
+import { columnParameters, columnSize } from "../../utils/table-records";
 import type {
   EmhareDataTableAction,
   EmhareDataTableColumn,
@@ -16,6 +18,8 @@ type TableRow = Record<string, unknown>;
 
 const props = withDefaults(
   defineProps<{
+    report?: string;
+    reportFilters?: RegisterParams;
     columns: EmhareDataTableColumn[];
     rows: TableRow[];
     total: number;
@@ -230,6 +234,13 @@ function rowActionItems(row: TableRow) {
 
 <template>
   <div class="emhare-panel min-w-0 overflow-hidden" data-emhare-paginated-table>
+    <EmhareTableReport
+      v-if="report"
+      :key="report"
+      :resource="report"
+      :criteria="{ ...columnParameters(state), search: state.search, ...reportFilters }"
+      :total="total"
+    />
     <div class="flex flex-wrap items-center gap-2 border-b border-emhare-border px-3 py-2">
       <UInput
         :model-value="state.search"

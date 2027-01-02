@@ -370,6 +370,7 @@ function formatDate(value: string) {
         <section class="emhare-panel overflow-hidden">
           <div class="overflow-x-auto">
             <EmharePaginatedTable
+              report="windows"
               :data="windows.content"
               :columns="[
                 { accessorKey: 'name', header: 'Window' },
@@ -473,6 +474,7 @@ function formatDate(value: string) {
         >
           <div class="overflow-x-auto">
             <EmharePaginatedTable
+              report="overrides"
               :data="overrides.content"
               :columns="[
                 { accessorKey: 'studentName', header: 'Student' },

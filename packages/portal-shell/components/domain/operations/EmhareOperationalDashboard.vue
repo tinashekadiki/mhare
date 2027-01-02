@@ -20,6 +20,7 @@ const maximumDistributionValue = computed(() =>
     <section class="min-w-0 space-y-2">
       <h2 class="font-semibold">Work queues</h2>
       <EmharePaginatedTable
+        report="financeQueues"
         aria-label="Finance work queues"
         :columns="[
           { accessorKey: 'label', header: 'Queue' },

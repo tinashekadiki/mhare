@@ -317,9 +317,9 @@
   {
     "audience": "staff",
     "topic": "admissions",
-    "process": "accepted-students",
-    "path": "/operations/admissions/accepted-students",
-    "detailRoutes": []
+    "process": "outcomes-report",
+    "path": "/operations/admissions/outcomes-report",
+    "detailRoutes": ["/operations/admissions/accepted-students"]
   },
   {
     "audience": "staff",
@@ -595,6 +595,16 @@
     "detailRoutes": []
   },
   {
+    "audience": "student",
+    "topic": "student-services",
+    "process": "further-studies",
+    "path": "/student/admissions",
+    "detailRoutes": [
+      "/student/admissions/applications/new",
+      "/student/admissions/applications/[applicationId]"
+    ]
+  },
+  {
     "audience": "staff",
     "topic": "assessment",
     "process": "schemes",
@@ -786,6 +796,13 @@
       "/operations/register-records/official-documents/[recordId]",
       "/operations/register-records/uploaded-documents/[recordId]"
     ]
+  },
+  {
+    "audience": "staff",
+    "topic": "reports",
+    "process": "module-reports",
+    "path": "/operations/module-reports/[module]",
+    "detailRoutes": ["/operations/report-preview"]
   },
   {
     "audience": "staff",

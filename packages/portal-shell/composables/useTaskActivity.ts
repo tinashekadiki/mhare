@@ -23,7 +23,7 @@ export function useTaskActivity() {
   const api = useEmhareApi(),
     toast = useToast(),
     auth = useEmhareAuth();
-  const sources = permittedTaskSources(auth.hasPermission);
+  const sources = permittedTaskSources(auth.hasPermission, auth.hasPermissionPrefix);
   const canExport =
     auth.hasPermission("ADMISSIONS_APPLICATION_REVIEW") ||
     auth.hasPermission("ADMISSIONS_REPORT_EXPORT");
@@ -57,8 +57,15 @@ export function useTaskActivity() {
       color: job?.status.color ?? "primary",
       actions: [
         {
-          label: "View tasks",
+          label:
+            job?.to?.path === "/operations/report-preview" && job.state === "SUCCEEDED"
+              ? "Preview"
+              : "View tasks",
           onClick: () => {
+            if (job?.to?.path === "/operations/report-preview" && job.state === "SUCCEEDED") {
+              void navigateTo(job.to);
+              return;
+            }
             open.value = true;
           },
         },
@@ -194,20 +201,11 @@ export function useTaskActivity() {
     void refresh();
   });
 
-  async function perform(task: BackgroundTask, format?: "PDF" | "XLSX") {
+  async function perform(task: BackgroundTask) {
     if (pending.value) return;
     pending.value = task.id;
     try {
-      if (format && task.exportPath) {
-        await api.request(task.exportPath + "?format=" + format.toLowerCase(), {
-          method: "POST",
-          retry: 0,
-        });
-        if (disposed) return;
-        toast.add({ title: format + " export queued", description: task.title, color: "success" });
-        search.value = "";
-        goToPage(1);
-      } else if (task.file) {
+      if (task.file) {
         const file = task.file;
         const anchor = document.createElement("a");
         anchor.rel = "noopener";
@@ -229,7 +227,7 @@ export function useTaskActivity() {
     } catch {
       if (!disposed) {
         toast.add({
-          title: format ? "Check Tasks before submitting again" : "Download unavailable",
+          title: "Download unavailable",
           description: "Refresh Tasks to check the file and your access.",
           color: "error",
         });

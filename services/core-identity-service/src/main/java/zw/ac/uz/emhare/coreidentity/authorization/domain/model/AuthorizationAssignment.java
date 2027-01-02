@@ -167,7 +167,7 @@ public class AuthorizationAssignment extends MakerCheckerEntity {
     status = AuthorizationAssignmentStatus.REVOKED;
     revokedByUserId = actorId;
     revokedAt = now;
-    endsAt = now;
+    if (startsAt.isBefore(now)) endsAt = now;
   }
 
   public boolean isActiveAt(Instant instant) {

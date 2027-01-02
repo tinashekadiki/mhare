@@ -107,6 +107,7 @@ async function save() {
       {{ owner === "registry" ? "Registry" : "Finance" }} review
     </h2>
     <EmharePaginatedTable
+      :report="props.owner === 'registry' ? 'registryCorrections' : 'financeCorrections'"
       class="rounded-lg border border-default"
       :columns="columns"
       :data="cases"

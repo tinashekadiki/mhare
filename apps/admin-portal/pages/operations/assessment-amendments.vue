@@ -124,53 +124,64 @@ bindWorkflow(
             query = $event;
             loadQueue();
           "
-        />
-        <div class="space-y-3">
-          <UCard v-for="item in amendments" :key="item.id" :ui="{ body: 'p-4' }"
-            ><div class="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p class="text-xs text-muted">
-                  Requested {{ new Date(item.requestedAt).toLocaleString() }}
-                </p>
-                <h2 class="mt-1 font-semibold">
-                  <EmhareCompactRecordLink kind="mark-amendments" :record-id="item.id">
-                    {{ item.originalScore }} → {{ item.proposedScore }}
-                  </EmhareCompactRecordLink>
-                </h2>
-                <p class="mt-2 text-sm">{{ item.reason }}</p>
-              </div>
-              <UBadge
-                :label="item.status"
-                :color="
-                  item.status === 'APPROVED'
-                    ? 'success'
-                    : item.status === 'REJECTED'
-                      ? 'error'
-                      : 'warning'
-                "
-                variant="subtle"
-              />
-            </div>
-            <div v-if="item.status === 'REQUESTED'" class="mt-4 flex justify-end gap-2">
-              <UButton
-                label="Reject"
-                color="error"
-                variant="soft"
-                :loading="activeId === item.id"
-                @click="decide(item, 'reject')"
-              /><UButton
-                label="Approve new revision"
-                icon="i-lucide-badge-check"
-                :loading="activeId === item.id"
-                @click="decide(item, 'approve')"
-              />
-            </div>
-            <p v-else-if="item.decisionReason" class="mt-3 rounded-md bg-elevated p-3 text-sm">
-              <span class="font-medium">Decision:</span>
-              {{ item.decisionReason }}
-            </p></UCard
-          >
-        </div>
+          v-slot="{ table }"
+          ><UCard :ui="{ body: 'p-0' }"
+            ><EmharePaginatedTable
+              v-bind="table"
+              report="markAmendments"
+              :loading="loading"
+              :data="amendments"
+              :columns="[
+                { accessorKey: 'requestedAt', header: 'Requested' },
+                { accessorKey: 'proposedScore', header: 'Mark' },
+                { accessorKey: 'reason', header: 'Reason' },
+                { accessorKey: 'status', header: 'Status' },
+                { id: 'actions', header: 'Decision' },
+              ]"
+              sticky
+              ><template #status-cell="{ row: { original: item } }"
+                ><UBadge
+                  :label="item.status"
+                  :color="
+                    item.status === 'APPROVED'
+                      ? 'success'
+                      : item.status === 'REJECTED'
+                        ? 'error'
+                        : 'warning'
+                  "
+                  variant="subtle"
+              /></template>
+              <template #requestedAt-cell="{ row: { original: item } }">{{
+                new Date(item.requestedAt).toLocaleString()
+              }}</template>
+              <template #proposedScore-cell="{ row: { original: item } }"
+                ><EmhareCompactRecordLink kind="mark-amendments" :record-id="item.id">
+                  {{ item.originalScore }} → {{ item.proposedScore }}
+                </EmhareCompactRecordLink></template
+              >
+              <template #actions-cell="{ row: { original: item } }"
+                ><div v-if="item.status === 'REQUESTED'" class="flex justify-end gap-2">
+                  <UButton
+                    label="Reject"
+                    color="error"
+                    variant="soft"
+                    :loading="activeId === item.id"
+                    @click="decide(item, 'reject')"
+                  /><UButton
+                    label="Approve new revision"
+                    icon="i-lucide-badge-check"
+                    :loading="activeId === item.id"
+                    @click="decide(item, 'approve')"
+                  />
+                </div>
+                <p v-else-if="item.decisionReason" class="mt-3 rounded-md bg-elevated p-3 text-sm">
+                  <span class="font-medium">Decision:</span>
+                  {{ item.decisionReason }}
+                </p></template
+              >
+            </EmharePaginatedTable></UCard
+          ></EmhareCollectionControls
+        >
 
         <UAlert
           v-if="!loading && !amendments.length"

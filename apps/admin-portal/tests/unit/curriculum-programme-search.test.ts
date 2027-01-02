@@ -99,6 +99,9 @@ describe("Curriculum programme search", () => {
     expect(programmeSelector.exists()).toBe(true);
     expect(programmeSelector.attributes("aria-label")).toBe("Programme");
     expect(programmeSelector.props("searchInput")).toEqual({ placeholder: "Search programmes" });
-    expect(programmeSelector.props("items")).toHaveLength(2);
+    expect(programmeSelector.props("items")).toContainEqual({
+      label: "All programmes",
+      value: "ALL",
+    });
   });
 });

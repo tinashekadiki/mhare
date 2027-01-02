@@ -76,6 +76,7 @@ onBeforeUnmount(() => {
       />
     </template>
     <EmhareDataTable
+      report="admissionsTasks"
       :columns="columns"
       :rows="rows"
       :total="total"

@@ -388,293 +388,301 @@ function incidentColour(severity: ExamIncidentSeverity) {
             query = $event;
             load();
           "
-        />
-        <div class="space-y-4">
-          <UCard
-            v-for="operation in visibleOperations"
-            :key="operation.venueAllocationId"
-            :ui="{ body: 'p-4 sm:p-5' }"
+          v-slot="{ table }"
+        >
+          <UCard :ui="{ body: 'p-0' }">
+            <EmharePaginatedTable
+              v-bind="table"
+              report="invigilationRooms"
+              :report-filters="{
+                ...table.reportFilters,
+                'filter.status': undefined,
+                status: query.status === 'ALL' ? undefined : query.status,
+              }"
+              :loading="loading"
+              :data="visibleOperations"
+              :columns="[
+                { accessorKey: 'runNumber', header: 'Run' },
+                { accessorKey: 'moduleCode', header: 'Module' },
+                { accessorKey: 'venueCode', header: 'Venue' },
+                { accessorKey: 'scheduledStartsAt', header: 'Scheduled' },
+                { accessorKey: 'allocatedCandidateCount', header: 'Seats' },
+                { accessorKey: 'attendanceSession', header: 'Status' },
+                { id: 'actions', header: 'Actions' },
+              ]"
+              ><template #runNumber-cell="{ row: { original: operation } }"
+                ><EmhareCompactRecordLink
+                  kind="exam-attendance-sessions"
+                  :record-id="operation.attendanceSession?.id"
+                >
+                  {{ operation.runNumber }}
+                </EmhareCompactRecordLink></template
+              >
+              <template #moduleCode-cell="{ row: { original: operation } }"
+                >{{ operation.moduleCode }} · {{ operation.moduleName }}</template
+              >
+              <template #venueCode-cell="{ row: { original: operation } }"
+                >{{ operation.venueCode }} · {{ operation.venueName }} ·
+                {{ operation.campusName }}</template
+              >
+              <template #scheduledStartsAt-cell="{ row: { original: operation } }"
+                >{{ timestamp(operation.scheduledStartsAt) }} –
+                {{ timestamp(operation.scheduledEndsAt) }}</template
+              >
+              <template #allocatedCandidateCount-cell="{ row: { original: operation } }"
+                >{{ operation.allocatedCandidateCount }} published candidate seat{{
+                  operation.allocatedCandidateCount === 1 ? "" : "s"
+                }}</template
+              >
+              <template #attendanceSession-cell="{ row: { original: operation } }"
+                ><UBadge
+                  :label="operation.attendanceSession?.status ?? 'NOT OPENED'"
+                  :color="
+                    operation.attendanceSession?.status === 'CLOSED'
+                      ? 'success'
+                      : operation.attendanceSession?.status === 'OPEN'
+                        ? 'primary'
+                        : 'warning'
+                  "
+                  variant="subtle"
+              /></template>
+              <template #actions-cell="{ row: { original: operation } }"
+                ><div v-if="!operation.attendanceSession">
+                  <p class="text-xs text-muted whitespace-normal max-w-60">
+                    Open only after the room, materials, and seat register have been checked.
+                  </p>
+                  <UButton
+                    label="Open register"
+                    icon="i-lucide-door-open"
+                    :loading="operatingId === operation.venueAllocationId"
+                    @click="openRegister(operation)"
+                  />
+                </div>
+                <UButton
+                  v-else-if="sessionId !== operation.attendanceSession.id"
+                  label="View attendance and incidents"
+                  @click="showSession(operation.attendanceSession.id)"
+                />
+                <span v-else>Selected</span></template
+              >
+            </EmharePaginatedTable></UCard
+          ></EmhareCollectionControls
+        >
+        <template v-for="operation in visibleOperations" :key="operation.venueAllocationId">
+          <section
+            v-if="operation.attendanceSession && sessionId === operation.attendanceSession.id"
+            class="emhare-panel p-4"
           >
-            <div class="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p class="font-mono text-xs text-primary">
-                  <EmhareCompactRecordLink
-                    kind="exam-attendance-sessions"
-                    :record-id="operation.attendanceSession?.id"
-                  >
-                    {{ operation.runNumber }}
-                  </EmhareCompactRecordLink>
-                </p>
-                <h2 class="mt-1 text-lg font-semibold">
-                  {{ operation.moduleCode }} · {{ operation.moduleName }}
-                </h2>
-                <p class="mt-1 text-sm text-muted">
-                  {{ operation.venueCode }} · {{ operation.venueName }} ·
-                  {{ operation.campusName }}
-                </p>
-                <p class="mt-1 text-xs text-muted">
-                  {{ timestamp(operation.scheduledStartsAt) }} –
-                  {{ timestamp(operation.scheduledEndsAt) }}
+            <h2 class="font-semibold">{{ operation.moduleCode }} · {{ operation.venueName }}</h2>
+            <div class="mt-4 grid gap-2 sm:grid-cols-4">
+              <div class="rounded-md border border-muted p-3">
+                <p class="text-xs text-muted">Expected</p>
+                <p class="mt-1 text-xl font-semibold">
+                  {{ operation.attendanceSession.expectedCandidateCount }}
                 </p>
               </div>
-              <UBadge
-                :label="operation.attendanceSession?.status ?? 'NOT OPENED'"
-                :color="
-                  operation.attendanceSession?.status === 'CLOSED'
-                    ? 'success'
-                    : operation.attendanceSession?.status === 'OPEN'
-                      ? 'primary'
-                      : 'warning'
-                "
-                variant="subtle"
-              />
-            </div>
-            <div
-              v-if="!operation.attendanceSession"
-              class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning/5 p-4"
-            >
-              <div>
-                <p class="font-medium">
-                  {{ operation.allocatedCandidateCount }} published candidate seat{{
-                    operation.allocatedCandidateCount === 1 ? "" : "s"
+              <div class="rounded-md border border-muted p-3">
+                <p class="text-xs text-success">Present</p>
+                <p class="mt-1 text-xl font-semibold">
+                  {{ operation.attendanceSession.presentCandidateCount }}
+                </p>
+              </div>
+              <div class="rounded-md border border-muted p-3">
+                <p class="text-xs text-error">Absent / excused</p>
+                <p class="mt-1 text-xl font-semibold">
+                  {{
+                    operation.attendanceSession.absentCandidateCount +
+                    operation.attendanceSession.excusedCandidateCount
                   }}
                 </p>
-                <p class="text-sm text-muted">
-                  Open only after the room, materials, and seat register have been checked.
+              </div>
+              <div class="rounded-md border border-muted p-3">
+                <p class="text-xs text-warning">Outstanding</p>
+                <p class="mt-1 text-xl font-semibold">
+                  {{ operation.attendanceSession.outstandingCandidateCount }}
                 </p>
               </div>
-              <UButton
-                label="Open register"
-                icon="i-lucide-door-open"
-                :loading="operatingId === operation.venueAllocationId"
-                @click="openRegister(operation)"
-              />
             </div>
-            <template v-else
-              ><div class="mt-4 grid gap-2 sm:grid-cols-4">
-                <div class="rounded-md border border-muted p-3">
-                  <p class="text-xs text-muted">Expected</p>
-                  <p class="mt-1 text-xl font-semibold">
-                    {{ operation.attendanceSession.expectedCandidateCount }}
-                  </p>
-                </div>
-                <div class="rounded-md border border-muted p-3">
-                  <p class="text-xs text-success">Present</p>
-                  <p class="mt-1 text-xl font-semibold">
-                    {{ operation.attendanceSession.presentCandidateCount }}
-                  </p>
-                </div>
-                <div class="rounded-md border border-muted p-3">
-                  <p class="text-xs text-error">Absent / excused</p>
-                  <p class="mt-1 text-xl font-semibold">
-                    {{
-                      operation.attendanceSession.absentCandidateCount +
-                      operation.attendanceSession.excusedCandidateCount
-                    }}
-                  </p>
-                </div>
-                <div class="rounded-md border border-muted p-3">
-                  <p class="text-xs text-warning">Outstanding</p>
-                  <p class="mt-1 text-xl font-semibold">
-                    {{ operation.attendanceSession.outstandingCandidateCount }}
-                  </p>
-                </div>
-              </div>
-              <UButton
-                v-if="sessionId !== operation.attendanceSession.id"
-                label="View attendance and incidents"
-                @click="showSession(operation.attendanceSession.id)"
-              />
-              <template v-else>
-                <EmharePaginatedTable
-                  :data="attendancePage.items"
-                  :total-records="attendancePage.totalElements"
-                  :load-page="loadAttendance"
-                  :columns="[
-                    { accessorKey: 'seatNumber', header: 'Seat' },
-                    { accessorKey: 'studentNumber', header: 'Candidate' },
-                    { accessorKey: 'attendanceStatus', header: 'Outcome' },
-                    { accessorKey: 'evidenceNotes', header: 'Evidence' },
-                    { id: 'actions', header: 'Record' },
-                  ]"
-                  ><template #seatNumber-cell="{ row: { original: record } }"
-                    ><div class="font-mono">
-                      <EmhareCompactRecordLink
-                        kind="exam-attendance-records"
-                        :record-id="record.id"
-                      >
-                        {{ record.seatNumber }}
-                      </EmhareCompactRecordLink>
-                    </div></template
-                  >
-                  <template #studentNumber-cell="{ row: { original: record } }"
-                    ><div class="font-medium">
-                      {{ record.studentNumber }}
-                    </div></template
-                  >
-                  <template #attendanceStatus-cell="{ row: { original: record } }">
-                    <UBadge
-                      :label="record.attendanceStatus"
-                      :color="attendanceColour(record.attendanceStatus)"
-                      variant="subtle"
-                    />
-                  </template>
-                  <template #evidenceNotes-cell="{ row: { original: record } }"
-                    ><div class="max-w-xs text-xs text-muted">
-                      {{ record.evidenceNotes ?? "Awaiting invigilator evidence" }}
-                    </div></template
-                  >
-                  <template #actions-cell="{ row: { original: record } }">
-                    <div
-                      v-if="operation.attendanceSession.status === 'OPEN'"
-                      class="flex justify-end gap-1"
-                    >
-                      <EmhareRowAction
-                        icon="i-lucide-check"
-                        label="Present"
-                        color="success"
-                        :loading="operatingId === record.id"
-                        @click="recordAttendance(record, 'PRESENT')"
-                      /><EmhareRowAction
-                        icon="i-lucide-x"
-                        label="Absent"
-                        color="error"
-                        @click="recordAttendance(record, 'ABSENT')"
-                      /><EmhareRowAction
-                        icon="i-lucide-clock-3"
-                        label="Excused"
-                        color="info"
-                        @click="recordAttendance(record, 'EXCUSED')"
-                      />
-                    </div>
-                    <span v-else class="block text-right text-xs text-muted">Locked</span>
-                  </template>
-                </EmharePaginatedTable>
-                <section class="mt-4 rounded-lg border border-muted">
-                  <div
-                    class="flex flex-wrap items-center justify-between gap-3 border-b border-muted p-3"
-                  >
-                    <div>
-                      <h3 class="font-medium">Incident register</h3>
-                      <p class="text-xs text-muted">
-                        Original reports are immutable after capture.
-                      </p>
-                    </div>
-                    <UButton
-                      v-if="operation.attendanceSession.status === 'OPEN'"
-                      label="Report incident"
-                      icon="i-lucide-triangle-alert"
-                      color="warning"
-                      variant="soft"
-                      @click="openIncidentModal(operation)"
-                    />
-                  </div>
-                  <EmhareCollectionControls
-                    label="incidents"
-                    :query="incidentQuery"
-                    :total="incidentPage.totalElements"
-                    :fields="{ incidentNumber: 'number', severity: 'severity', occurredAt: 'time' }"
-                    :statuses="['REPORTED', 'REVIEWED', 'RESOLVED']"
-                    @change="loadIncidents"
-                  />
-                  <template v-if="incidentPage.items.length"
-                    ><div class="divide-y divide-muted">
-                      <article
-                        v-for="incident in incidentPage.items"
-                        :key="incident.id"
-                        class="p-3"
-                      >
-                        <div class="flex flex-wrap items-start justify-between gap-3">
-                          <div>
-                            <p class="font-mono text-xs text-primary">
-                              <EmhareCompactRecordLink
-                                kind="exam-incidents"
-                                :record-id="incident.id"
-                              >
-                                {{ incident.incidentNumber }}
-                              </EmhareCompactRecordLink>
-                            </p>
-                            <p class="mt-1 font-medium">
-                              {{ title(incident.incidentType)
-                              }}<span v-if="incident.studentNumber">
-                                · {{ incident.studentNumber }}</span
-                              >
-                            </p>
-                            <p class="mt-1 max-w-3xl text-sm text-muted">
-                              {{ incident.description }}
-                            </p>
-                          </div>
-                          <div class="flex gap-1">
-                            <UBadge
-                              :label="incident.severity"
-                              :color="incidentColour(incident.severity)"
-                              variant="subtle"
-                            /><UBadge
-                              :label="incident.status"
-                              :color="incident.status === 'RESOLVED' ? 'success' : 'warning'"
-                              variant="outline"
-                            />
-                          </div>
-                        </div>
-                        <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
-                          <p class="text-xs text-muted">
-                            Reported {{ timestamp(incident.reportedAt) }} by
-                            {{ incident.reportedByUserId }}
-                          </p>
-                          <div class="flex gap-2">
-                            <UButton
-                              v-if="incident.status === 'REPORTED'"
-                              label="Review"
-                              size="xs"
-                              icon="i-lucide-search-check"
-                              @click="moveIncident(incident, 'review')"
-                            /><UButton
-                              v-if="incident.status === 'REVIEWED'"
-                              label="Resolve"
-                              size="xs"
-                              icon="i-lucide-badge-check"
-                              @click="moveIncident(incident, 'resolve')"
-                            />
-                          </div>
-                        </div>
-                      </article></div
-                  ></template>
-                  <p v-else class="p-4 text-sm text-muted">
-                    No incidents recorded for this room allocation.
-                  </p>
-                </section></template
+            <EmharePaginatedTable
+              report="attendance"
+              :report-filters="{ parentId: sessionId }"
+              :data="attendancePage.items"
+              :total-records="attendancePage.totalElements"
+              :load-page="loadAttendance"
+              :columns="[
+                { accessorKey: 'seatNumber', header: 'Seat' },
+                { accessorKey: 'studentNumber', header: 'Candidate' },
+                { accessorKey: 'attendanceStatus', header: 'Outcome' },
+                { accessorKey: 'evidenceNotes', header: 'Evidence' },
+                { id: 'actions', header: 'Record' },
+              ]"
+              ><template #seatNumber-cell="{ row: { original: record } }"
+                ><div class="font-mono">
+                  <EmhareCompactRecordLink kind="exam-attendance-records" :record-id="record.id">
+                    {{ record.seatNumber }}
+                  </EmhareCompactRecordLink>
+                </div></template
               >
-              <div
-                class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-muted pt-4"
+              <template #studentNumber-cell="{ row: { original: record } }"
+                ><div class="font-medium">
+                  {{ record.studentNumber }}
+                </div></template
               >
-                <p class="text-xs text-muted">
-                  Opened
-                  {{ timestamp(operation.attendanceSession.openedAt) }} by
-                  {{ operation.attendanceSession.openedByUserId
-                  }}<span v-if="operation.attendanceSession.closedAt">
-                    · closed
-                    {{ timestamp(operation.attendanceSession.closedAt) }}</span
-                  >
-                </p>
-                <EmhareGuidedActionButton
+              <template #attendanceStatus-cell="{ row: { original: record } }">
+                <UBadge
+                  :label="record.attendanceStatus"
+                  :color="attendanceColour(record.attendanceStatus)"
+                  variant="subtle"
+                />
+              </template>
+              <template #evidenceNotes-cell="{ row: { original: record } }"
+                ><div class="max-w-xs text-xs text-muted">
+                  {{ record.evidenceNotes ?? "Awaiting invigilator evidence" }}
+                </div></template
+              >
+              <template #actions-cell="{ row: { original: record } }">
+                <div
                   v-if="operation.attendanceSession.status === 'OPEN'"
-                  label="Close reconciled register"
-                  icon="i-lucide-lock-keyhole"
-                  guidance-title="Attendance register cannot be closed yet"
-                  :guidance-instructions="
-                    operation.attendanceSession.outstandingCandidateCount > 0
-                      ? [
-                          `Resolve attendance for ${operation.attendanceSession.outstandingCandidateCount} outstanding candidate${operation.attendanceSession.outstandingCandidateCount === 1 ? '' : 's'}.`,
-                        ]
-                      : []
-                  "
-                  :loading="operatingId === operation.attendanceSession.id"
-                  @click="closeRegister(operation)"
+                  class="flex justify-end gap-1"
+                >
+                  <EmhareRowAction
+                    icon="i-lucide-check"
+                    label="Present"
+                    color="success"
+                    :loading="operatingId === record.id"
+                    @click="recordAttendance(record, 'PRESENT')"
+                  /><EmhareRowAction
+                    icon="i-lucide-x"
+                    label="Absent"
+                    color="error"
+                    @click="recordAttendance(record, 'ABSENT')"
+                  /><EmhareRowAction
+                    icon="i-lucide-clock-3"
+                    label="Excused"
+                    color="info"
+                    @click="recordAttendance(record, 'EXCUSED')"
+                  />
+                </div>
+                <span v-else class="block text-right text-xs text-muted">Locked</span>
+              </template>
+            </EmharePaginatedTable>
+            <section class="mt-4 rounded-lg border border-muted">
+              <div
+                class="flex flex-wrap items-center justify-between gap-3 border-b border-muted p-3"
+              >
+                <div>
+                  <h3 class="font-medium">Incident register</h3>
+                  <p class="text-xs text-muted">Original reports are immutable after capture.</p>
+                </div>
+                <UButton
+                  v-if="operation.attendanceSession.status === 'OPEN'"
+                  label="Report incident"
+                  icon="i-lucide-triangle-alert"
+                  color="warning"
+                  variant="soft"
+                  @click="openIncidentModal(operation)"
                 />
               </div>
-            </template>
-          </UCard>
-        </div>
+              <EmhareCollectionControls
+                label="incidents"
+                :query="incidentQuery"
+                :total="incidentPage.totalElements"
+                :fields="{ incidentNumber: 'number', severity: 'severity', occurredAt: 'time' }"
+                :statuses="['REPORTED', 'REVIEWED', 'RESOLVED']"
+                @change="loadIncidents"
+                v-slot="{ table: incidentTable }"
+                ><EmharePaginatedTable
+                  v-bind="incidentTable"
+                  report="examIncidents"
+                  :report-filters="{ ...incidentTable.reportFilters, parentId: sessionId }"
+                  :data="incidentPage.items"
+                  :columns="[
+                    { accessorKey: 'incidentNumber', header: 'Incident' },
+                    { accessorKey: 'incidentType', header: 'Type' },
+                    { accessorKey: 'description', header: 'Description' },
+                    { accessorKey: 'severity', header: 'Severity' },
+                    { accessorKey: 'status', header: 'Status' },
+                    { accessorKey: 'reportedAt', header: 'Reported' },
+                    { id: 'actions', header: 'Actions' },
+                  ]"
+                  ><template #incidentNumber-cell="{ row: { original: incident } }"
+                    ><EmhareCompactRecordLink kind="exam-incidents" :record-id="incident.id">
+                      {{ incident.incidentNumber }}
+                    </EmhareCompactRecordLink></template
+                  >
+                  <template #incidentType-cell="{ row: { original: incident } }"
+                    >{{ title(incident.incidentType)
+                    }}<span v-if="incident.studentNumber">
+                      · {{ incident.studentNumber }}</span
+                    ></template
+                  >
+                  <template #severity-cell="{ row: { original: incident } }"
+                    ><UBadge
+                      :label="incident.severity"
+                      :color="incidentColour(incident.severity)"
+                      variant="subtle"
+                  /></template>
+                  <template #status-cell="{ row: { original: incident } }"
+                    ><UBadge
+                      :label="incident.status"
+                      :color="incident.status === 'RESOLVED' ? 'success' : 'warning'"
+                      variant="outline"
+                  /></template>
+                  <template #reportedAt-cell="{ row: { original: incident } }"
+                    >{{ timestamp(incident.reportedAt) }} by
+                    {{ incident.reportedByUserId }}</template
+                  >
+                  <template #actions-cell="{ row: { original: incident } }"
+                    ><div class="flex gap-2">
+                      <UButton
+                        v-if="incident.status === 'REPORTED'"
+                        label="Review"
+                        size="xs"
+                        icon="i-lucide-search-check"
+                        @click="moveIncident(incident, 'review')"
+                      /><UButton
+                        v-if="incident.status === 'REVIEWED'"
+                        label="Resolve"
+                        size="xs"
+                        icon="i-lucide-badge-check"
+                        @click="moveIncident(incident, 'resolve')"
+                      /></div
+                  ></template>
+                  <template #empty
+                    >No incidents recorded for this room allocation.</template
+                  ></EmharePaginatedTable
+                ></EmhareCollectionControls
+              >
+            </section>
+            <div
+              class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-muted pt-4"
+            >
+              <p class="text-xs text-muted">
+                Opened
+                {{ timestamp(operation.attendanceSession.openedAt) }} by
+                {{ operation.attendanceSession.openedByUserId
+                }}<span v-if="operation.attendanceSession.closedAt">
+                  · closed
+                  {{ timestamp(operation.attendanceSession.closedAt) }}</span
+                >
+              </p>
+              <EmhareGuidedActionButton
+                v-if="operation.attendanceSession.status === 'OPEN'"
+                label="Close reconciled register"
+                icon="i-lucide-lock-keyhole"
+                guidance-title="Attendance register cannot be closed yet"
+                :guidance-instructions="
+                  operation.attendanceSession.outstandingCandidateCount > 0
+                    ? [
+                        `Resolve attendance for ${operation.attendanceSession.outstandingCandidateCount} outstanding candidate${operation.attendanceSession.outstandingCandidateCount === 1 ? '' : 's'}.`,
+                      ]
+                    : []
+                "
+                :loading="operatingId === operation.attendanceSession.id"
+                @click="closeRegister(operation)"
+              />
+            </div></section
+        ></template>
         <UAlert
           v-if="!loading && !visibleOperations.length"
           color="neutral"

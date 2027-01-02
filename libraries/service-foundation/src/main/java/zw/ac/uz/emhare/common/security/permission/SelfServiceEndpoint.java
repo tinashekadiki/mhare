@@ -7,14 +7,16 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Marks a controller method where applicants or students act on their own record. Such methods are
- * authorized by identity (the caller must own the record), not by an assignable staff permission.
- * The method keeps its own security rule; this marker records the decision for the permission
- * coverage check.
+ * Requires current portal access in addition to the owning service's record checks. Admissions
+ * self-service is shared by applicants and returning students.
  *
  * @author Tinashe K
  */
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
-public @interface SelfServiceEndpoint {}
+@org.springframework.security.access.prepost.PreAuthorize(
+    "@portalAccessGuard.permits(authentication, '{value}')")
+public @interface SelfServiceEndpoint {
+  String value() default "ADMISSIONS";
+}

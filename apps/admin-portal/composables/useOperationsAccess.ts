@@ -81,6 +81,9 @@ const pageAccessByNavigationPath: Record<string, PageAccessRule> = {
   "/operations/admissions/accepted-students": {
     permissions: ["ADMISSIONS_CASE_READ", "ADMISSIONS_APPLICATION_REVIEW"],
   },
+  "/operations/admissions/outcomes-report": {
+    permissions: ["ADMISSIONS_CASE_READ", "ADMISSIONS_APPLICATION_REVIEW"],
+  },
   "/operations/admissions-defaults": { permissions: ["ADMISSIONS_SETUP_MANAGE"] },
   "/operations/application-types": { permissions: ["ADMISSIONS_SETUP_MANAGE"] },
   "/operations/programme-requirements": { permissions: ["ADMISSIONS_SETUP_MANAGE"] },
@@ -103,6 +106,9 @@ const pageAccessByNavigationPath: Record<string, PageAccessRule> = {
   },
   // Finance pages need the permissions behind the data they load (ADR-0023). A system
   // administrator grants any of these to a role in "Roles & Permissions".
+  "/operations/module-reports/finance": {
+    permissions: ["FINANCE_STUDENT_ACCOUNT_READ", "FINANCE_COLLECTIONS_READ"],
+  },
   "/operations/dashboard/finance": {
     permissions: ["FINANCE_FEE_CATALOGUE_READ", "FINANCE_BILLING_READ", "FINANCE_COLLECTIONS_READ"],
   },

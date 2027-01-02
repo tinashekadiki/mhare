@@ -56,6 +56,7 @@ function render(props: Record<string, unknown> = {}) {
     },
     global: {
       stubs: {
+        EmhareTableReport: true,
         UButton: Button,
         UTooltip: { template: "<slot />" },
         EmhareCompactRecordLink,
@@ -116,6 +117,23 @@ describe("shared operational data table", () => {
     expect(wrapper.get("[data-emhare-pagination]").text()).toContain("1 selected");
   });
 
+  it("passes register scope and active column criteria to the shared report generator", () => {
+    const view = render({
+      report: "users",
+      reportFilters: { active: true },
+      state: {
+        page: 3,
+        pageSize: 10,
+        search: "Ada",
+        filters: [{ key: "name", value: "Lovelace" }],
+      },
+    });
+    expect(view.getComponent({ name: "EmhareTableReport" }).props()).toMatchObject({
+      resource: "users",
+      total: 26,
+      criteria: { active: true, search: "Ada", "filter.name": "Lovelace" },
+    });
+  });
   it("shows default columns, totals and server pagination without exposing hidden fields", () => {
     render();
     expect(wrapper.findAll("thead th").map((item) => item.text())).toEqual([

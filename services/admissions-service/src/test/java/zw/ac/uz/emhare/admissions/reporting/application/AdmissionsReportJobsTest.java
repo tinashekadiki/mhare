@@ -28,6 +28,8 @@ class AdmissionsReportJobsTest {
       assertEquals(id, jobs.prepare("me", code, AdmissionsPipelineReportQuery.empty()).id());
       verify(storage, timeout(1500))
           .fail(eq(id), argThat(message -> !message.contains("personal")));
+      when(storage.status(id, "me", AdmissionsReportCode.OFFER_LETTERS))
+          .thenReturn(new Job(id, "FAILED", null, null));
       assertThrows(
           IllegalArgumentException.class,
           () ->
@@ -57,7 +59,7 @@ class AdmissionsReportJobsTest {
     var jobs = new AdmissionsReportJobs(storage, reports, exporter, details);
     var id = UUID.randomUUID();
     var origin = UUID.randomUUID();
-    var family = AdmissionsReportCode.APPLICATION_DEMAND;
+    var family = AdmissionsReportCode.OFFER_LETTERS;
     var format = AdmissionsDetailedExportFormat.XLSX;
     var first =
         new AdmissionsOperationalReport.Results(
@@ -91,15 +93,26 @@ class AdmissionsReportJobsTest {
         .thenReturn(second);
     try {
       assertThrows(
-          IllegalArgumentException.class,
-          () -> jobs.export("owner", family, origin, AdmissionsDetailedExportFormat.CSV));
-      assertThrows(
           IllegalArgumentException.class, () -> jobs.export("owner", family, origin, format));
       assertThrows(
           IllegalArgumentException.class, () -> jobs.export("owner", family, origin, format));
       assertEquals(id, jobs.export("owner", family, origin, format).id());
       verify(storage, timeout(8000)).saveFile(eq(id), argThat(file -> file.content().length > 100));
       verify(storage).page(origin, "owner", family, Map.of("size", "100", "page", "1"));
+      var csvId = UUID.randomUUID();
+      when(storage.create("owner", family, "CSV"))
+          .thenReturn(new Job(csvId, "QUEUED", "CSV", null));
+      when(storage.running(csvId)).thenReturn(true);
+      assertEquals(
+          csvId, jobs.export("owner", family, origin, AdmissionsDetailedExportFormat.CSV).id());
+      verify(storage, timeout(8000))
+          .saveFile(
+              eq(csvId),
+              argThat(
+                  file ->
+                      file.fileName().endsWith(".csv")
+                          && new String(file.content(), java.nio.charset.StandardCharsets.UTF_8)
+                              .contains("HACC")));
       var detailedId = UUID.randomUUID();
       when(storage.create("owner", AdmissionsReportCode.APPLICANT_REGISTERS, "D_XLSX"))
           .thenReturn(new Job(detailedId, "QUEUED", "D_XLSX", null));

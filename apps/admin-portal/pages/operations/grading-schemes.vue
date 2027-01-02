@@ -165,71 +165,81 @@ bindWorkflow("grading-schemes", queue.records, { approve }, undefined);
             query = $event;
             load();
           "
-        />
-        <div class="grid gap-4 xl:grid-cols-2">
-          <UCard v-for="scheme in schemes" :key="scheme.id" :ui="{ body: 'p-4' }"
-            ><div class="flex items-start justify-between gap-3">
-              <div>
-                <p class="text-xs font-medium text-primary">
-                  {{ scheme.code }} · version {{ scheme.schemeVersion }}
-                </p>
-                <h2 class="mt-1 font-semibold">
-                  <EmhareCompactRecordLink kind="grading-schemes" :record-id="scheme.id">{{
-                    scheme.name
-                  }}</EmhareCompactRecordLink>
-                </h2>
-              </div>
-              <UBadge
-                :label="scheme.status"
-                :color="
-                  scheme.status === 'APPROVED'
-                    ? 'success'
-                    : scheme.status === 'DRAFT'
-                      ? 'warning'
-                      : 'neutral'
-                "
-                variant="subtle"
-              />
-            </div>
-            <EmhareAssessmentDetails
-              :parent-id="scheme.id"
-              label="grade bands"
-              resource="/api/results/registers/gradingBands"
-              :fields="{
-                sortOrder: 'order',
-                grade: 'grade',
-                minimumMark: 'minimum',
-                maximumMark: 'maximum',
-              }"
-              sort="sortOrder"
-              v-slot="{ items: paginatedBands }"
-            >
-              <div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                <div
-                  v-for="band in paginatedBands"
-                  :key="band.id"
-                  class="rounded-md border border-muted p-2"
+          v-slot="{ table }"
+          ><UCard :ui="{ body: 'p-0' }"
+            ><EmharePaginatedTable
+              v-bind="table"
+              report="grading"
+              :loading="loading"
+              :data="schemes"
+              :columns="[
+                { accessorKey: 'code', header: 'Code' },
+                { accessorKey: 'name', header: 'Scheme' },
+                { accessorKey: 'schemeVersion', header: 'Version' },
+                { accessorKey: 'status', header: 'Status' },
+                { id: 'details', header: 'Bands' },
+                { id: 'actions', header: 'Actions' },
+              ]"
+              sticky
+              ><template #status-cell="{ row: { original: scheme } }"
+                ><UBadge
+                  :label="scheme.status"
+                  :color="
+                    scheme.status === 'APPROVED'
+                      ? 'success'
+                      : scheme.status === 'DRAFT'
+                        ? 'warning'
+                        : 'neutral'
+                  "
+                  variant="subtle"
+              /></template>
+              <template #name-cell="{ row: { original: scheme } }"
+                ><EmhareCompactRecordLink kind="grading-schemes" :record-id="scheme.id">{{
+                  scheme.name
+                }}</EmhareCompactRecordLink></template
+              >
+              <template #details-cell="{ row: { original: scheme } }"
+                ><EmhareAssessmentDetails
+                  :parent-id="scheme.id"
+                  label="grade bands"
+                  resource="/api/results/registers/gradingBands"
+                  :fields="{
+                    sortOrder: 'order',
+                    grade: 'grade',
+                    minimumMark: 'minimum',
+                    maximumMark: 'maximum',
+                  }"
+                  sort="sortOrder"
+                  v-slot="{ items: paginatedBands }"
                 >
-                  <p class="font-semibold">
-                    <EmhareCompactRecordLink kind="grading-bands" :record-id="band.id">
-                      {{ band.grade }}
-                    </EmhareCompactRecordLink>
-                  </p>
-                  <p class="text-xs text-muted">
-                    {{ band.minimumMark }}–{{ band.maximumMark }} ·
-                    {{ band.remark }}
-                  </p>
-                </div>
-              </div>
-            </EmhareAssessmentDetails>
-            <div v-if="scheme.status === 'DRAFT'" class="mt-4 flex justify-end">
-              <UButton
-                label="Approve scheme"
-                icon="i-lucide-badge-check"
-                @click="approve(scheme)"
-              /></div
-          ></UCard>
-        </div>
+                  <div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    <div
+                      v-for="band in paginatedBands"
+                      :key="band.id"
+                      class="rounded-md border border-muted p-2"
+                    >
+                      <p class="font-semibold">
+                        <EmhareCompactRecordLink kind="grading-bands" :record-id="band.id">
+                          {{ band.grade }}
+                        </EmhareCompactRecordLink>
+                      </p>
+                      <p class="text-xs text-muted">
+                        {{ band.minimumMark }}–{{ band.maximumMark }} ·
+                        {{ band.remark }}
+                      </p>
+                    </div>
+                  </div>
+                </EmhareAssessmentDetails></template
+              >
+              <template #actions-cell="{ row: { original: scheme } }">
+                <div v-if="scheme.status === 'DRAFT'" class="flex justify-end">
+                  <UButton
+                    label="Approve scheme"
+                    icon="i-lucide-badge-check"
+                    @click="approve(scheme)"
+                  /></div
+              ></template> </EmharePaginatedTable></UCard
+        ></EmhareCollectionControls>
 
         <UAlert
           v-if="!loading && !schemes.length"

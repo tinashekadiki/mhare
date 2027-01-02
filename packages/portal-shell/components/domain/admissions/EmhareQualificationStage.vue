@@ -43,12 +43,13 @@ const locked = computed(() => props.disabled || draft.value.verified);
 
 function chooseKind(kind: string) {
   if (kind === draft.value.kind) return;
+  const keepPrefill = !draft.value.kind && kind !== "A_LEVEL";
   Object.assign(draft.value, {
     kind,
     rows: subjectRows(kind),
     documentId: "",
-    qualificationName: "",
-    awardYear: "",
+    qualificationName: keepPrefill ? draft.value.qualificationName : "",
+    awardYear: keepPrefill ? draft.value.awardYear : "",
     durationMonths: null,
   });
   prefillWarning.value = "";

@@ -8,7 +8,7 @@ import { defineComponent, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Swal from "sweetalert2";
 import InlineFormComponent from "@emhare/portal-shell/components/forms/EmhareInlineRecordForm.vue";
-import ApplicationWorkspace from "../../pages/applications/[applicationId].vue";
+import ApplicationWorkspace from "@emhare/portal-shell/components/self-service/admissions/EmhareApplicationWorkspace.vue";
 import { campusStubs } from "../../../../tests/unit/support/campus-page";
 import {
   clickButton,

@@ -15,8 +15,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     return abortNavigation();
   }
 
-  if (!auth.operationalAccess.value) {
-    auth.redirectToAssignedPortal();
+  if (!(await auth.checkPortal("staff"))) {
     return abortNavigation();
   }
 

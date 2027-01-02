@@ -1007,6 +1007,8 @@ bindWorkflow(
           :data="schedules.items"
           :total-records="schedules.total"
           :load-page="schedules.loadPage"
+          :report="schedules.report"
+          :report-filters="schedules.reportFilters"
           :loading="loading"
           :columns="scheduleColumns"
         >
@@ -1146,6 +1148,8 @@ bindWorkflow(
           :data="feeLines.items"
           :total-records="feeLines.total"
           :load-page="feeLines.loadPage"
+          :report="feeLines.report"
+          :report-filters="feeLines.reportFilters"
           :columns="[
             { accessorKey: 'definition', header: 'Definition' },
             { accessorKey: 'posting', header: 'Posting' },
@@ -1307,6 +1311,8 @@ bindWorkflow(
           :data="discounts.items"
           :total-records="discounts.total"
           :load-page="discounts.loadPage"
+          :report="discounts.report"
+          :report-filters="discounts.reportFilters"
           :columns="[
             { accessorKey: 'code', header: 'Discount' },
             { accessorKey: 'scope', header: 'Priority scope' },
@@ -1496,6 +1502,8 @@ bindWorkflow(
               :data="reviewLines.items"
               :total-records="reviewLines.total"
               :load-page="reviewLines.loadPage"
+              :report="reviewLines.report"
+              :report-filters="reviewLines.reportFilters"
               :columns="[
                 { accessorKey: 'lineNumber', header: 'Line item' },
                 { accessorKey: 'description', header: 'Invoice description' },

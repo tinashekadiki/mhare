@@ -35,6 +35,17 @@ class AdmissionsDetailedExportServiceTest {
   @Mock private AdmissionsPipelineReportRepository reportRepository;
 
   @Test
+  void preparedRegisterReadsTheRowsOnceForEveryFormat() throws Exception {
+    var query = AdmissionsPipelineReportQuery.empty();
+    when(reportRepository.findDetailedExportRows(query)).thenReturn(List.of(row("A123456")));
+    var prepared = service().prepare(query);
+    for (var format : AdmissionsDetailedExportFormat.values()) {
+      assertTrue(prepared.write(format).content().length > 100);
+    }
+    org.mockito.Mockito.verify(reportRepository).findDetailedExportRows(query);
+  }
+
+  @Test
   void export_shouldCreateAnExcelCompatibleCsvWithoutFormulaInjection() {
     AdmissionsPipelineReportQuery query = AdmissionsPipelineReportQuery.empty();
     when(reportRepository.findDetailedExportRows(query)).thenReturn(List.of(row("=A123456")));
@@ -109,8 +120,17 @@ class AdmissionsDetailedExportServiceTest {
             Optional.of(
                 (code, asAt, scope) ->
                     List.of(new Signatory("Checked by", "A. Example", "Registrar"))));
-    try (var pdf =
-        Loader.loadPDF(exporter.export(query, AdmissionsDetailedExportFormat.PDF).content())) {
+    var prepared = exporter.prepare(query);
+    try (var book =
+            new org.apache.poi.xssf.usermodel.XSSFWorkbook(
+                new java.io.ByteArrayInputStream(
+                    prepared.write(AdmissionsDetailedExportFormat.XLSX).content()));
+        var pdf = Loader.loadPDF(prepared.write(AdmissionsDetailedExportFormat.PDF).content())) {
+      var sheet = book.getSheetAt(0);
+      var signer = sheet.getRow(sheet.getLastRowNum());
+      assertEquals("Checked by", signer.getCell(0).toString());
+      assertEquals("A. Example", signer.getCell(1).toString());
+      assertEquals("Registrar", signer.getCell(2).toString());
       var reader = new PDFTextStripper();
       reader.setStartPage(pdf.getNumberOfPages());
       org.assertj.core.api.Assertions.assertThat(reader.getText(pdf))

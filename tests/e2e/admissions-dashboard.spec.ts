@@ -222,7 +222,7 @@ test.describe("University operational dashboards", () => {
     await expect(page.getByText("Operational pulse")).toHaveCount(0);
     await expect(page.getByText("Every count comes from its owning service")).toHaveCount(0);
     await expect(page.getByText("Owned service evidence")).toHaveCount(0);
-    await expect(page.getByText("University operations", { exact: true })).toHaveCount(1);
+    await expect(page.getByText("University operations", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Operations", exact: true })).toHaveCount(1);
     await expect(page.getByTestId(/^operations-module-/)).toHaveCount(11);
     await expect(page.getByRole("link", { name: /^Open .+ dashboard$/ })).toHaveCount(11);

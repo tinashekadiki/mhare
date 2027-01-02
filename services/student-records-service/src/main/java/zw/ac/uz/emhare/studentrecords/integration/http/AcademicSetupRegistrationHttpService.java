@@ -15,6 +15,16 @@ import zw.ac.uz.emhare.studentrecords.registration.AcademicRegistrationCatalogue
 @HttpExchange(accept = "application/json")
 public interface AcademicSetupRegistrationHttpService {
 
+  record ReportOption(UUID id, UUID parentId, String code, String name) {}
+
+  record Options(List<ReportOption> items) {}
+
+  @GetExchange("/api/academic/lookups/{resource}")
+  Options reportOptions(
+      @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
+      @org.springframework.web.bind.annotation.PathVariable("resource") String resource,
+      @RequestParam("ids") UUID id);
+
   @GetExchange("/api/academic/registration-catalogue")
   RegistrationCatalogue getRegistrationCatalogue(
       @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,

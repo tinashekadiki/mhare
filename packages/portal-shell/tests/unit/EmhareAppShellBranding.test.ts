@@ -3,6 +3,7 @@
 import { config, flushPromises, shallowMount } from "@vue/test-utils";
 import { computed, defineComponent, h, nextTick, onMounted, reactive, ref, watch } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import EmhareProductBrand from "../../components/brand/EmhareProductBrand.vue";
 import EmhareAppShell from "../../components/shell/EmhareAppShell.vue";
 import type { EmhareRecordNavigation } from "../../types/emhare-ui";
 
@@ -31,6 +32,38 @@ describe("EmhareAppShell institution branding", () => {
     vi.stubGlobal("useState", () => ref());
     vi.stubGlobal("navigateTo", vi.fn());
     vi.stubGlobal("useRoute", () => ({ path: "/operations", fullPath: "/operations" }));
+  });
+
+  it("shows both logos until the sidebar collapses to the emblem", async () => {
+    const collapsed = ref(false);
+    vi.stubGlobal("useEmhareAuth", () => ({
+      authenticated: ref(false),
+      loadUser: vi.fn(),
+      currentUserProfile: ref(null),
+    }));
+    const sidebar = defineComponent({
+      setup(_, { slots }) {
+        return () => h("header", slots.header?.({ collapsed: collapsed.value }));
+      },
+    });
+    const wrapper = shallowMount(EmhareAppShell, {
+      props: { requireAuthentication: false },
+      global: { stubs: { UDashboardSidebar: sidebar, EmhareProductBrand } },
+    });
+    try {
+      const logos = () => wrapper.findAll("header img").map((image) => image.attributes("src"));
+      expect(logos()).toEqual([
+        "/images/brand/emhare-wordmark-blue-gold.png",
+        "/images/brand/university-of-zimbabwe-logo.png",
+      ]);
+      expect(wrapper.text()).not.toContain("University operations");
+      collapsed.value = true;
+      await nextTick();
+      expect(logos()).toEqual(["/images/brand/emhare-emblem-blue.png"]);
+      expect(wrapper.get("header img").attributes("alt")).toBe("eMhare");
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it("applies and reacts to institution colours from the authenticated profile", async () => {
