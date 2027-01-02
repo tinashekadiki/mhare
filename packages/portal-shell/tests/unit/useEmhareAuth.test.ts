@@ -5,6 +5,8 @@ import type { User } from "oidc-client-ts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const oidc = vi.hoisted(() => ({
+  settings: { redirect_uri: "http://localhost:3002/auth/callback" },
+  readSigninResponseState: vi.fn(),
   currentUser: null as any,
   callbackUser: null as any,
   getUser: vi.fn(),
@@ -19,6 +21,9 @@ const oidc = vi.hoisted(() => ({
 }));
 
 vi.mock("oidc-client-ts", () => ({
+  OidcClient: vi.fn(function () {
+    return oidc;
+  }),
   UserManager: vi.fn(function () {
     return oidc;
   }),
@@ -76,11 +81,18 @@ describe("useEmhareAuth path-scoped sessions", () => {
     vi.resetModules();
     state.clear();
     vi.clearAllMocks();
+    oidc.signinCallback.mockReset();
+    oidc.readSigninResponseState.mockReset();
+    fetch.mockReset();
     (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL(
       "http://localhost:3002/student",
     );
     localStorage.clear();
     sessionStorage.clear();
+    oidc.settings.redirect_uri = "http://localhost:3002/auth/callback";
+    oidc.readSigninResponseState.mockImplementation(async () => ({
+      state: { redirect_uri: oidc.settings.redirect_uri, data: oidc.callbackUser.state },
+    }));
     oidc.currentUser = user();
     oidc.callbackUser = user();
     oidc.getUser.mockImplementation(async () => oidc.currentUser);
@@ -311,11 +323,65 @@ describe("useEmhareAuth path-scoped sessions", () => {
     }
   });
 
-  it("rejects a callback started before the browser signed out again", async () => {
+  it("resumes applicant password setup in another tab using the pending sign-in", async () => {
+    const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
+    const auth = useEmhareAuth();
+    const browser = window as unknown as { happyDOM: { setURL: (url: string) => void } };
+    browser.happyDOM.setURL("http://localhost:3001/");
+    oidc.settings.redirect_uri = "http://localhost:3001/auth/callback";
+    localStorage.setItem("emhare:explicitSignOut", "previous-logout");
+    await auth.signup("/applications/new");
+    oidc.callbackUser = user({ state: oidc.signinRedirect.mock.lastCall![0].state });
+    sessionStorage.clear();
+    browser.happyDOM.setURL(oidc.settings.redirect_uri + "?code=registration&state=pending");
+    fetch.mockResolvedValueOnce(profile({ portalAccess: "APPLICANT" }));
+
+    await expect(auth.handleCallback()).resolves.toBe("/applications/new");
+    expect(auth.authenticated.value).toBe(true);
+    expect(localStorage.getItem("emhare:explicitSignOut")).toBeNull();
+    expect(oidc.startSilentRenew).toHaveBeenCalledOnce();
+    expect(oidc.signinRedirect).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["unknown", null],
+    [
+      "stale",
+      {
+        redirect_uri: "http://localhost:3002/auth/callback",
+        data: { signOutMarker: "old-sign-out" },
+      },
+    ],
+    [
+      "other portal",
+      {
+        redirect_uri: "http://localhost:3001/auth/callback",
+        data: { signOutMarker: "new-sign-out" },
+      },
+    ],
+  ] as const)("blocks a %s callback before exchanging the code", async (_, pendingState) => {
     const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
     const auth = useEmhareAuth();
     localStorage.setItem("emhare:explicitSignOut", "new-sign-out");
-    sessionStorage.setItem("emhare:reauthentication", "new-sign-out");
+    if (pendingState) oidc.readSigninResponseState.mockResolvedValueOnce({ state: pendingState });
+    else
+      oidc.readSigninResponseState.mockRejectedValueOnce(
+        new Error("No matching state found in storage"),
+      );
+
+    await expect(auth.handleCallback()).resolves.toBe("/auth/signed-out?returnTo=%2Fstudent");
+    expect(oidc.signinCallback).not.toHaveBeenCalled();
+    expect(localStorage.getItem("emhare:explicitSignOut")).toBe("new-sign-out");
+  });
+
+  it("rejects a newer logout during the code exchange", async () => {
+    const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
+    const auth = useEmhareAuth();
+    localStorage.setItem("emhare:explicitSignOut", "old-sign-out");
+    oidc.signinCallback.mockImplementationOnce(async () => {
+      localStorage.setItem("emhare:explicitSignOut", "new-sign-out");
+      return oidc.callbackUser;
+    });
     oidc.callbackUser = user({ state: { returnTo: "/student", signOutMarker: "old-sign-out" } });
 
     await expect(auth.handleCallback()).resolves.toBe("/auth/signed-out?returnTo=%2Fstudent");

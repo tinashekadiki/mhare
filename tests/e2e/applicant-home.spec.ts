@@ -80,3 +80,73 @@ test("a failed application list shows the support reference returned by the edge
     page.getByText("Unable to load applications. Support reference support-home-503"),
   ).toBeVisible();
 });
+
+for (const newTab of [false, true]) {
+  test(`password setup returns a signed-out applicant to applications in ${newTab ? "a new tab" : "the original tab"}`, async ({
+    page,
+    context,
+  }) => {
+    const authorizationEndpoint = issuer + "/protocol/openid-connect/auth";
+    const tokenEndpoint = issuer + "/protocol/openid-connect/token";
+    await context.route(issuer + "/.well-known/openid-configuration", (route) =>
+      route.fulfill({
+        json: {
+          issuer,
+          authorization_endpoint: authorizationEndpoint,
+          token_endpoint: tokenEndpoint,
+        },
+      }),
+    );
+    await context.route(authorizationEndpoint + "?**", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<h1>Set password</h1>" }),
+    );
+    let exchanges = 0;
+    await context.route(tokenEndpoint, (route) => {
+      exchanges++;
+      const claims = {
+        sub: "applicant",
+        iss: issuer,
+        aud: clientId,
+        exp: Math.floor(Date.now() / 1000) + 300,
+      };
+      return route.fulfill({
+        json: {
+          id_token:
+            "fixture." + Buffer.from(JSON.stringify(claims)).toString("base64url") + ".fixture",
+          access_token: "applicant-fixture",
+          token_type: "Bearer",
+          expires_in: 300,
+        },
+      });
+    });
+    await context.route("**/api/core/me", (route) =>
+      route.fulfill({
+        json: {
+          user: { id: "applicant", displayName: "Applicant Example" },
+          portalAccess: "APPLICANT",
+          roleAssignments: [],
+        },
+      }),
+    );
+    await context.route("**/api/admissions/registers/my{Applications,Offers}?**", (route) =>
+      route.fulfill({ json: { items: [], totalElements: 0 } }),
+    );
+    await page.goto(applicantPortalUrl);
+    await page.evaluate(() => localStorage.setItem("emhare:explicitSignOut", "previous-logout"));
+    await page.reload();
+    await page.getByTestId("create-applicant-account").click();
+    await page.waitForURL(authorizationEndpoint + "?**");
+    const params = new URL(page.url()).searchParams;
+    expect(params.get("prompt")).toBe("create");
+    const callback = new URL(params.get("redirect_uri")!);
+    callback.searchParams.set("state", params.get("state")!);
+    callback.searchParams.set("code", "registration-fixture");
+    const returningPage = newTab ? await context.newPage() : page;
+    await returningPage.goto(callback.href);
+    await expect(returningPage.getByRole("link", { name: "Start application" })).toBeVisible();
+    expect(exchanges).toBe(1);
+    expect(
+      await returningPage.evaluate(() => localStorage.getItem("emhare:explicitSignOut")),
+    ).toBeNull();
+  });
+}

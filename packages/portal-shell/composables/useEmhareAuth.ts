@@ -58,7 +58,6 @@ const SELF_SERVICE_ROLE_CODES = new Set(["APPLICANT", "STUDENT"]);
 
 const RETURN_PATH_KEY = "emhare:returnTo";
 const SIGN_OUT_KEY = "emhare:explicitSignOut";
-const REAUTHENTICATION_KEY = "emhare:reauthentication";
 
 let authUserManager: Promise<UserManager> | undefined;
 let sessionRenewal: Promise<User | null> | undefined;
@@ -90,6 +89,22 @@ function httpStatus(error: unknown) {
 
 function isAlreadyCompletedCallback(error: unknown) {
   return error instanceof Error && error.message.includes("No matching state found in storage");
+}
+
+// A password or verification link may finish in another tab. Read the original
+// OIDC request without consuming it; signinCallback still validates the exchange.
+async function matchesPendingSignIn(manager: UserManager, signOutMarker: string) {
+  const { OidcClient } = await import("oidc-client-ts");
+  const client = new OidcClient(manager.settings, manager.metadataService);
+  try {
+    const { state } = await client.readSigninResponseState(window.location.href);
+    const data = state.data as { signOutMarker?: string } | undefined;
+    return (
+      state.redirect_uri === manager.settings.redirect_uri && data?.signOutMarker === signOutMarker
+    );
+  } catch {
+    return false;
+  }
 }
 
 async function completeSignInCallback(manager: UserManager): Promise<User | null> {
@@ -353,7 +368,6 @@ export function useEmhareAuth() {
         if (redirectMethod) args.redirectMethod = redirectMethod;
         if (intent === "create") args.prompt = "create";
         if (signOutMarker) {
-          sessionStorage.setItem(REAUTHENTICATION_KEY, signOutMarker);
           args.state = { returnTo: targetPath, signOutMarker };
           if (intent === "login") args.prompt = "login";
         }
@@ -384,7 +398,6 @@ export function useEmhareAuth() {
     localStorage.setItem(SIGN_OUT_KEY, crypto.randomUUID());
     localStorage.removeItem(RETURN_PATH_KEY);
     sessionStorage.removeItem(RETURN_PATH_KEY);
-    sessionStorage.removeItem(REAUTHENTICATION_KEY);
     const idToken = oidcUser.value?.id_token;
     clearSessionState();
     const manager = await userManager();
@@ -425,12 +438,12 @@ export function useEmhareAuth() {
       return "/";
     }
     const signOutMarker = localStorage.getItem(SIGN_OUT_KEY);
-    if (signOutMarker && sessionStorage.getItem(REAUTHENTICATION_KEY) !== signOutMarker) {
-      return signedOutPath();
-    }
     loading.value = true;
     try {
       const manager = await userManager();
+      if (signOutMarker && !(await matchesPendingSignIn(manager, signOutMarker))) {
+        return signedOutPath();
+      }
       const user = await completeSignInCallback(manager);
       const latestSignOutMarker = localStorage.getItem(SIGN_OUT_KEY);
       const callbackState = user?.state as
@@ -444,7 +457,6 @@ export function useEmhareAuth() {
           return signedOutPath();
         }
         localStorage.removeItem(SIGN_OUT_KEY);
-        sessionStorage.removeItem(REAUTHENTICATION_KEY);
         manager.startSilentRenew();
       }
       oidcUser.value = user;
