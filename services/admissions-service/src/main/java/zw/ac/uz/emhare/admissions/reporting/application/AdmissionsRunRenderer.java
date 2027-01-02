@@ -44,6 +44,10 @@ public class AdmissionsRunRenderer {
     this.identity = identity;
   }
 
+  private static java.time.LocalDate date(Map<String, String> parameters, String key) {
+    return parameters.containsKey(key) ? java.time.LocalDate.parse(parameters.get(key)) : null;
+  }
+
   private static UUID id(Map<String, String> parameters, String key) {
     return parameters.containsKey(key) ? UUID.fromString(parameters.get(key)) : null;
   }
@@ -72,9 +76,10 @@ public class AdmissionsRunRenderer {
               : outcomes.prepare(profile, parameters);
     } else {
       var register = code.equals("detailed") || code.equals("APPLICANT_REGISTERS");
-      if (!register
-          && (parameters.containsKey("academicUnitId")
-              || parameters.containsKey("applicationStatus")))
+      var payments = code.equals(AdmissionsReportCode.PAYMENTS_RECEIVED.name());
+      if (!register && parameters.containsKey("applicationStatus")
+          || !register && !payments && parameters.containsKey("academicUnitId")
+          || !payments && (parameters.containsKey("paidFrom") || parameters.containsKey("paidTo")))
         throw new IllegalArgumentException("Invalid filters");
       var query =
           AdmissionsPipelineReportQuery.of(
@@ -87,7 +92,8 @@ public class AdmissionsRunRenderer {
                   units.scope(id(parameters, "academicUnitId")),
                   parameters.containsKey("applicationStatus")
                       ? ApplicationStatus.valueOf(parameters.get("applicationStatus"))
-                      : null);
+                      : null)
+              .paidBetween(date(parameters, "paidFrom"), date(parameters, "paidTo"));
       if (code.equals("detailed")) writer = registers.prepare(query);
       else {
         var family = AdmissionsReportCode.valueOf(code);

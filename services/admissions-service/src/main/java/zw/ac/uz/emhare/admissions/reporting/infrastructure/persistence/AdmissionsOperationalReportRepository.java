@@ -229,6 +229,108 @@ SELECT application_record.id AS application_id,
             result -> consume.accept(mapMovement(result, 0)));
   }
 
+  /**
+   * Application fee payments Finance has confirmed, newest first. Academic unit and Programme
+   * filters follow the 1st choice, so each payment is attributed once.
+   */
+  public void findPayments(
+      AdmissionsPipelineReportQuery query,
+      java.util.function.Consumer<AdmissionsPaymentReceivedRow> consume,
+      int previewLimit) {
+    StringBuilder sql =
+        new StringBuilder(
+            """
+SELECT payment.id AS payment_id,
+       payment.reference,
+       payment.paid_at,
+       payment.amount_due,
+       payment.currency_code,
+       payment.base_amount_due,
+       payment.base_currency_code,
+       application_record.id AS application_id,
+       application_record.application_number,
+       TRIM(CONCAT_WS(' ', applicant.first_name,
+            NULLIF(TRIM(applicant.middle_names), ''), applicant.last_name)) AS applicant_name,
+       application_record.intake_code,
+       application_type.code AS application_type_code,
+       applicant.applicant_category_code,
+       applicant.gender_code,
+       first_choice.programme_code,
+       first_choice.programme_name,
+       first_choice.owning_academic_unit_name
+  FROM application_payment_references payment
+  JOIN applications application_record ON application_record.id = payment.application_id
+  JOIN applicants applicant ON applicant.id = application_record.applicant_id
+  JOIN application_types application_type
+    ON application_type.id = application_record.application_type_id
+  LEFT JOIN application_programme_choices first_choice
+    ON first_choice.application_id = application_record.id
+   AND first_choice.choice_rank = 1
+   AND first_choice.deleted_at IS NULL
+ WHERE payment.deleted_at IS NULL
+   AND payment.status = 'PAID'
+   AND payment.paid_at IS NOT NULL
+   AND application_record.deleted_at IS NULL
+""");
+    List<Object> arguments = new ArrayList<>();
+    appendUuid(sql, arguments, "application_record.intake_id", query.intakeId());
+    appendUuid(sql, arguments, "application_record.application_type_id", query.applicationTypeId());
+    appendText(sql, arguments, "applicant.applicant_category_code", query.categoryCode());
+    appendText(sql, arguments, "applicant.gender_code", query.genderCode());
+    appendUuid(sql, arguments, "first_choice.programme_id", query.programmeId());
+    if (query.academicUnit() != null) {
+      sql.append(" AND first_choice.owning_academic_unit_id IN (")
+          .append(
+              String.join(
+                  ",", java.util.Collections.nCopies(query.academicUnit().ids().size(), "?")))
+          .append(")");
+      arguments.addAll(query.academicUnit().ids());
+    }
+    if (query.paidFrom() != null) {
+      sql.append(" AND (payment.paid_at AT TIME ZONE 'Africa/Harare')::date >= ?");
+      arguments.add(java.sql.Date.valueOf(query.paidFrom()));
+    }
+    if (query.paidTo() != null) {
+      sql.append(" AND (payment.paid_at AT TIME ZONE 'Africa/Harare')::date <= ?");
+      arguments.add(java.sql.Date.valueOf(query.paidTo()));
+    }
+    sql.append(" ORDER BY payment.paid_at DESC, application_record.application_number, payment.id");
+    if (previewLimit > 0) sql.append(" limit 101");
+    jdbcTemplate.query(
+        sql.toString(),
+        statement -> {
+          statement.setFetchSize(100);
+          for (int i = 0; i < arguments.size(); i++) statement.setObject(i + 1, arguments.get(i));
+        },
+        (org.springframework.jdbc.core.RowCallbackHandler)
+            result ->
+                consume.accept(
+                    new AdmissionsPaymentReceivedRow(
+                        uuid(result, "payment_id"),
+                        result.getString("reference"),
+                        result.getTimestamp("paid_at").toInstant(),
+                        result.getBigDecimal("amount_due"),
+                        result.getString("currency_code"),
+                        result.getBigDecimal("base_amount_due"),
+                        result.getString("base_currency_code"),
+                        uuid(result, "application_id"),
+                        result.getString("application_number"),
+                        result.getString("applicant_name"),
+                        result.getString("intake_code"),
+                        result.getString("application_type_code"),
+                        result.getString("applicant_category_code"),
+                        result.getString("gender_code"),
+                        result.getString("programme_code"),
+                        result.getString("programme_name"),
+                        result.getString("owning_academic_unit_name"))));
+  }
+
+  public List<AdmissionsPaymentReceivedRow> findPayments(AdmissionsPipelineReportQuery query) {
+    var rows = new ArrayList<AdmissionsPaymentReceivedRow>();
+    findPayments(query, rows::add, 0);
+    return rows;
+  }
+
   private static AdmissionsOperationalReportRow mapRow(ResultSet resultSet, int rowNumber)
       throws SQLException {
     return new AdmissionsOperationalReportRow(

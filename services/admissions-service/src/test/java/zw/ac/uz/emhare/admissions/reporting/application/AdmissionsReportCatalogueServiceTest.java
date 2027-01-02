@@ -26,7 +26,8 @@ class AdmissionsReportCatalogueServiceTest {
             AdmissionsReportCode.SELECTION_SCHEDULES,
             AdmissionsReportCode.INTAKE_MOVEMENTS,
             AdmissionsReportCode.ADMISSIONS_ANALYSIS,
-            AdmissionsReportCode.OFFER_LETTERS);
+            AdmissionsReportCode.OFFER_LETTERS,
+            AdmissionsReportCode.PAYMENTS_RECEIVED);
     assertThat(reports)
         .allSatisfy(report -> assertThat(report.formats()).contains("CSV", "XLSX", "PDF"));
     assertThat(reports.get(7).formats()).doesNotContain("EMAIL");

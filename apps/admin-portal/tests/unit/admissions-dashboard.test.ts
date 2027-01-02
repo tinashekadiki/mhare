@@ -229,7 +229,7 @@ describe("Admissions operational dashboard", () => {
       "max-w-none",
     );
     expect(wrapper.text()).toContain("24");
-    expect(wrapper.text()).toContain("22 distinct people");
+    expect(wrapper.text()).toContain("Counted by 1st choice");
     expect(wrapper.text()).toContain("Payment attention");
     expect(wrapper.text()).toContain("Verification");
     expect(wrapper.text()).not.toContain("Eligibility processing");

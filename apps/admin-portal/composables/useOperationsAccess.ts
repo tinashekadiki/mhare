@@ -101,6 +101,7 @@ const pageAccessByNavigationPath: Record<string, PageAccessRule> = {
       "ADMISSIONS_REPORT_INTAKE_MOVEMENTS_READ",
       "ADMISSIONS_REPORT_ADMISSIONS_ANALYSIS_READ",
       "ADMISSIONS_REPORT_OFFER_LETTERS_READ",
+      "ADMISSIONS_REPORT_PAYMENTS_RECEIVED_READ",
     ],
   },
   // Finance pages need the permissions behind the data they load (ADR-0023). A system

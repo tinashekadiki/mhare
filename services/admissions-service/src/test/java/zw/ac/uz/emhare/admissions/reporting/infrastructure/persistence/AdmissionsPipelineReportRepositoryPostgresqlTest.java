@@ -65,6 +65,7 @@ class AdmissionsPipelineReportRepositoryPostgresqlTest {
     jdbcTemplate = new JdbcTemplate(dataSource);
     jdbcTemplate.update("DELETE FROM applications_aud");
     jdbcTemplate.update("DELETE FROM revinfo");
+    jdbcTemplate.update("DELETE FROM application_payment_references");
     jdbcTemplate.update("DELETE FROM application_programme_choices");
     jdbcTemplate.update("DELETE FROM applicant_school_attendance");
     jdbcTemplate.update("DELETE FROM applications");
@@ -109,6 +110,14 @@ class AdmissionsPipelineReportRepositoryPostgresqlTest {
         repository.dashboard(AdmissionsPipelineReportQuery.empty(), java.time.Instant.EPOCH);
     assertEquals(2, dashboard.totalApplications());
     assertEquals(2, dashboard.totalApplicants());
+    // ADR-0037: Computer Science is a 1st choice once, so it has one applicant.
+    assertEquals(
+        1,
+        dashboard.programmeStatistics().stream()
+            .filter(statistic -> statistic.programmeId().equals(computerScienceProgrammeId))
+            .findFirst()
+            .orElseThrow()
+            .applicants());
     assertEquals(2, dashboard.programmeStatistics().getFirst().choices());
     assertEquals(2, dashboard.intakeStatistics().getFirst().applications());
     assertEquals(2, dashboard.rankedChoiceCounts().size());
@@ -419,6 +428,90 @@ UPDATE applications
     assertEquals("ACCEPTED", movement.applicationStatus());
     assertEquals(actor, movement.changedByUserId());
     assertEquals("Approved intake movement", movement.reason());
+  }
+
+  private void insertPayment(
+      UUID applicationId, String status, String paidAt, String amount, String currency) {
+    jdbcTemplate.update(
+        """
+INSERT INTO application_payment_references (
+    id, application_id, reference, amount_due, currency_code, base_amount_due, status,
+    required_for_submission, created_at, updated_at, version, rating_status, paid_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, true, now(), now(), 0, 'RATED', ?::timestamptz)
+""",
+        UUID.randomUUID(),
+        applicationId,
+        "PAY-" + applicationId.toString().substring(0, 8),
+        new java.math.BigDecimal(amount),
+        currency,
+        new java.math.BigDecimal(amount),
+        status,
+        paidAt);
+  }
+
+  @Test
+  void paymentsReceivedListsOnlyPaidReferencesWithinHarareDatesAndFirstChoiceScope() {
+    var type =
+        jdbcTemplate.queryForObject(
+            "select id from application_types where code='UNDERGRAD'", UUID.class);
+    var intake = UUID.randomUUID();
+    var law = UUID.randomUUID();
+    var computing = UUID.randomUUID();
+    var lawApplicant =
+        insertApplication(insertApplicant("LOCAL", "FEMALE", "Rudo"), type, intake, "PAY1");
+    insertChoice(lawApplicant, law, 1, "LAW", "Law");
+    insertChoice(lawApplicant, computing, 2, "HCS", "Computing");
+    // 22:30 UTC on 31 July is 00:30 on 1 August in Harare.
+    insertPayment(lawApplicant, "PAID", "2026-07-31T22:30:00Z", "20.00", "USD");
+    var computingApplicant =
+        insertApplication(insertApplicant("LOCAL", "MALE", "Tapiwa"), type, intake, "PAY2");
+    insertChoice(computingApplicant, computing, 1, "HCS", "Computing");
+    insertPayment(computingApplicant, "PAID", "2026-08-05T08:00:00Z", "400.00", "ZWG");
+    var pending =
+        insertApplication(insertApplicant("LOCAL", "MALE", "Nyasha"), type, intake, "PAY3");
+    insertPayment(pending, "PENDING", null, "20.00", "USD");
+
+    var all = operationalRepository.findPayments(AdmissionsPipelineReportQuery.empty());
+    assertEquals(2, all.size());
+    assertEquals("ZWG", all.getFirst().currencyCode());
+    assertEquals("Rudo Applicant", all.get(1).applicantName());
+    assertEquals("LAW", all.get(1).programmeCode());
+
+    var firstOfAugust =
+        AdmissionsPipelineReportQuery.empty()
+            .paidBetween(java.time.LocalDate.of(2026, 8, 1), java.time.LocalDate.of(2026, 8, 1));
+    assertEquals(
+        List.of("LAW"),
+        operationalRepository.findPayments(firstOfAugust).stream()
+            .map(AdmissionsPaymentReceivedRow::programmeCode)
+            .toList());
+    // Computing is only Rudo's 2nd choice, so only Tapiwa's payment is attributed to it.
+    assertEquals(
+        List.of("HCS"),
+        operationalRepository
+            .findPayments(AdmissionsPipelineReportQuery.of(intake, computing, type, null, null))
+            .stream()
+            .map(AdmissionsPaymentReceivedRow::programmeCode)
+            .toList());
+    assertEquals(
+        1,
+        operationalRepository
+            .findPayments(AdmissionsPipelineReportQuery.of(null, null, null, "LOCAL", "female"))
+            .size());
+
+    var service =
+        new AdmissionsOperationalReportService(
+            operationalRepository, new AdmissionsReportCatalogueService(), null, Clock.systemUTC());
+    var report =
+        service.generate(
+            AdmissionsReportCode.PAYMENTS_RECEIVED, AdmissionsPipelineReportQuery.empty());
+    assertEquals(
+        "USD 20.00 · ZWG 400.00",
+        report.metrics().stream()
+            .filter(metric -> metric.label().equals("Total received"))
+            .findFirst()
+            .orElseThrow()
+            .value());
   }
 
   private UUID insertApplicant(String categoryCode, String genderCode, String namePrefix) {

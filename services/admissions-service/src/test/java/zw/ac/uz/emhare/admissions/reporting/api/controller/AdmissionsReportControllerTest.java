@@ -200,7 +200,7 @@ class AdmissionsReportControllerTest {
     assertEquals(
         job,
         controller
-            .start(reader, code, null, null, null, " local ", null, null, " female ")
+            .start(reader, code, null, null, null, " local ", null, null, " female ", null, null)
             .getBody());
     assertEquals(
         job,
@@ -214,17 +214,37 @@ class AdmissionsReportControllerTest {
     var status = zw.ac.uz.emhare.admissions.domain.model.ApplicationStatus.SUBMITTED;
     when(pipelineReportService.unitScope(idUnit)).thenReturn(scope);
     var register = AdmissionsReportCode.APPLICANT_REGISTERS;
-    controller.start(reader, register, null, null, null, "local", idUnit, status, "female");
+    controller.start(
+        reader, register, null, null, null, "local", idUnit, status, "female", null, null);
     verify(jobs).prepare("owner", register, query.forRegister(scope, status));
     controller.detailedExport(reader, null, null, null, "local", "female", idUnit, status, "pdf");
     verify(jobs)
         .detailed("owner", query.forRegister(scope, status), AdmissionsDetailedExportFormat.PDF);
     org.junit.jupiter.api.Assertions.assertThrows(
         IllegalArgumentException.class,
-        () -> controller.start(reader, code, null, null, null, null, idUnit, null, null));
+        () ->
+            controller.start(reader, code, null, null, null, null, idUnit, null, null, null, null));
     org.junit.jupiter.api.Assertions.assertThrows(
         IllegalArgumentException.class,
-        () -> controller.start(reader, code, null, null, null, null, null, status, null));
+        () ->
+            controller.start(reader, code, null, null, null, null, null, status, null, null, null));
+    var from = java.time.LocalDate.of(2027, 1, 1);
+    var to = java.time.LocalDate.of(2027, 1, 31);
+    org.junit.jupiter.api.Assertions.assertThrows(
+        IllegalArgumentException.class,
+        () -> controller.start(reader, code, null, null, null, null, null, null, null, from, null));
+    var payments = AdmissionsReportCode.PAYMENTS_RECEIVED;
+    controller.start(reader, payments, null, null, null, "local", idUnit, null, "female", from, to);
+    verify(jobs).prepare("owner", payments, query.forRegister(scope, null).paidBetween(from, to));
+    org.junit.jupiter.api.Assertions.assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            controller.start(
+                reader, payments, null, null, null, null, null, status, null, null, null));
+    org.junit.jupiter.api.Assertions.assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            controller.start(reader, payments, null, null, null, null, null, null, null, to, from));
     assertEquals(job, controller.export(reader, code, id, "pdf").getBody());
     assertEquals(job, controller.status(reader, code, id).getBody());
     var preview = new Job(id, "SUCCEEDED", "RUN", null, query);

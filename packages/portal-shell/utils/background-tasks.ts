@@ -23,6 +23,7 @@ const summaryPermissions = [
   "INTAKE_MOVEMENTS",
   "ADMISSIONS_ANALYSIS",
   "OFFER_LETTERS",
+  "PAYMENTS_RECEIVED",
 ].map((code) => "ADMISSIONS_REPORT_" + code + "_READ");
 export const taskSources = {
   imports: {

@@ -91,7 +91,17 @@ public class AdmissionsReportCatalogueService {
               List.of("SCREEN", "CSV", "XLSX", "PDF"),
               "Offer publication",
               "Email delivery",
-              "Applicant responses"));
+              "Applicant responses"),
+          report(
+              AdmissionsReportCode.PAYMENTS_RECEIVED,
+              "Payments received",
+              "Application fee payments received",
+              "Application fee payments confirmed by Finance, filtered by paid date, intake, route,"
+                  + " 1st-choice academic unit and Programme, category and gender.",
+              List.of("SCREEN", "CSV", "XLSX", "PDF"),
+              "Payments by paid date",
+              "Totals by currency",
+              "1st-choice Programme attribution"));
 
   public List<AdmissionsReportDefinition> catalogue() {
     return CATALOGUE;

@@ -25,6 +25,8 @@ final class AdmissionsReportFilters {
     add(fields, repository, "applicationTypes", "Route", scope.applicationTypeId());
     if (scope.categoryCode() != null) fields.add(new Field("Category", scope.categoryCode()));
     if (scope.genderCode() != null) fields.add(new Field("Gender", scope.genderCode()));
+    if (scope.paidFrom() != null) fields.add(new Field("Paid from", scope.paidFrom().toString()));
+    if (scope.paidTo() != null) fields.add(new Field("Paid to", scope.paidTo().toString()));
     return fields;
   }
 

@@ -2,6 +2,8 @@
 
 Author: Tinashe K
 
+Editors: Tinashe D
+
 This folder records the architecture decisions for the new eMhare before implementation starts. These ADRs are binding for the first code phase unless a later ADR supersedes them.
 
 ## Index
@@ -44,9 +46,16 @@ This folder records the architecture decisions for the new eMhare before impleme
 | [ADR-0034](0034-admissions-programme-assignment.md)                       | Admissions programme assignment                                   | Amended by ADR-0035            |
 | [ADR-0035](0035-concurrent-faculty-selection-and-rejection-reversal.md)   | Concurrent faculty selection and rejection reversal               | Accepted                       |
 | [ADR-0036](0036-exclusive-portal-access.md) | Exclusive portal access and further studies | Accepted |
+| [ADR-0037](0037-first-choice-applicant-counts-and-payments-received-report.md) | First-choice applicant counts and payments received report | Accepted |
 
 ## Rules
 
 - Do not start implementation that conflicts with an accepted ADR.
 - If an implementation need conflicts with an ADR, write a new ADR that supersedes the old one before changing code.
 - Enhancements must preserve the extracted legacy-baseline requirements unless an ADR explicitly supersedes a requirement with a replacement and rationale.
+
+## Revision history
+
+| Version | Date       | Changed by | Changes                          |
+| ------- | ---------- | ---------- | -------------------------------- |
+| 1.1     | 2027-01-01 | Tinashe D  | Indexed ADR-0035 and ADR-0037.   |

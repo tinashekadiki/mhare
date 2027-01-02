@@ -71,7 +71,8 @@ public class AdmissionsReportController {
         "ADMISSIONS_REPORT_SELECTION_SCHEDULES_READ",
         "ADMISSIONS_REPORT_INTAKE_MOVEMENTS_READ",
         "ADMISSIONS_REPORT_ADMISSIONS_ANALYSIS_READ",
-        "ADMISSIONS_REPORT_OFFER_LETTERS_READ"
+        "ADMISSIONS_REPORT_OFFER_LETTERS_READ",
+        "ADMISSIONS_REPORT_PAYMENTS_RECEIVED_READ"
       })
   @GetMapping("/jobs")
   public ResponseEntity<AdmissionsReportSnapshots.TaskPage> history(
@@ -114,7 +115,8 @@ public class AdmissionsReportController {
     "ADMISSIONS_REPORT_SELECTION_SCHEDULES_READ",
     "ADMISSIONS_REPORT_INTAKE_MOVEMENTS_READ",
     "ADMISSIONS_REPORT_ADMISSIONS_ANALYSIS_READ",
-    "ADMISSIONS_REPORT_OFFER_LETTERS_READ"
+    "ADMISSIONS_REPORT_OFFER_LETTERS_READ",
+    "ADMISSIONS_REPORT_PAYMENTS_RECEIVED_READ"
   })
   @GetMapping("/catalogue")
   public List<AdmissionsReportDefinition> catalogue(Authentication authentication) {
@@ -131,7 +133,8 @@ public class AdmissionsReportController {
     "ADMISSIONS_REPORT_SELECTION_SCHEDULES_READ",
     "ADMISSIONS_REPORT_INTAKE_MOVEMENTS_READ",
     "ADMISSIONS_REPORT_ADMISSIONS_ANALYSIS_READ",
-    "ADMISSIONS_REPORT_OFFER_LETTERS_READ"
+    "ADMISSIONS_REPORT_OFFER_LETTERS_READ",
+    "ADMISSIONS_REPORT_PAYMENTS_RECEIVED_READ"
   })
   @PostMapping("/{reportCode}/jobs")
   public ResponseEntity<Job> start(
@@ -144,10 +147,19 @@ public class AdmissionsReportController {
       @RequestParam(name = "academicUnitId", required = false) UUID academicUnitId,
       @RequestParam(name = "applicationStatus", required = false)
           ApplicationStatus applicationStatus,
-      @RequestParam(name = "genderCode", required = false) @Size(max = 30) String genderCode) {
+      @RequestParam(name = "genderCode", required = false) @Size(max = 30) String genderCode,
+      @RequestParam(name = "paidFrom", required = false) java.time.LocalDate paidFrom,
+      @RequestParam(name = "paidTo", required = false) java.time.LocalDate paidTo) {
+    boolean payments = reportCode == AdmissionsReportCode.PAYMENTS_RECEIVED;
+    if (reportCode != AdmissionsReportCode.APPLICANT_REGISTERS && applicationStatus != null)
+      throw new IllegalArgumentException("The status filter requires the applicant register.");
     if (reportCode != AdmissionsReportCode.APPLICANT_REGISTERS
-        && (academicUnitId != null || applicationStatus != null))
-      throw new IllegalArgumentException("Unit and status filters require the applicant register.");
+        && !payments
+        && academicUnitId != null)
+      throw new IllegalArgumentException(
+          "The unit filter requires the applicant register or payments received report.");
+    if (!payments && (paidFrom != null || paidTo != null))
+      throw new IllegalArgumentException("Paid dates require the payments received report.");
     return ResponseEntity.accepted()
         .cacheControl(CacheControl.noStore())
         .body(
@@ -156,8 +168,8 @@ public class AdmissionsReportController {
                 reportCode,
                 AdmissionsPipelineReportQuery.of(
                         intakeId, programmeId, applicationTypeId, categoryCode, genderCode)
-                    .forRegister(
-                        pipelineReportService.unitScope(academicUnitId), applicationStatus)));
+                    .forRegister(pipelineReportService.unitScope(academicUnitId), applicationStatus)
+                    .paidBetween(paidFrom, paidTo)));
   }
 
   @PreAuthorize("@admissionsReportCatalogueService.canRead(authentication, #reportCode)")
@@ -171,7 +183,8 @@ public class AdmissionsReportController {
     "ADMISSIONS_REPORT_SELECTION_SCHEDULES_READ",
     "ADMISSIONS_REPORT_INTAKE_MOVEMENTS_READ",
     "ADMISSIONS_REPORT_ADMISSIONS_ANALYSIS_READ",
-    "ADMISSIONS_REPORT_OFFER_LETTERS_READ"
+    "ADMISSIONS_REPORT_OFFER_LETTERS_READ",
+    "ADMISSIONS_REPORT_PAYMENTS_RECEIVED_READ"
   })
   @GetMapping("/{reportCode}/jobs/{id}")
   public ResponseEntity<Job> status(
@@ -191,7 +204,8 @@ public class AdmissionsReportController {
     "ADMISSIONS_REPORT_SELECTION_SCHEDULES_READ",
     "ADMISSIONS_REPORT_INTAKE_MOVEMENTS_READ",
     "ADMISSIONS_REPORT_ADMISSIONS_ANALYSIS_READ",
-    "ADMISSIONS_REPORT_OFFER_LETTERS_READ"
+    "ADMISSIONS_REPORT_OFFER_LETTERS_READ",
+    "ADMISSIONS_REPORT_PAYMENTS_RECEIVED_READ"
   })
   @GetMapping("/{reportCode}/jobs/{id}/page")
   public ResponseEntity<AdmissionsOperationalReport.Results> page(
@@ -218,6 +232,7 @@ public class AdmissionsReportController {
     "ADMISSIONS_REPORT_INTAKE_MOVEMENTS_READ",
     "ADMISSIONS_REPORT_ADMISSIONS_ANALYSIS_READ",
     "ADMISSIONS_REPORT_OFFER_LETTERS_READ",
+    "ADMISSIONS_REPORT_PAYMENTS_RECEIVED_READ",
     "ADMISSIONS_REPORT_EXPORT"
   })
   @PostMapping("/{reportCode}/jobs/{id}/exports")
@@ -247,6 +262,7 @@ public class AdmissionsReportController {
     "ADMISSIONS_REPORT_INTAKE_MOVEMENTS_READ",
     "ADMISSIONS_REPORT_ADMISSIONS_ANALYSIS_READ",
     "ADMISSIONS_REPORT_OFFER_LETTERS_READ",
+    "ADMISSIONS_REPORT_PAYMENTS_RECEIVED_READ",
     "ADMISSIONS_REPORT_EXPORT"
   })
   @GetMapping("/{reportCode}/jobs/{id}/file")
@@ -272,7 +288,8 @@ public class AdmissionsReportController {
     "ADMISSIONS_REPORT_SELECTION_SCHEDULES_READ",
     "ADMISSIONS_REPORT_INTAKE_MOVEMENTS_READ",
     "ADMISSIONS_REPORT_ADMISSIONS_ANALYSIS_READ",
-    "ADMISSIONS_REPORT_OFFER_LETTERS_READ"
+    "ADMISSIONS_REPORT_OFFER_LETTERS_READ",
+    "ADMISSIONS_REPORT_PAYMENTS_RECEIVED_READ"
   })
   @GetMapping("/lookups/{resource}")
   public zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence

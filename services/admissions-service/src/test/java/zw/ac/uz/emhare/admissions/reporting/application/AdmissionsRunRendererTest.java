@@ -89,10 +89,37 @@ class AdmissionsRunRendererTest {
     verify(registers).prepare(any());
     verify(selection).prepare(profile, Map.of());
     verify(outcomes).prepare(profile, Map.of());
-    for (var key : List.of("applicationStatus", "academicUnitId"))
+    for (var key : List.of("applicationStatus", "academicUnitId", "paidFrom", "paidTo"))
       assertThatThrownBy(
               () ->
                   renderer.render(id, actor, "APPLICATION_DEMAND", Map.of(key, "invalid"), i -> {}))
           .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () ->
+                renderer.render(
+                    id, actor, "PAYMENTS_RECEIVED", Map.of("applicationStatus", "PAID"), i -> {}))
+        .isInstanceOf(IllegalArgumentException.class);
+    var unit = UUID.randomUUID();
+    var scope =
+        new AdmissionsPipelineReportQuery.AcademicUnitScope(
+            List.of(unit), false, "Science", List.of(unit));
+    when(units.scope(unit)).thenReturn(scope);
+    when(snapshots.page(eq(id), eq("reviewer"), any(), any())).thenReturn(first, last);
+    renderer.render(
+        id,
+        actor,
+        "PAYMENTS_RECEIVED",
+        Map.of("academicUnitId", unit.toString(), "paidFrom", "2027-01-01", "paidTo", "2027-01-31"),
+        i -> {});
+    verify(reports)
+        .prepare(
+            eq(AdmissionsReportCode.PAYMENTS_RECEIVED),
+            eq(
+                AdmissionsPipelineReportQuery.empty()
+                    .forRegister(scope, null)
+                    .paidBetween(
+                        java.time.LocalDate.of(2027, 1, 1), java.time.LocalDate.of(2027, 1, 31))),
+            eq(snapshots),
+            eq(id));
   }
 }

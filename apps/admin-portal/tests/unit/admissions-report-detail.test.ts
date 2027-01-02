@@ -174,6 +174,28 @@ describe("Admissions operational report page", () => {
     expect(vm.reportQueryParameters().toString()).toBe("");
     view.unmount();
   });
+  it("sends paid dates and the 1st-choice unit for payments received", async () => {
+    const view = await open("payments-received"),
+      vm = view.vm as any;
+    expect(view.find('[aria-label="Application status"]').exists()).toBe(false);
+    vm.selectUnit(0, { id: "science", hasChildren: false });
+    vm.setDateFilter("paidFrom", "2027-01-10");
+    vm.setDateFilter("paidTo", "2027-01-01");
+    await vm.generateReport();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(vm.errorMessage).toBe("The paid-to date must be on or after the paid-from date.");
+    vm.setDateFilter("paidTo", "2027-01-31");
+    expect(vm.dateFilter("paidTo")).toBe("2027-01-31");
+    await vm.generateReport();
+    expect(request).toHaveBeenLastCalledWith("/api/admissions/reports/runs/PAYMENTS_RECEIVED", {
+      method: "POST",
+      retry: 0,
+      body: { paidFrom: "2027-01-10", paidTo: "2027-01-31", academicUnitId: "science" },
+    });
+    vm.setDateFilter("paidFrom", "");
+    expect(vm.dateFilter("paidFrom")).toBe("");
+    view.unmount();
+  });
   it("retains read-only summary pagination and charts without an export route", async () => {
     vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => false }));
     const view = await open(),

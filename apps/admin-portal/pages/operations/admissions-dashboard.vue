@@ -424,7 +424,7 @@ function generatedAtLabel(value: string | undefined) {
                 data-testid="admissions-total-applicants"
                 label="Applicants"
                 :value="report.totalApplicants"
-                :hint="`${report.totalApplicants} distinct people`"
+                :hint="`Counted by 1st choice`"
                 icon="i-lucide-users"
                 tone="info"
               />

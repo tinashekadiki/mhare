@@ -21,6 +21,7 @@ const reportIcons: Record<ReportCode, string> = {
   INTAKE_MOVEMENTS: "i-lucide-arrow-left-right",
   ADMISSIONS_ANALYSIS: "i-lucide-chart-spline",
   OFFER_LETTERS: "i-lucide-mails",
+  PAYMENTS_RECEIVED: "i-lucide-receipt",
 };
 
 const formatLabels: Record<string, string> = {

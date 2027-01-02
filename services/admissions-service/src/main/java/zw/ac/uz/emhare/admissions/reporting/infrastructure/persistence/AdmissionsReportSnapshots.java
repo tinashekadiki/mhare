@@ -254,6 +254,44 @@ public class AdmissionsReportSnapshots {
         });
   }
 
+  /** Sums one amount column of a payments snapshot per currency (1-based cell positions). */
+  private String currencyTotals(UUID id, int amount, int currency) {
+    var totals = new java.util.TreeMap<String, java.math.BigDecimal>();
+    db.query(
+        "select cells["
+            + currency
+            + "],sum(cells["
+            + amount
+            + "]::numeric) from admissions_report_cells where job_id=? and cells["
+            + amount
+            + "]<>'' group by 1",
+        (org.springframework.jdbc.core.RowCallbackHandler)
+            rs -> totals.put(rs.getString(1), rs.getBigDecimal(2)),
+        id);
+    return format(totals);
+  }
+
+  private String baseTotal(UUID id) {
+    var total =
+        db.queryForObject(
+            "select sum(cells[12]::numeric) from admissions_report_cells where job_id=? and"
+                + " cells[12]<>''",
+            java.math.BigDecimal.class,
+            id);
+    return total == null ? "0.00" : format(new java.util.TreeMap<>(Map.of("USD", total)));
+  }
+
+  private static String format(Map<String, java.math.BigDecimal> totals) {
+    if (totals.isEmpty()) return "0.00";
+    return totals.entrySet().stream()
+        .map(
+            entry ->
+                entry.getKey()
+                    + " "
+                    + String.format(java.util.Locale.ROOT, "%,.2f", entry.getValue()))
+        .collect(Collectors.joining(" · "));
+  }
+
   public void complete(
       UUID id,
       AdmissionsOperationalReport layout,
@@ -310,10 +348,16 @@ public class AdmissionsReportSnapshots {
     var metrics =
         code == AdmissionsReportCode.INTAKE_MOVEMENTS
             ? List.of(new Metric("Movements", count.toString()))
-            : List.of(
-                new Metric("Applications", Long.toString(applications)),
-                new Metric("Applicants", Long.toString(applicants)),
-                new Metric("Report rows", count.toString()));
+            : code == AdmissionsReportCode.PAYMENTS_RECEIVED
+                ? List.of(
+                    new Metric("Payments", count.toString()),
+                    new Metric("Applications", Long.toString(applications)),
+                    new Metric("Total received", currencyTotals(id, 10, 11)),
+                    new Metric("Total (base currency)", baseTotal(id)))
+                : List.of(
+                    new Metric("Applications", Long.toString(applications)),
+                    new Metric("Applicants", Long.toString(applicants)),
+                    new Metric("Report rows", count.toString()));
     var notes = new ArrayList<>(layout.notes());
     if (unavailable) notes.add("Student Records is unavailable. Registered totals are withheld.");
     var result =
