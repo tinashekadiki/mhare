@@ -608,7 +608,7 @@ async function loadPaymentDetails() {
       api.request<ApplicationPaymentOptions>(
         `/api/finance/application-payment-references/by-application/${applicationId.value}/payment-options`,
       ),
-      loadPaymentProofs(1),
+      changeProofPage(1),
     ]);
     paymentOptions.value = options;
   } catch (error) {
@@ -1135,6 +1135,11 @@ async function activateSection(sectionCode: string) {
     editor?.scrollIntoView({ behavior: "instant", block: "start" });
     editor?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
   });
+  // Finance can issue the reference after the draft opens, including during a section save.
+  if (sectionCode === "PAYMENT" && !paymentOptions.value && !paymentDetailsLoading.value) {
+    if (workspace.value?.application.payment) await loadPaymentDetails();
+    else await loadWorkspace();
+  }
 }
 
 function prepareInlineEditorForSection(sectionCode: string) {
@@ -3947,6 +3952,12 @@ function formatStatus(value: string) {
                     </footer>
                   </section>
 
+                  <USkeleton
+                    v-else-if="paymentDetailsLoading"
+                    role="status"
+                    aria-label="Loading payment methods"
+                    class="h-24 w-full"
+                  />
                   <section
                     v-else-if="paymentOptions?.onlinePayment.available"
                     class="overflow-hidden rounded-lg border border-default bg-default"
@@ -3976,31 +3987,24 @@ function formatStatus(value: string) {
                         </div>
                       </div>
                       <div class="lg:min-w-48">
-                        <USkeleton v-if="paymentDetailsLoading" class="h-11 w-full" />
-                        <template v-else-if="paymentOptions?.onlinePayment">
-                          <UButton
-                            block
-                            size="lg"
-                            icon="i-lucide-lock-keyhole"
-                            :label="
-                              workspace.application.payment
-                                ? `Pay ${workspace.application.payment.currencyCode} ${workspace.application.payment.amountDue} now`
-                                : 'Pay now'
-                            "
-                            :loading="working"
-                            @click="startOnlinePayment"
-                          />
-                          <UButton
-                            class="mt-2"
-                            block
-                            color="neutral"
-                            variant="outline"
-                            icon="i-lucide-refresh-cw"
-                            label="Check payment status"
-                            :loading="paymentReconciliationLoading"
-                            @click="checkPaymentStatus"
-                          />
-                        </template>
+                        <UButton
+                          block
+                          size="lg"
+                          icon="i-lucide-lock-keyhole"
+                          :label="`Pay ${workspace.application.payment.currencyCode} ${workspace.application.payment.amountDue} now`"
+                          :loading="working"
+                          @click="startOnlinePayment"
+                        />
+                        <UButton
+                          class="mt-2"
+                          block
+                          color="neutral"
+                          variant="outline"
+                          icon="i-lucide-refresh-cw"
+                          label="Check payment status"
+                          :loading="paymentReconciliationLoading"
+                          @click="checkPaymentStatus"
+                        />
                       </div>
                     </div>
                   </section>

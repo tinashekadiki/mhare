@@ -1410,6 +1410,79 @@ describe("Applicant payment and profile readiness", () => {
       return original(path, options);
     });
   }
+  it("loads online methods when saving programme choices first returns the fee reference", async () => {
+    workspace.application.paymentRequired = true;
+    workspace.application.paymentClearanceStatus = "PENDING";
+    await render();
+    await section("Programme choices");
+    wrapper
+      .findAllComponents(FormField)
+      .find((field) => field.props("label") === "Programme choices")!
+      .vm.$emit("update:modelValue", ["programme"]);
+    await flushPromises();
+    configurePayment(true, [], true);
+    workspace.application.programmeChoices = [{ programmeId: "programme", choiceRank: 1 }];
+    await nextSection();
+
+    expect(wrapper.get("h1").text()).toBe("Application fee");
+    expect(wrapper.text()).toContain("Pay USD 20 now");
+    expect(wrapper.find(".zim-test").exists()).toBe(true);
+    expect(
+      context.request.mock.calls.filter(([url]) => url.endsWith("/payment-options")),
+    ).toHaveLength(1);
+    expect(context.request.mock.calls.filter(([url]) => url.endsWith("/workspace"))).toHaveLength(
+      1,
+    );
+  });
+
+  it("shows that methods are loading while Finance answers after a section save", async () => {
+    workspace.application.paymentRequired = true;
+    workspace.application.paymentClearanceStatus = "PENDING";
+    workspace.application.programmeChoices = [{ programmeId: "programme", choiceRank: 1 }];
+    await render();
+    await section("Programme choices");
+    configurePayment();
+    const request = context.request.getMockImplementation()!;
+    const pending = Promise.withResolvers<{ onlinePayment: { available: boolean } }>();
+    context.request.mockImplementation((path: string, options?: { method?: string }) =>
+      path.endsWith("/payment-options") ? pending.promise : request(path, options),
+    );
+    await nextSection();
+    expect(wrapper.find('[aria-label="Loading payment methods"]').exists()).toBe(true);
+    pending.resolve({ onlinePayment: { available: true } });
+    await flushPromises();
+    expect(wrapper.find('[aria-label="Loading payment methods"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain("Pay USD 20 now");
+  });
+
+  it("keeps online methods available when payment evidence cannot be retrieved", async () => {
+    configurePayment();
+    const request = context.request.getMockImplementation()!;
+    context.request.mockImplementation(async (path: string, options?: { method?: string }) => {
+      if (path.includes("ownerType=FINANCE_RECORD")) throw new Error("Storage unavailable");
+      return request(path, options);
+    });
+    await render();
+    await section("Application fee");
+    expect(wrapper.text()).toContain("Pay USD 20 now");
+    expect(context.showError).toHaveBeenCalledWith(
+      "Payment evidence could not be loaded",
+      "Storage unavailable",
+    );
+  });
+
+  it("checks for a late fee reference when the applicant opens the fee step directly", async () => {
+    workspace.application.paymentRequired = true;
+    workspace.application.paymentClearanceStatus = "PENDING";
+    await render();
+    configurePayment();
+    await section("Application fee");
+    expect(wrapper.text()).toContain("Pay USD 20 now");
+    expect(
+      context.request.mock.calls.filter(([url]) => url.endsWith("/payment-options")),
+    ).toHaveLength(1);
+  });
+
   it("submits with pending bank proof and explains that review awaits clearance", async () => {
     configurePayment(true, [
       {

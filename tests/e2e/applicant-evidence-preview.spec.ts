@@ -687,3 +687,88 @@ test("a fourth A Level pass changes the best three and the declaration warning w
   await page.getByRole("button", { name: "Submit application" }).click();
   await expect(page.getByText("Accept the declaration before submitting.")).toBeVisible();
 });
+
+test("shows online methods without a refresh when programme choices return a new fee reference", async ({
+  page,
+}) => {
+  const portal = process.env.APPLICANT_PORTAL_URL ?? "http://localhost:3001";
+  await installApplicantSession(page);
+  const programme = { id: "science", code: "HCS", name: "Computer Science", entryOptions: [] };
+  const workspace = {
+    application: {
+      id: "draft",
+      applicationNumber: "A2700002",
+      applicationTypeName: "Undergraduate",
+      status: "DRAFT",
+      paymentRequired: true,
+      paymentClearanceStatus: "PENDING",
+      programmeChoices: [{ programmeId: programme.id, choiceRank: 1 }],
+      payment: null,
+    },
+    sections: [
+      {
+        code: "PROGRAMME_CHOICES",
+        name: "Programme choices",
+        status: "IN_PROGRESS",
+        sortOrder: 1,
+        minimumRecords: 1,
+      },
+      { code: "PAYMENT", name: "Application fee", status: "IN_PROGRESS", sortOrder: 2 },
+    ],
+    profile: { firstName: "Applicant", lastName: "Example", applicantCategoryCode: "LOCAL" },
+    documents: { requirements: [] },
+    workflowProgress: { stages: [] },
+    qualifications: [],
+    nextOfKin: [],
+    referees: [],
+    employmentHistory: [],
+    professionalAchievements: [],
+    programmeEntryPreferences: [],
+  };
+  await page.route("**/api/**", (route) =>
+    route.fulfill({ json: { items: [], totalElements: 0 } }),
+  );
+  await page.route("**/api/core/me", (route) =>
+    route.fulfill({
+      json: {
+        user: { id: "user", displayName: "Applicant Example" },
+        portalAccess: "APPLICANT",
+        roleAssignments: [],
+      },
+    }),
+  );
+  await page.route("**/lookups/myProgrammes?**", (route) =>
+    route.fulfill({ json: { items: [programme], totalElements: 1 } }),
+  );
+  await page.route("**/applications/draft/workspace", (route) =>
+    route.fulfill({ json: workspace }),
+  );
+  await page.route("**/applications/draft/programme-choices", (route) =>
+    route.fulfill({
+      json: {
+        ...workspace,
+        application: {
+          ...workspace.application,
+          payment: {
+            financePaymentReferenceId: "fee",
+            currencyCode: "USD",
+            amountDue: 100,
+            status: "PENDING",
+          },
+        },
+      },
+    }),
+  );
+  await page.route("**/draft/payment-options", (route) =>
+    route.fulfill({
+      json: { onlinePayment: { available: true }, ecoCash: { available: true }, zimSwitch: true },
+    }),
+  );
+  await page.goto(portal + "/applications/draft");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Application fee", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pay USD 100 now" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pay with ZimSwitch" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pay with EcoCash" })).toBeVisible();
+  await expect(page.getByText("Already paid by bank?")).toBeVisible();
+});
