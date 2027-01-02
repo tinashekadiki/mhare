@@ -2298,7 +2298,12 @@ test.describe("Core Identity authentication and RBAC", () => {
     await expect(page.getByText("Progression decision calculated", { exact: true })).toBeVisible();
     await expect(page.getByText("PRG-2027-S1-STU-2027-0000214-V1-001")).toBeVisible();
     await page.getByRole("button", { name: "View Module results" }).click();
-    await expect(page.getByText("STU-2027-0000214 · Proceed to programme period 2")).toBeVisible();
+    const decisionRow = page
+      .getByRole("row")
+      .filter({ has: page.getByRole("cell", { name: "STU-2027-0000214", exact: true }) });
+    await expect(
+      decisionRow.getByRole("cell", { name: /Proceed to programme period 2/ }),
+    ).toBeVisible();
     await expect(page.getByText("72%", { exact: true })).toBeVisible();
     await expect(page.getByText("ACC101", { exact: true })).toBeVisible();
     await expect(page.getByText("ACC102", { exact: true })).toBeVisible();
@@ -2313,7 +2318,10 @@ test.describe("Core Identity authentication and RBAC", () => {
 
     await page.goto("/operations/progression-rules");
     await expect(page.getByLabel("Search rule sets")).toBeVisible();
-    await expect(page.getByText("BACC-P1 · version 3")).toBeVisible();
+    const ruleRow = page
+      .getByRole("row")
+      .filter({ has: page.getByRole("cell", { name: "BACC-P1", exact: true }) });
+    await expect(ruleRow.getByRole("cell", { name: "3", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "View decision rules" }).click();
     await expect(page.getByText("1. Proceed to programme period 2", { exact: true })).toBeVisible();
     await expect(

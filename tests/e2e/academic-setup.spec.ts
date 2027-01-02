@@ -1068,12 +1068,22 @@ test.describe("Academic Setup operational UI", () => {
       const switcher = page.getByLabel("Filter by academic period");
       await switcher.click();
       await page.getByRole("option", { name: /2027-S1 · Semester 1/ }).click();
-      await expect(page.getByText("CSC-2027 · Period Two Module", { exact: true })).toBeVisible();
-      await expect(page.getByText("CSC-2026 · Period One Module", { exact: true })).toHaveCount(0);
+      const periodOne = page
+        .getByRole("row")
+        .filter({ has: page.getByRole("cell", { name: "CSC-2026", exact: true }) });
+      const periodTwo = page
+        .getByRole("row")
+        .filter({ has: page.getByRole("cell", { name: "CSC-2027", exact: true }) });
+      await expect(
+        periodTwo.getByRole("cell", { name: "Period Two Module", exact: true }),
+      ).toBeVisible();
+      await expect(periodOne).toHaveCount(0);
       await switcher.click();
       await page.getByRole("option", { name: /2026-S1 · Semester 1/ }).click();
-      await expect(page.getByText("CSC-2026 · Period One Module", { exact: true })).toBeVisible();
-      await expect(page.getByText("CSC-2027 · Period Two Module", { exact: true })).toHaveCount(0);
+      await expect(
+        periodOne.getByRole("cell", { name: "Period One Module", exact: true }),
+      ).toBeVisible();
+      await expect(periodTwo).toHaveCount(0);
     } finally {
       await cleanupFixture(fixture);
     }
