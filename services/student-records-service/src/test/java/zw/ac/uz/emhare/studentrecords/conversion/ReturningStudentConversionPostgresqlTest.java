@@ -1,6 +1,8 @@
 package zw.ac.uz.emhare.studentrecords.conversion;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import java.time.*;
 import java.util.*;
@@ -9,11 +11,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.*;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -47,12 +53,20 @@ class ReturningStudentConversionPostgresqlTest {
   static final PostgreSQLContainer postgres =
       new PostgreSQLContainer(DockerImageName.parse("postgres:18-alpine"));
 
+  @Container
+  static final GenericContainer<?> valkey =
+      new GenericContainer<>("valkey/valkey:9-alpine").withExposedPorts(6379);
+
   @DynamicPropertySource
   static void database(DynamicPropertyRegistry p) {
     org.flywaydb.core.Flyway.configure()
         .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
         .load()
         .migrate();
+    p.add("spring.data.redis.host", valkey::getHost);
+    p.add("spring.data.redis.port", () -> valkey.getMappedPort(6379));
+    p.add("emhare.registration-limit.searches-per-minute", () -> 1);
+    p.add("emhare.registration-limit.verifications-per-five-minutes", () -> 2);
     p.add("spring.datasource.url", postgres::getJdbcUrl);
     p.add("spring.datasource.username", postgres::getUsername);
     p.add("spring.datasource.password", postgres::getPassword);
@@ -63,6 +77,77 @@ class ReturningStudentConversionPostgresqlTest {
   @Autowired StudentNumberReservations reservations;
   @Autowired StudentProfileRepository profiles;
   @Autowired OfferRegistrationController registrationController;
+
+  @Test
+  void mvcProtectsSearchAliasesAndReturnsOneVerificationFailure(
+      @Autowired WebApplicationContext application) throws Exception {
+    var mvc = MockMvcBuilders.webAppContextSetup(application).build();
+    var token = Jwt.withTokenValue("test").header("alg", "test").subject(user.toString()).build();
+    var staff =
+        new JwtAuthenticationToken(
+            token,
+            List.of(
+                new SimpleGrantedAuthority("PERM_STUDENT_RECORDS_PROFILE_READ"),
+                new SimpleGrantedAuthority("PERM_STUDENT_RECORDS_CONVERSION_MANAGE")));
+    var context = SecurityContextHolder.getContext();
+    var previous = offer(null);
+    profiles.saveAndFlush(new StudentProfile("R420123K", previous));
+    try {
+      context.setAuthentication(staff);
+      mvc.perform(get("/api/student-records/students").principal(staff).param("search", "R420123K"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.content[0].studentNumber").value("R420123K"));
+      mvc.perform(
+              get("/api/student-records/conversions/identity-reviews")
+                  .principal(staff)
+                  .param("filter.declaredStudentNumber", "R429999Y"))
+          .andExpect(status().isTooManyRequests())
+          .andExpect(header().exists("Retry-After"));
+      mvc.perform(
+              get("/api/student-records/registration-reports/register")
+                  .principal(staff)
+                  .param("filter.Student number", "FR420001C"))
+          .andExpect(status().isTooManyRequests());
+      var path = "/api/student-records/conversions/identity-reviews/{id}/verify";
+      for (String number : List.of("R420123K", "R420001C", "FR420002A")) {
+        var result =
+            mvc.perform(
+                post(path, UUID.randomUUID())
+                    .principal(staff)
+                    .contentType("application/json")
+                    .content(
+                        "{\"permanentNumber\":\""
+                            + number
+                            + "\",\"evidence\":\"Registry file checked\"}"));
+        if (number.startsWith("FR")) result.andExpect(status().isTooManyRequests());
+        else
+          result
+              .andExpect(status().isBadRequest())
+              .andExpect(
+                  jsonPath("$.detail").value("The registration details could not be verified."));
+      }
+      for (String number : List.of("R420123K", "R420001C")) {
+        var unauthorised =
+            new JwtAuthenticationToken(
+                Jwt.withTokenValue("other")
+                    .header("alg", "test")
+                    .subject(UUID.randomUUID().toString())
+                    .build(),
+                List.of());
+        context.setAuthentication(unauthorised);
+        mvc.perform(
+                get("/api/student-records/students")
+                    .principal(unauthorised)
+                    .param("search", number))
+            .andExpect(status().isForbidden())
+            .andExpect(
+                jsonPath("$.detail")
+                    .value("You do not have permission to perform this operation."));
+      }
+    } finally {
+      SecurityContextHolder.clearContext();
+    }
+  }
 
   @Test
   void onlyAdmissionsServiceCanReserveNumbers() {

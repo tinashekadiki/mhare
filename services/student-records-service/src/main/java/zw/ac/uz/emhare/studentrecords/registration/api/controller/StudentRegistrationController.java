@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import zw.ac.uz.emhare.common.persistence.AuditDescription;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.RegistrationNumberLookup;
 import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
@@ -73,6 +74,7 @@ public class StudentRegistrationController {
     "STUDENT_RECORDS_AMENDMENT_REQUEST"
   })
   @GetMapping
+  @RegistrationNumberLookup
   public StudentOperationsRegister.QueuePage<RegistrationSummary> list(
       @RequestParam(defaultValue = "0") int page,
       @RequestParam(defaultValue = "25") int size,

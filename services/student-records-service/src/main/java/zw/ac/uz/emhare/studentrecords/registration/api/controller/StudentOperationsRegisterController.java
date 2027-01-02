@@ -4,6 +4,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import zw.ac.uz.emhare.common.security.RegistrationNumberLookup;
 import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.studentrecords.conversion.StudentConversionSummary;
@@ -34,6 +35,7 @@ public class StudentOperationsRegisterController {
     "STUDENT_RECORDS_AMENDMENT_REQUEST"
   })
   @GetMapping("/registrations/register")
+  @RegistrationNumberLookup
   public QueuePage<RegistrationSummary> registrations(
       @RequestParam(required = false) UUID academicPeriodId,
       @RequestParam(defaultValue = "ALL") String status,
@@ -46,6 +48,7 @@ public class StudentOperationsRegisterController {
   @PreAuthorize("hasAuthority('PERM_STUDENT_RECORDS_CONVERSION_MANAGE')")
   @DeclaresPermissions("STUDENT_RECORDS_CONVERSION_MANAGE")
   @GetMapping("/conversions/register")
+  @RegistrationNumberLookup
   public QueuePage<StudentConversionSummary> conversions(
       @RequestParam(defaultValue = "ALL") String status,
       @RequestParam(defaultValue = "0") int page,

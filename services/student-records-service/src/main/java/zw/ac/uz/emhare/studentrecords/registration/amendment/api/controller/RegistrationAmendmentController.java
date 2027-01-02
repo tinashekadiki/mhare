@@ -9,6 +9,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.RegistrationNumberLookup;
 import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
@@ -36,6 +37,7 @@ public class RegistrationAmendmentController {
           + " hasAuthority('PERM_STUDENT_RECORDS_AMENDMENT_APPROVE')")
   @DeclaresPermissions({"STUDENT_RECORDS_AMENDMENT_REQUEST", "STUDENT_RECORDS_AMENDMENT_APPROVE"})
   @GetMapping
+  @RegistrationNumberLookup
   public Page<RegistrationAmendmentSummary> list(
       @RequestParam(defaultValue = "0") @Min(0) int page,
       @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size,

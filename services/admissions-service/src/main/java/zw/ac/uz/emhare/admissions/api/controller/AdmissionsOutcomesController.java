@@ -13,6 +13,7 @@ import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsDetailedExportFormat;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsOutcomesService;
 import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.AdmissionsOutcomesRegister;
+import zw.ac.uz.emhare.common.security.RegistrationNumberLookup;
 import zw.ac.uz.emhare.common.security.permission.*;
 
 /**
@@ -39,6 +40,7 @@ public class AdmissionsOutcomesController {
   @GetMapping
   @PreAuthorize(READ)
   @DeclaresPermissions({"ADMISSIONS_APPLICATION_REVIEW", "ADMISSIONS_CASE_READ"})
+  @RegistrationNumberLookup
   public AdmissionsOutcomesRegister.Page outcomes(
       Authentication authentication,
       HttpServletRequest request,
@@ -87,6 +89,7 @@ public class AdmissionsOutcomesController {
     "ADMISSIONS_CASE_READ",
     "ADMISSIONS_REPORT_EXPORT"
   })
+  @RegistrationNumberLookup
   public ResponseEntity<byte[]> download(
       Authentication authentication,
       HttpServletRequest request,

@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.RegistrationNumberLookup;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.PublicEndpoint;
@@ -54,6 +55,7 @@ public class OfficialDocumentController {
 
   @RequiresPermission(value = "DOCUMENTS_OFFICIAL_READ", name = "Documents official read")
   @GetMapping
+  @RegistrationNumberLookup
   public Page<DocumentSummary> documents(
       @RequestParam(defaultValue = "0") int page,
       @RequestParam(defaultValue = "25") int size,

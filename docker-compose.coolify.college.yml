@@ -1,4 +1,9 @@
 # Author: Tinashe K
+x-registration-secret: &registration-secret
+  type: volume
+  source: registration-secret
+  target: /run/registration-secret
+  read_only: true
 x-build: &build
   context: .
   dockerfile: infrastructure/coolify/backend.Dockerfile
@@ -63,6 +68,7 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - *registration-secret
 
   admissions-service:
     <<: *backend
@@ -86,6 +92,7 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - *registration-secret
 
   assessment-results-service:
     <<: *backend
@@ -107,6 +114,7 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - *registration-secret
 
   communications-service:
     <<: *backend
@@ -172,6 +180,7 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - *registration-secret
 
   documents-reporting-service:
     <<: *backend
@@ -193,6 +202,7 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - *registration-secret
 
   exams-timetabling-service:
     <<: *backend
@@ -214,6 +224,7 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - *registration-secret
 
   finance-service:
     <<: *backend
@@ -236,6 +247,7 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - *registration-secret
       - type: volume
         source: payment-keys
         target: /run/payment-keys
@@ -287,8 +299,12 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - *registration-secret
 
 volumes:
+  registration-secret:
+    name: emhare-registration-secret
+    external: true
   notification-keys:
     name: emhare-college-notification-keys
     external: true

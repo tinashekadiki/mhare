@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.persistence.RegisterQuery;
+import zw.ac.uz.emhare.common.security.RegistrationNumberLookup;
 import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
 import zw.ac.uz.emhare.studentrecords.registration.infrastructure.persistence.ServiceRegistrationLookupRepository;
 import zw.ac.uz.emhare.studentrecords.registration.infrastructure.persistence.ServiceRegistrationLookupRepository.ServiceRegistration;
@@ -36,6 +37,7 @@ public class ServiceRegistrationLookupController {
     "DINING_ATTENDANCE_CAPTURE"
   })
   @GetMapping("/api/student-records/lookups/serviceRegistrations")
+  @RegistrationNumberLookup
   public LookupPage registrations(
       @RequestParam(defaultValue = "") String search,
       @RequestParam(required = false) UUID academicPeriodId,

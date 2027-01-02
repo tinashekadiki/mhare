@@ -2,6 +2,7 @@ package zw.ac.uz.emhare.finance.billing.api.controller;
 
 import java.util.Map;
 import org.springframework.web.bind.annotation.*;
+import zw.ac.uz.emhare.common.security.RegistrationNumberLookup;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.finance.FinanceRegisters;
@@ -21,6 +22,7 @@ public class FinanceBillingRegisterController {
 
   @RequiresPermission(value = "FINANCE_BILLING_READ", name = "View billing")
   @GetMapping("/{resource:billingEvents|billingPolicies|invoices|invoiceLines}")
+  @RegistrationNumberLookup(resources = {"billingEvents", "invoices"})
   public FinanceRegisters.Page page(
       @PathVariable String resource,
       @RequestParam(defaultValue = "0") int page,

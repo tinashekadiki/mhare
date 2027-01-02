@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Author: Tinashe K
 import { computed, ref, watch } from "vue";
+import EmhareTableReport from "../../reports/EmhareTableReport.vue";
 import { registerRecordsById } from "../../../utils/register-page";
 type Permission = {
   permissionName: string;
@@ -72,6 +73,7 @@ function distinctGrants(grants: Permission[], includePermission: boolean) {
   return [...unique.values()];
 }
 const activeRoles = computed(() => distinctGrants(access.value!.grants, false));
+const groupRoles = computed(() => activeRoles.value.filter((role) => role.groupPath));
 const roleColumns = [
   { accessorKey: "roleName", header: "Role", enableHiding: false },
   { accessorKey: "source", header: "Source", enableHiding: false },
@@ -109,13 +111,19 @@ const filtered = computed(() => {
     </div>
     <p v-else-if="!access" role="status" class="text-sm text-muted">Checking permissions…</p>
     <template v-else-if="panel === 'roles'">
-      <template v-if="activeRoles.length">
-        <h2 class="text-base font-semibold text-emhare-ink">Active roles</h2>
+      <EmhareTableReport
+        v-if="activeRoles.length"
+        resource="activeRoles"
+        :criteria="{ recordId: userId }"
+        :total="activeRoles.length"
+      />
+      <template v-if="$slots.assignments ? groupRoles.length : activeRoles.length">
+        <h2 class="text-base font-semibold text-emhare-ink">
+          {{ $slots.assignments ? "Group roles" : "Active roles" }}
+        </h2>
         <EmharePaginatedTable
-          report="activeRoles"
-          :report-filters="{ recordId: props.userId }"
           :columns="roleColumns"
-          :data="activeRoles"
+          :data="$slots.assignments ? groupRoles : activeRoles"
           :query-fields="queryFields"
           class="rounded-lg border border-muted"
         >

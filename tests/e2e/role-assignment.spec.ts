@@ -39,7 +39,13 @@ test("Edit user stages direct assignments and saves once using the published rol
     ],
   };
   await installStaffSession(page, administrator, "registry@example.test");
+  await page.route("**/api/reports/runs/tables/catalogue", (route) =>
+    route.fulfill({
+      json: { "table-activeRoles": { title: "Active roles", columns: { roleName: "Role" } } },
+    }),
+  );
   let directOnly = true;
+  let removalRequested = false;
   const writes: Array<{ path?: string; body: unknown }> = [];
   const detailRequests: string[] = [];
   const classicRequests: string[] = [];
@@ -230,6 +236,7 @@ test("Edit user stages direct assignments and saves once using the published rol
         ? [
             {
               id: "officer",
+              pendingAction: removalRequested ? "REVOKE_ASSIGNMENT" : null,
               originalOnly: true,
               roleBundleId: "admissions",
               roleCode: "ADMISSIONS_OFFICER",
@@ -310,14 +317,11 @@ test("Edit user stages direct assignments and saves once using the published rol
   await expect(editor.getByLabel("Display name")).toHaveValue(user.displayName);
   expect(detailRequests).toEqual([]);
   await expect(editor.getByRole("tab", { name: "Roles" })).toHaveAttribute("aria-selected", "true");
-  const officer = editor
-    .getByRole("region", { name: /^(Active roles|Effective access)$/ })
-    .getByRole("row")
-    .filter({ hasText: "Admissions Officer" });
-  await expect(officer).toContainText("Direct");
-  await expect(editor.getByText("Legacy", { exact: true })).toHaveCount(0);
+  await expect(editor.getByRole("button", { name: /Report generator Active roles/ })).toBeVisible();
+  const officer = editor.getByRole("row").filter({ hasText: "Admissions Officer" });
+  await expect(officer).toHaveCount(1);
+  await expect(officer).toContainText("Active");
   await expect(officer).toContainText("Institution-wide");
-  await expect(officer.getByRole("button")).toHaveCount(0);
   await expect(editor.getByText(/No direct/)).toHaveCount(0);
   await editor.getByRole("tab", { name: "Effective access" }).click();
   await expect(officer).toContainText("Approve admission offers");
@@ -347,6 +351,17 @@ test("Edit user stages direct assignments and saves once using the published rol
   });
   await page.locator(".swal2-confirm").click();
   writes.length = 0;
+  removalRequested = true;
+  await edit.click();
+  await expect(officer).toHaveCount(1);
+  await expect(officer).toContainText("Active");
+  await expect(officer).toContainText("Removal awaiting approval");
+  await expect(officer.getByRole("button", { name: "Remove", exact: true })).toHaveCount(0);
+  await officer.getByRole("button", { name: "About role approval" }).focus();
+  await expect(
+    page.getByText(/A reviewer must approve the change in Roles & Permissions/).first(),
+  ).toBeVisible();
+  await editor.getByRole("button", { name: "Cancel" }).click();
   directOnly = false;
   await edit.click();
   await expect(editor.getByText("Group · /staff/registry")).toBeVisible();

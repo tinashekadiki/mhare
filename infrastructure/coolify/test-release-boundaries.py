@@ -230,6 +230,14 @@ elif command=="run":
         assert "type=volume,src=emhare-college-"+key+"-keys,dst=/keys" in args
         sys.exit(0)
     name=args[args.index("--name")+1]
+    if name=="emhare-registration-valkey":
+        assert args[args.index("--network")+1]=="emhare-college-runtime"
+        assert "-p" not in args and "--publish" not in args
+        assert "type=volume,src=emhare-registration-secret,dst=/credential" in args
+        (state/name).touch()
+        record("valkey")
+        sys.exit(0)
+    assert ("--mount=type=volume,src=emhare-registration-secret,dst=/run/registration-secret,readonly" in args)==(name.removeprefix("emhare-handoff-") in os.environ["LIMITED_SERVICES"].split())
     if name in ("emhare-handoff-core-identity-service","emhare-handoff-communications-service"): assert "--spring.flyway.locations=classpath:db/migration,classpath:db/events-test" in args
     assert ("--mount=type=volume,src=emhare-college-finance-keys,dst=/run/payment-keys,readonly" in args)==(name=="emhare-handoff-finance-service")
     assert ("--mount=type=volume,src=emhare-college-notification-keys,dst=/run/notification-keys,readonly" in args)==(name=="emhare-handoff-notifications-service")
@@ -242,7 +250,10 @@ elif command=="run":
     (state/name).touch()
 elif command=="inspect":
     name=args[-1]
-    if name.startswith("active-"):
+    if name=="emhare-registration-valkey":
+        if not (state/name).exists(): sys.exit(1)
+        print(project+" true")
+    elif name.startswith("active-"):
         print("healthy "+revision)
     elif "com.docker.compose.project" in args[2]: print(project+"-handoff")
     elif ".Config.Env" in args[2]:
@@ -251,7 +262,10 @@ elif command=="inspect":
     elif os.environ.get("FAULT")=="mixed" and name.endswith("finance-service"): print(project+" "+"f"*40+" true")
     else: print(project+" "+retained+" true")
 elif command=="exec":
-    if "cat" in args: print("MemAvailable: 15300000 kB")
+    if args[1]=="emhare-registration-valkey":
+        if os.environ.get("FAULT")=="valkey":sys.exit(1)
+        print("PONG")
+    elif "cat" in args: print("MemAvailable: 15300000 kB")
     elif "sh" in args:
         if "PUT" in args or "DELETE" in args:
             target=args[-1].split("/")[2]
@@ -285,7 +299,12 @@ else:raise ValueError(command)
             (path / "docker").chmod(0o755)
             (path / "sleep").write_text("#!/bin/sh\nexit 0\n")
             (path / "sleep").chmod(0o755)
-            environment = {**os.environ, "PATH":work+":"+os.environ["PATH"], "PORTS":json.dumps(ports),
+            limited = [name for name, config in services.items() if any(
+                item["target"]=="/run/registration-secret" and item["read_only"] for item in config["volumes"])]
+            self.assertEqual({"student-records-service", "finance-service","admissions-service",
+                              "assessment-results-service","documents-reporting-service","dining-service",
+                              "accommodation-service","exams-timetabling-service"},set(limited))
+            environment = {**os.environ,"LIMITED_SERVICES":" ".join(limited), "PATH":work+":"+os.environ["PATH"], "PORTS":json.dumps(ports),
                            "REVISION":revision,"PROJECT":project,"STATE":work}
             def run(phase, fault=""):
                 return subprocess.run(["sh",str(script),phase,project], env={**environment,"FAULT":fault},
@@ -296,12 +315,15 @@ else:raise ValueError(command)
             self.assertNotEqual(0,run("prepare","incomplete").returncode)
             self.assertEqual(["build"], events.read_text().splitlines(), "Skip even the build during an outage")
             self.assertNotIn("warm ",events.read_text())
+            self.assertNotEqual(0,run("prepare","valkey").returncode)
+            self.assertNotIn("warm ",events.read_text())
             self.assertNotEqual(0,run("prepare","readiness").returncode)
             self.assertNotIn("drain ",events.read_text())
             warmed=run("prepare","stale")
             self.assertTrue((path/"retried").exists())
             self.assertEqual(0,warmed.returncode,warmed.stderr)
             first=events.read_text().splitlines()
+            self.assertEqual(1,first.count("valkey"))
             self.assertEqual(12,sum(e.startswith("warm ") for e in first))
             self.assertEqual(12,sum(e.startswith("drain ") for e in first))
             self.assertLess(max(i for i,e in enumerate(first) if e.startswith("warm ")),

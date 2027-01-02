@@ -149,3 +149,48 @@ it("distinguishes direct grants from group paths when the directory lookup fails
   expect(view.text()).toContain("Direct");
   view.unmount();
 });
+
+it("lists direct roles only in the editor and keeps group roles, the full report and permissions", async () => {
+  request.mockResolvedValueOnce({
+    grants: [
+      direct,
+      { ...direct, groupPath: "/staff" },
+      { ...direct, groupPath: "/staff", permissionName: "Read applications" },
+      { ...direct, groupPath: "/staff", scopeType: "SELF" },
+    ],
+    conflicts: [],
+  });
+  const view = mount(EmhareUserEffectiveAccess, {
+    props: { userId: "one", panel: "roles" },
+    slots: { assignments: "<div>Direct assignments</div>" },
+    global: { stubs: { ...operationalStubs, EmhareTableReport: true } },
+  });
+  await flushPromises();
+  expect(view.findAll("tbody tr")).toHaveLength(2);
+  expect(view.text()).toContain("Group roles");
+  expect(view.text()).toContain("Direct assignments");
+  expect(view.text()).toContain("Group · /staff");
+  expect(view.text()).toContain("Own records");
+  expect(view.getComponent({ name: "EmhareTableReport" }).props()).toMatchObject({
+    resource: "activeRoles",
+    criteria: { recordId: "one" },
+    total: 3,
+  });
+  await view.setProps({ panel: "effective" });
+  expect(view.findAll("tbody tr")).toHaveLength(4);
+  expect(view.text()).toContain("Direct");
+  view.unmount();
+});
+
+it("omits the summary table when the editor covers all roles", async () => {
+  request.mockResolvedValueOnce({ grants: [direct], conflicts: [] });
+  const view = mount(EmhareUserEffectiveAccess, {
+    props: { userId: "one", panel: "roles" },
+    slots: { assignments: "<div>Admissions Officer</div>" },
+    global: { stubs: operationalStubs },
+  });
+  await flushPromises();
+  expect(view.find("table").exists()).toBe(false);
+  expect(view.text()).toBe("Admissions Officer");
+  view.unmount();
+});
