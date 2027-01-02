@@ -234,10 +234,28 @@ test("opens existing Finance, Documents and Registration actions for the selecte
       },
     });
   });
+  await page.setContent("<h1>Academic transcript</h1>");
+  const transcript = await page.pdf();
+  await page.route("**/signed/selected-transcript.pdf", (route) =>
+    route.fulfill({ contentType: "application/pdf", body: transcript }),
+  );
+  await page.route(`**/api/documents/uploads/${documentId}/download?disposition=inline`, (route) =>
+    route.fulfill({
+      json: {
+        originalFileName: "selected-transcript.pdf",
+        mimeType: "application/pdf",
+        downloadUrl: "/signed/selected-transcript.pdf",
+      },
+    }),
+  );
   await page.route(`**/api/documents/compact-records/uploaded-documents/${documentId}`, (route) =>
     route.fulfill({
       json: {
-        details: { title: "selected-transcript.pdf", reference: "TRANSCRIPT", facts: [] },
+        details: {
+          title: "TRANSCRIPT",
+          reference: "APPLICATION",
+          facts: [{ label: "Original file name", value: "selected-transcript.pdf" }],
+        },
         audit: null,
         actionFacts: { "Review available": "true" },
       },
@@ -307,6 +325,12 @@ test("opens existing Finance, Documents and Registration actions for the selecte
   await settlementCheck.getByRole("button", { name: "Cancel" }).click();
 
   await page.goto(`/operations/register-records/uploaded-documents/${documentId}`);
+  const preview = page.getByTitle("TRANSCRIPT preview", { exact: true });
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveAttribute("src", "/signed/selected-transcript.pdf#view=FitH");
+  const information = page.getByRole("region", { name: "Record information" });
+  const bounds = await information.boundingBox();
+  expect((await preview.boundingBox())!.y).toBeGreaterThan(bounds!.y + bounds!.height);
   await page.getByRole("link", { name: "Review decision", exact: true }).click();
   const review = page.getByRole("region", { name: "Review uploaded document" });
   await expect(review).toContainText("selected-transcript.pdf");

@@ -5,6 +5,7 @@ import { computed, defineComponent, h, ref, Suspense, watch } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Page from "../../pages/operations/register-records/[kind]/[recordId].vue";
 import { compactRegisters } from "../../utils/compact-registers";
+import EvidencePreview from "../../../../packages/portal-shell/components/domain/admissions/EmhareEvidencePreview.vue";
 import Layout from "../../../../packages/portal-shell/components/domain/EmhareCompactRecordDetail.vue";
 
 const request = vi.fn();
@@ -53,6 +54,7 @@ const stubs = {
   USkeleton: { template: '<div aria-label="Loading record" />' },
   UAlert: { props: ["title"], template: "<p>{{ title }}</p>" },
   EmhareCompactRecordDetail: Layout,
+  EmhareEvidencePreview: EvidencePreview,
   EmhareAcademicUnitRecordActions: true,
   EmhareAcademicUnitRelations: {
     props: ["unitId"],
@@ -276,6 +278,37 @@ describe("Compact register details", () => {
     expect((await open()).text()).not.toContain("Delete");
   });
 
+  it("previews the signed file below the uploaded document details", async () => {
+    route.params.kind = "uploaded-documents";
+    request
+      .mockResolvedValueOnce({ details: { ...details, title: "NATIONAL_ID" }, audit })
+      .mockResolvedValueOnce({
+        mimeType: "application/pdf",
+        originalFileName: "id.pdf",
+        downloadUrl: "/signed/id",
+      });
+    const wrapper = await open();
+    expect(request).toHaveBeenLastCalledWith(
+      "/api/documents/uploads/id/download?disposition=inline",
+    );
+    const preview = wrapper.get('[aria-label="Record information"] + section iframe');
+    expect(preview.attributes("src")).toBe("/signed/id#view=FitH");
+    expect(preview.attributes("title")).toBe("NATIONAL_ID preview");
+  });
+
+  it.each([
+    ["uploaded-documents", true, undefined],
+    ["uploaded-documents", false, "audit"],
+    ["intakes", false, undefined],
+  ] as const)("skips inline file access for %s deleted=%s tab=%s", async (kind, deleted, tab) => {
+    route.params.kind = kind;
+    route.query = { tab };
+    request.mockResolvedValue({ details: { ...details, deleted }, audit });
+    const wrapper = await open();
+    expect(wrapper.findComponent(EvidencePreview).exists()).toBe(false);
+    expect(request).not.toHaveBeenCalledWith(expect.stringContaining("/download"));
+  });
+
   it("opens signed evidence from Details and reports a download failure", async () => {
     route.params.kind = "uploaded-documents";
     const clickDownload = vi
@@ -283,6 +316,7 @@ describe("Compact register details", () => {
       .mockImplementation(() => {});
     request
       .mockResolvedValueOnce({ details, audit })
+      .mockRejectedValueOnce(new Error("Preview unavailable"))
       .mockResolvedValueOnce({ downloadUrl: "https://storage.example.test/evidence" });
     const wrapper = await open();
     const button = wrapper.findAll("button").find((entry) => entry.text() === "Open evidence")!;

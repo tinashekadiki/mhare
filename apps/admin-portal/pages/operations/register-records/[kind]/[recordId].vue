@@ -352,6 +352,17 @@ function selectTab(value: "details" | "audit") {
             icon="i-lucide-arrow-up-right"
           />
         </template>
+        <section
+          v-if="!deleted && route.params.kind === 'uploaded-documents'"
+          aria-label="Document preview"
+          class="emhare-panel p-3"
+        >
+          <EmhareEvidencePreview
+            :document-id="encodeURIComponent(recordId)"
+            :label="data.details.title"
+            class="[&_iframe]:h-[70dvh] [&_img]:max-h-[70dvh]"
+          />
+        </section>
         <EmhareAcademicUnitRelations
           v-if="!deleted && route.params.kind === 'academic-units'"
           :unit-id="recordId"
