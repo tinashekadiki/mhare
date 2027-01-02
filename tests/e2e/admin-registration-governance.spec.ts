@@ -73,7 +73,7 @@ test("loads the complete registration governance workspace without horizontal ov
 
   const workspaces = [
     ["/operations/registration-governance", "Registration windows"],
-    ["/operations/academic-registration-rules", "Registration eligibility catalogue"],
+    ["/operations/academic-registration-rules", "Programmes"],
     ["/operations/finance-clearance-policies", "Registration clearance policies"],
     ["/operations/registration-changes", "Registration amendments"],
     ["/operations/registration-reports", "Generate export"],
@@ -82,7 +82,11 @@ test("loads the complete registration governance workspace without horizontal ov
 
   for (const [path, title] of workspaces) {
     await page.goto(path);
-    await expect(page.getByText(title, { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+    const heading =
+      path === "/operations/academic-registration-rules"
+        ? page.getByRole("heading", { name: title, exact: true })
+        : page.getByText(title, { exact: true }).first();
+    await expect(heading).toBeVisible({ timeout: 20_000 });
     if (path === "/operations/registration-reports") {
       await page.getByRole("combobox", { name: "Programme", exact: true }).click();
       await page.getByRole("option", { name: "All programmes", exact: true }).click();
