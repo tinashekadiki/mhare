@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.persistence.RegisterQuery;
+import zw.ac.uz.emhare.common.security.RegistrationNumberLookup;
 import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
 import zw.ac.uz.emhare.studentrecords.registration.infrastructure.persistence.RegistrationChangeLookupRepository;
 import zw.ac.uz.emhare.studentrecords.registration.infrastructure.persistence.RegistrationChangeLookupRepository.EnrolmentOption;
@@ -34,6 +35,7 @@ public class RegistrationChangeLookupController {
   @PreAuthorize("hasAuthority('PERM_STUDENT_RECORDS_AMENDMENT_REQUEST')")
   @DeclaresPermissions("STUDENT_RECORDS_AMENDMENT_REQUEST")
   @GetMapping("/confirmedRegistrations")
+  @RegistrationNumberLookup
   public LookupPage<RegistrationOption> confirmed(
       @RequestParam(defaultValue = "") String search,
       @RequestParam(required = false) List<UUID> ids,
@@ -51,6 +53,7 @@ public class RegistrationChangeLookupController {
   @PreAuthorize("hasAuthority('PERM_STUDENT_RECORDS_TRANSFER_REQUEST')")
   @DeclaresPermissions("STUDENT_RECORDS_TRANSFER_REQUEST")
   @GetMapping("/transferEnrolments")
+  @RegistrationNumberLookup
   public LookupPage<EnrolmentOption> active(
       @RequestParam(defaultValue = "") String search,
       @RequestParam(required = false) List<UUID> ids,

@@ -9,6 +9,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.RegistrationNumberLookup;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
@@ -36,6 +37,7 @@ public class ProgrammeTransferController {
       value = "STUDENT_RECORDS_TRANSFER_READ",
       name = "Student records transfer read")
   @GetMapping
+  @RegistrationNumberLookup
   public Page<ProgrammeTransferSummary> list(
       @RequestParam(defaultValue = "0") @Min(0) int page,
       @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size,

@@ -4,6 +4,7 @@ import java.util.Map;
 import org.springframework.web.bind.annotation.*;
 import zw.ac.uz.emhare.assessmentresults.assessment.AssessmentRegister;
 import zw.ac.uz.emhare.common.persistence.CampusRegister;
+import zw.ac.uz.emhare.common.security.RegistrationNumberLookup;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 
@@ -48,6 +49,7 @@ public class AssessmentRegisterController {
       value = "ASSESSMENT_RESULTS_COMPONENT_ROSTER_READ",
       name = "View component roster")
   @GetMapping("/registers/roster")
+  @RegistrationNumberLookup
   public CampusRegister.SummaryPage roster(@RequestParam Map<String, String> params) {
     return register.roster(params);
   }
@@ -80,6 +82,7 @@ public class AssessmentRegisterController {
       value = "ASSESSMENT_RESULTS_COMPONENT_ROSTER_READ",
       name = "View component roster")
   @GetMapping("/components/{componentId}/roster")
+  @RegistrationNumberLookup
   public CampusRegister.SummaryPage componentRoster(
       @PathVariable java.util.UUID componentId, @RequestParam Map<String, String> params) {
     var scoped = new java.util.HashMap<>(params);

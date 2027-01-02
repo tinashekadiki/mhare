@@ -47,6 +47,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -83,6 +84,10 @@ class AdmissionsWorkflowTasksPostgresqlTest {
           .withUsername("emhare_service")
           .withPassword("emhare_test_password");
 
+  @Container
+  static final GenericContainer<?> VALKEY =
+      new GenericContainer<>("valkey/valkey:9-alpine").withExposedPorts(6379);
+
   @DynamicPropertySource
   static void databaseProperties(DynamicPropertyRegistry registry) {
     Flyway.configure()
@@ -90,6 +95,8 @@ class AdmissionsWorkflowTasksPostgresqlTest {
         .locations("classpath:db/migration")
         .load()
         .migrate();
+    registry.add("spring.data.redis.host", VALKEY::getHost);
+    registry.add("spring.data.redis.port", () -> VALKEY.getMappedPort(6379));
     registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
     registry.add("spring.datasource.username", POSTGRES::getUsername);
     registry.add("spring.datasource.password", POSTGRES::getPassword);
@@ -1231,6 +1238,12 @@ class AdmissionsWorkflowTasksPostgresqlTest {
   @Autowired PlatformTransactionManager transactionManager;
   @Autowired MockMvc http;
   @MockitoBean ApplicantCategoryLookup categories;
+
+  @org.junit.jupiter.api.BeforeEach
+  void resetLookupLimits() throws Exception {
+    // MockMvc reuses the default JWT subject across otherwise independent tests.
+    assertThat(VALKEY.execInContainer("valkey-cli", "FLUSHDB").getStdout().trim()).isEqualTo("OK");
+  }
 
   @org.junit.jupiter.api.BeforeEach
   void activeApplicantCategories() {

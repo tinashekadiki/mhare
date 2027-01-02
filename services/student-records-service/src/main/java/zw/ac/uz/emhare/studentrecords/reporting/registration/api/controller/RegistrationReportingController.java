@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.RegistrationNumberLookup;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.studentrecords.reporting.registration.RegistrationReportingService;
@@ -41,6 +42,7 @@ public class RegistrationReportingController {
 
   @RequiresPermission(value = "STUDENT_RECORDS_REPORT_READ", name = "Student records report read")
   @GetMapping("/register")
+  @RegistrationNumberLookup
   public ReportPage report(
       @RequestParam RegistrationReportType reportType,
       @RequestParam(required = false) UUID academicPeriodId,

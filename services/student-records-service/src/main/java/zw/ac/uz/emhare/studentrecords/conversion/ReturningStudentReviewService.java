@@ -77,6 +77,10 @@ public class ReturningStudentReviewService {
     return "function(jsonb_extract_path_text as String,r.acceptedOffer,'" + key + "')";
   }
 
+  private static IllegalArgumentException unverified() {
+    return new IllegalArgumentException("The registration details could not be verified.");
+  }
+
   @Transactional
   public View verify(UUID id, String permanentNumber, String evidence, UUID actor) {
     if (permanentNumber == null
@@ -88,27 +92,17 @@ public class ReturningStudentReviewService {
       throw new IllegalArgumentException(
           "Enter the verified permanent number and the Registry evidence checked.");
     String number = permanentNumber.strip().toUpperCase(Locale.ROOT);
-    var row =
-        reviews
-            .lockById(id)
-            .orElseThrow(() -> new IllegalArgumentException("Registry review not found."));
+    var row = reviews.lockById(id).orElseThrow(ReturningStudentReviewService::unverified);
     if (row.resolved()) {
-      if (!number.equals(row.verifiedNumber()))
-        throw new IllegalStateException(
-            "This offer is already linked to a different permanent number.");
+      if (!number.equals(row.verifiedNumber())) throw unverified();
       return view(row);
     }
+    // Only inspect the review owner's profile, regardless of the number submitted.
     var profile =
         students
-            .lockByStudentNumber(number)
-            .orElseThrow(
-                () ->
-                    new IllegalArgumentException(
-                        "Historical student number not found. The offer remains pending."));
-    if (!profile.getUserId().equals(row.event().applicantUserId()))
-      throw new IllegalStateException(
-          "The historical identity and the applicant account differ. Resolve the identity before"
-              + " linking.");
+            .lockByUserId(row.event().applicantUserId())
+            .filter(student -> number.equals(student.getStudentNumber()))
+            .orElseThrow(ReturningStudentReviewService::unverified);
     row.resolve(number, evidence.strip(), actor, clock.instant());
     reviews.saveAndFlush(row);
     conversions.startForVerifiedStudent(row.event(), profile);

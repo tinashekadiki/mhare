@@ -4,6 +4,7 @@ import java.util.Map;
 import org.springframework.web.bind.annotation.*;
 import zw.ac.uz.emhare.accommodation.operations.AccommodationOperationsRegister;
 import zw.ac.uz.emhare.common.persistence.CampusRegister;
+import zw.ac.uz.emhare.common.security.RegistrationNumberLookup;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 
@@ -22,12 +23,14 @@ public class AccommodationOperationsRegisterController {
 
   @RequiresPermission(value = "ACCOMMODATION_OPERATION_READ", name = "View accommodation operation")
   @GetMapping("/registers/summary")
+  @RegistrationNumberLookup
   public Map<String, Map<String, Long>> summary(@RequestParam Map<String, String> params) {
     return register.summary(params);
   }
 
   @RequiresPermission(value = "ACCOMMODATION_OPERATION_READ", name = "View accommodation operation")
   @GetMapping("/registers/{resource}")
+  @RegistrationNumberLookup(resources = {"applications", "allocations"})
   public CampusRegister.Page page(
       @PathVariable String resource, @RequestParam Map<String, String> params) {
     return register.page(resource, params, false);
@@ -35,6 +38,7 @@ public class AccommodationOperationsRegisterController {
 
   @RequiresPermission(value = "ACCOMMODATION_OPERATION_READ", name = "View accommodation operation")
   @GetMapping("/lookups/{resource}")
+  @RegistrationNumberLookup(resources = {"applications", "allocations"})
   public CampusRegister.Page lookup(
       @PathVariable String resource, @RequestParam Map<String, String> params) {
     return register.page(resource, params, true);

@@ -16,6 +16,7 @@ import zw.ac.uz.emhare.assessmentresults.assessment.api.model.AssessmentResponse
 import zw.ac.uz.emhare.common.persistence.CampusRegister;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUser;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.RegistrationNumberLookup;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
@@ -192,6 +193,7 @@ public class AssessmentOperationsController {
 
   @RequiresPermission(value = "ASSESSMENT_RESULTS_CALCULATION_READ", name = "View calculation")
   @GetMapping("/calculation-jobs/{runId}/outcomes")
+  @RegistrationNumberLookup
   public CampusRegister.Page outcomes(
       Authentication authentication,
       @PathVariable UUID runId,

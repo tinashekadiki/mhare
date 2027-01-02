@@ -85,6 +85,38 @@ initialise_key() {
             test "$(wc -c < "/keys/$1")" -eq 32
         ' init-key "$2"
 }
+# Keep one authenticated store across both worker fleets. Only the private runtime network can
+# reach it. The random credential never appears in the container arguments or deployment logs.
+registration_store() {
+    store=emhare-registration-valkey
+    if state=$(docker inspect --format '{{index .Config.Labels "zw.ac.uz.emhare.registration"}} {{.State.Running}}' "$store" 2>/dev/null); then
+        [ "$state" = "$project true" ] || fail "Check registration limit store ownership and health."
+    else
+        docker run -d --name "$store" --restart unless-stopped --network emhare-college-runtime \
+            --label "zw.ac.uz.emhare.registration=$project" --memory 128m \
+            --mount type=volume,src=emhare-registration-secret,dst=/credential \
+            valkey/valkey:9-alpine sh -ec '
+                umask 077
+                if [ ! -s /credential/password ]; then
+                    head -c 36 /dev/urandom | base64 > /credential/new
+                    test "$(wc -c < /credential/new)" -eq 49
+                    chown 10001:10001 /credential/new
+                    chmod 400 /credential/new
+                    mv /credential/new /credential/password
+                fi
+                printf "requirepass %s\\n" "$(cat /credential/password)" > /data/registration.conf
+                chown valkey:valkey /data/registration.conf
+                exec docker-entrypoint.sh valkey-server /data/registration.conf --save "" \
+                    --appendonly no --maxmemory 64mb --maxmemory-policy noeviction
+            ' >/dev/null
+    fi
+    tries=0
+    until docker exec "$store" sh -ec 'VALKEYCLI_AUTH="$(cat /credential/password)" valkey-cli ping' 2>/dev/null | grep -qx PONG; do
+        tries=$((tries+1))
+        [ "$tries" -lt 15 ] || fail "Registration limit store is unavailable."
+        sleep 2
+    done
+}
 warm() {
     service=$1
     name=emhare-handoff-$service
@@ -98,6 +130,11 @@ warm() {
     fi
     shift
     key_mount=
+    registration_mount=
+    case "$service" in
+        accommodation-service|admissions-service|assessment-results-service|dining-service|documents-reporting-service|exams-timetabling-service|finance-service|student-records-service)
+            registration_mount=--mount=type=volume,src=emhare-registration-secret,dst=/run/registration-secret,readonly ;;
+    esac
     case "$service" in
         core-identity-service) port=8081; set -- --spring.flyway.locations=classpath:db/migration,classpath:db/events-test ;;
         academic-setup-service) port=8082; set -- --spring.flyway.locations=classpath:db/migration,classpath:db/events-test ;;
@@ -129,7 +166,7 @@ warm() {
         --env "JDK_JAVA_OPTIONS=-XX:ActiveProcessorCount=2" \
         --network emhare-college-runtime --env "SERVER_PORT=$port" --env "EMHARE_COLLEGE_HOSTNAME=$name" \
         --mount "type=bind,src=/var/lib/emhare-college/settings/$service.env,dst=/run/emhare/service.env,readonly" \
-        ${key_mount:+"$key_mount"} --entrypoint /usr/local/bin/start-college-service "${info%% *}" "$@" \
+        ${registration_mount:+"$registration_mount"} ${key_mount:+"$key_mount"} --entrypoint /usr/local/bin/start-college-service "${info%% *}" "$@" \
         "--eureka.instance.instance-id=$name:$revision" "--eureka.instance.hostname=$name" \
         --spring.datasource.hikari.minimum-idle=1 --spring.datasource.hikari.maximum-pool-size=5 >/dev/null
     echo "Started private $service"
@@ -204,6 +241,7 @@ case "$phase" in
         public_ready || fail "Public API unavailable before build. Keeping the serving fleet."
         build_compose build --build-arg "EMHARE_SOURCE_REVISION=$revision"
         managed_ready
+        registration_store
         public_ready || fail "Public API unavailable before handoff."
         members=$(snapshot) || fail "Registry unavailable."
         resume=false

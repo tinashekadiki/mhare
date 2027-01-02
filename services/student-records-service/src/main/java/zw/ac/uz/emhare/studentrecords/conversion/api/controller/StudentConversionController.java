@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.RegistrationNumberLookup;
 import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
@@ -54,6 +55,7 @@ public class StudentConversionController {
     "STUDENT_RECORDS_REGISTRATION_OVERRIDE_REQUEST"
   })
   @GetMapping("/lookups/studentEnrolments")
+  @RegistrationNumberLookup
   public StudentConversionService.EnrolmentPage studentEnrolments(
       @RequestParam(defaultValue = "") String search,
       @RequestParam(required = false) List<UUID> ids,
@@ -68,6 +70,7 @@ public class StudentConversionController {
       name = "Student records conversion manage",
       risk = PermissionRisk.ELEVATED)
   @GetMapping("/identity-reviews")
+  @RegistrationNumberLookup
   public ReturningStudentReviewService.ReviewPage pendingIdentityReviews(
       @RequestParam(defaultValue = "0") int page,
       @RequestParam(defaultValue = "25") int size,
@@ -80,6 +83,7 @@ public class StudentConversionController {
       name = "Student records conversion manage",
       risk = PermissionRisk.ELEVATED)
   @PostMapping("/identity-reviews/{id}/verify")
+  @RegistrationNumberLookup(verification = true)
   public ReturningStudentReviewService.View verifyReturningStudent(
       @PathVariable UUID id, Authentication authentication, @Valid @RequestBody Match match) {
     UUID actor = currentUserResolver.fromAuthentication(authentication).orElseThrow().auditUserId();

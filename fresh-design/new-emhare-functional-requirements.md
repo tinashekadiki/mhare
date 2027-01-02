@@ -1003,6 +1003,8 @@ These requirements preserve the Functional Requirements 4.2 baseline and define 
 
 **NFR-SEC-008:** Keycloak synchronization credentials shall be limited to the dedicated authorization client and required user/group mapping operations; they shall not be exposed to the browser.
 
+**NFR-SEC-009:** Registration-number verification shall check only the profile for the applicant under review. Unknown numbers and identity mismatches shall return the same status and message. Protect every registration-number search, including Finance account aliases, register filters and report requests, with the shared `@RegistrationNumberLookup` limit. Maintain one rolling budget per authenticated subject across workers, endpoints and token refreshes. Default to 20 searches per minute and five verification attempts per five minutes. Charge a new search when filters change. Keep existing permissions and data scopes. Deny excess requests with HTTP 429 and `Retry-After`. If the limit store is unavailable, return HTTP 503 before querying records.
+
 ### 31.2 Data Integrity
 
 **NFR-DATA-001:** The system shall enforce database constraints for natural uniqueness rules such as application number, student number, programme choice rank, provider transaction reference, and one application per intake per national ID.

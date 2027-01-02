@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.RegistrationNumberLookup;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
@@ -40,6 +41,7 @@ public class FinanceCollectionsController {
       value = "FINANCE_STUDENT_ACCOUNT_READ",
       name = "View student accounts and statements")
   @GetMapping({"/registers/studentFinanceAccounts", "/accounts"})
+  @RegistrationNumberLookup
   public Page<StudentAccountSummary> accounts(
       @RequestParam(defaultValue = "0") int page,
       @RequestParam(defaultValue = "25") int size,
@@ -51,6 +53,7 @@ public class FinanceCollectionsController {
       value = "FINANCE_STUDENT_ACCOUNT_READ",
       name = "View student accounts and statements")
   @GetMapping("/lookups/studentFinanceAccounts")
+  @RegistrationNumberLookup
   public Page<Choice> accountLookup(
       @RequestParam(defaultValue = "0") int page,
       @RequestParam(defaultValue = "25") int size,

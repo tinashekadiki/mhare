@@ -16,6 +16,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.RegistrationNumberLookup;
 import zw.ac.uz.emhare.common.security.permission.PublicEndpoint;
 import zw.ac.uz.emhare.common.support.SupportEvents;
 
@@ -175,6 +176,7 @@ public abstract class ReportRuns implements org.springframework.beans.factory.Di
   @PreAuthorize("isAuthenticated()")
   @PostMapping("/{code}")
   @ResponseStatus(HttpStatus.ACCEPTED)
+  @RegistrationNumberLookup
   public Job start(
       Authentication actor, @PathVariable String code, @RequestBody Map<String, String> filters) {
     var title = catalogue(actor).get(code);
@@ -221,6 +223,7 @@ public abstract class ReportRuns implements org.springframework.beans.factory.Di
   @PublicEndpoint(POLICY)
   @PreAuthorize("isAuthenticated()")
   @PostMapping("/{id}/retry")
+  @RegistrationNumberLookup
   public Job retry(Authentication actor, @PathVariable UUID id) {
     var job = status(actor, id);
     if (!job.state().equals("FAILED"))

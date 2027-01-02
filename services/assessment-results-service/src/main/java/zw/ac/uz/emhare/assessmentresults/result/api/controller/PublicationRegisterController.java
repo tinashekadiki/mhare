@@ -5,6 +5,7 @@ import java.util.UUID;
 import org.springframework.web.bind.annotation.*;
 import zw.ac.uz.emhare.assessmentresults.result.PublicationRegister;
 import zw.ac.uz.emhare.common.persistence.CampusRegister;
+import zw.ac.uz.emhare.common.security.RegistrationNumberLookup;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 
@@ -41,6 +42,7 @@ public class PublicationRegisterController {
 
   @RequiresPermission(value = "ASSESSMENT_RESULTS_BATCH_READ", name = "View batch")
   @GetMapping("/registers/batchResults")
+  @RegistrationNumberLookup
   public CampusRegister.Page batchResults(@RequestParam Map<String, String> params) {
     return register.batchResults(params);
   }

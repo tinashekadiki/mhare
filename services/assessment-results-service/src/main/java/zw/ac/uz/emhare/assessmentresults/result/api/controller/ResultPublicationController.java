@@ -23,6 +23,7 @@ import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.Publis
 import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.PublishedResultAmendmentSummary;
 import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.PublishedResultPage;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.RegistrationNumberLookup;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
@@ -92,6 +93,7 @@ public class ResultPublicationController {
       value = "ASSESSMENT_RESULTS_PUBLISHED_RESULT_READ",
       name = "View published result")
   @GetMapping("/published-results")
+  @RegistrationNumberLookup
   public PublishedResultPage publishedResults(
       @RequestParam(defaultValue = "") String studentNumber,
       @RequestParam(defaultValue = "0") int page,
@@ -104,6 +106,7 @@ public class ResultPublicationController {
 
   @RequiresPermission(value = "ASSESSMENT_RESULTS_AMENDMENT_READ", name = "View amendment")
   @GetMapping("/published-result-amendments")
+  @RegistrationNumberLookup
   public PublishedResultAmendmentPage amendments(
       @RequestParam(required = false) UUID academicPeriodId,
       @RequestParam(defaultValue = "0") int page,

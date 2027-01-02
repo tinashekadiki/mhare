@@ -3,6 +3,7 @@ package zw.ac.uz.emhare.examstimetabling.invigilation.api.controller;
 import java.util.Map;
 import org.springframework.web.bind.annotation.*;
 import zw.ac.uz.emhare.common.persistence.CampusRegister;
+import zw.ac.uz.emhare.common.security.RegistrationNumberLookup;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.examstimetabling.invigilation.InvigilationRegister;
@@ -28,12 +29,14 @@ public class InvigilationRegisterController {
 
   @RequiresPermission(value = "EXAMS_INVIGILATION_READ", name = "View exam invigilation")
   @GetMapping("/registers/attendance")
+  @RegistrationNumberLookup
   public CampusRegister.Page attendance(@RequestParam Map<String, String> params) {
     return register.attendance(params, false);
   }
 
   @RequiresPermission(value = "EXAMS_INVIGILATION_READ", name = "View exam invigilation")
   @GetMapping("/lookups/candidates")
+  @RegistrationNumberLookup
   public CampusRegister.Page candidates(@RequestParam Map<String, String> params) {
     return register.attendance(params, true);
   }

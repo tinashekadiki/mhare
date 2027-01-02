@@ -11,6 +11,7 @@ import zw.ac.uz.emhare.studentrecords.conversion.domain.model.*;
 import zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence.*;
 
 class ReturningStudentReviewServiceTest {
+  private static final String UNVERIFIED = "The registration details could not be verified.";
   final UUID user = UUID.randomUUID(), actor = UUID.randomUUID();
   final AcceptedOfferReadyForConversionEvent event =
       new AcceptedOfferReadyForConversionEvent(
@@ -62,7 +63,7 @@ class ReturningStudentReviewServiceTest {
     var id = UUID.randomUUID();
     when(reviews.lockById(id)).thenReturn(Optional.of(review));
     var profile = new StudentProfile("R190001C", event);
-    when(students.lockByStudentNumber("R190001C")).thenReturn(Optional.of(profile));
+    when(students.lockByUserId(user)).thenReturn(Optional.of(profile));
     service.verify(id, "R190001C", "Identity verified against the Registry file", actor);
     verify(conversions).startForVerifiedStudent(event, profile);
     assertThat(
@@ -96,12 +97,12 @@ class ReturningStudentReviewServiceTest {
     String evidence = "Original Registry record checked";
     assertThatIllegalArgumentException()
         .isThrownBy(() -> service.verify(id, "r190001c", evidence, actor))
-        .withMessageContaining("review not found");
+        .withMessage(UNVERIFIED);
     var review = new ReturningStudentReview(event);
     when(reviews.lockById(id)).thenReturn(Optional.of(review));
     assertThatIllegalArgumentException()
         .isThrownBy(() -> service.verify(id, " r190001c ", evidence, actor))
-        .withMessageContaining("number not found");
+        .withMessage(UNVERIFIED);
     when(reader.read(
             eq(ReturningStudentReview.class),
             contains("verifiedAt is null"),
@@ -115,9 +116,9 @@ class ReturningStudentReviewServiceTest {
         .singleElement()
         .satisfies(item -> assertThat(item.resolved()).isFalse());
     review.resolve("R190001C", evidence, actor, Instant.now());
-    assertThatIllegalStateException()
+    assertThatIllegalArgumentException()
         .isThrownBy(() -> service.verify(id, "R199999A", evidence, actor))
-        .withMessageContaining("different permanent number");
+        .withMessage(UNVERIFIED);
     verifyNoInteractions(conversions);
   }
 
@@ -127,10 +128,11 @@ class ReturningStudentReviewServiceTest {
     var id = UUID.randomUUID();
     when(reviews.lockById(id)).thenReturn(Optional.of(review));
     var unrelated = mock(StudentProfile.class);
-    when(unrelated.getUserId()).thenReturn(UUID.randomUUID());
-    when(students.lockByStudentNumber("R190001C")).thenReturn(Optional.of(unrelated));
+    when(unrelated.getStudentNumber()).thenReturn("R199999D");
+    when(students.lockByUserId(user)).thenReturn(Optional.of(unrelated));
     assertThatThrownBy(() -> service.verify(id, "R190001C", "Checked the original record", actor))
-        .isInstanceOf(IllegalStateException.class);
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessage(UNVERIFIED);
     verifyNoInteractions(conversions);
   }
 }

@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.persistence.RegisterQuery;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.RegistrationNumberLookup;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
@@ -47,6 +48,7 @@ public class StudentLifecycleController {
 
   @RequiresPermission(value = "STUDENT_RECORDS_PROFILE_READ", name = "Student records profile read")
   @GetMapping
+  @RegistrationNumberLookup
   public Page<StudentProfileSummary> students(
       @RequestParam(defaultValue = "0") int page,
       @RequestParam(defaultValue = "25") int size,
