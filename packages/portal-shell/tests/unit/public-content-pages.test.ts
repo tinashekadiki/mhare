@@ -255,6 +255,24 @@ describe("mounted sign-in returns", () => {
     },
   );
 
+  it("returns an expired verification tab to applicant home without consuming the sign-in", async () => {
+    const handleCallback = vi.fn();
+    vi.stubGlobal("useEmhareAuth", () => ({ handleCallback }));
+    vi.stubGlobal("useRoute", () => ({
+      query: { error: "temporarily_unavailable", error_description: "authentication_expired" },
+    }));
+    try {
+      const page = (await import("../../../../apps/applicant-portal/pages/auth/callback.vue"))
+        .default;
+      await mountAsync(page);
+      expect(handleCallback).not.toHaveBeenCalled();
+      expect(navigateTo).toHaveBeenLastCalledWith("/", { replace: true });
+    } finally {
+      vi.stubGlobal("useEmhareAuth", () => ({ loadUser, syncCoreUser, login, requireUser }));
+      vi.stubGlobal("useRoute", () => ({ query: {} }));
+    }
+  });
+
   it.each([true, false])(
     "resumes an applicant sign-in with existing session %s",
     async (existing) => {

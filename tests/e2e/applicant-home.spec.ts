@@ -140,6 +140,15 @@ for (const newTab of [false, true]) {
     expect(params.get("prompt")).toBe("create");
     const callback = new URL(params.get("redirect_uri")!);
     callback.searchParams.set("state", params.get("state")!);
+    if (newTab) {
+      // eGate can expire the waiting tab while the email link completes in another.
+      const expired = new URL(callback);
+      expired.searchParams.set("error", "temporarily_unavailable");
+      expired.searchParams.set("error_description", "authentication_expired");
+      await page.goto(expired.href);
+      await expect(page.getByTestId("applicant-sign-in")).toBeVisible();
+      expect(exchanges).toBe(0);
+    }
     callback.searchParams.set("code", "registration-fixture");
     const returningPage = newTab ? await context.newPage() : page;
     await returningPage.goto(callback.href);
