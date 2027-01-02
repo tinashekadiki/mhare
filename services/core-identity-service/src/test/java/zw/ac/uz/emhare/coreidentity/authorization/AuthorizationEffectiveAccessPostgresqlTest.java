@@ -1551,4 +1551,65 @@ values(?,?,?,?,'Admissions test','ACTIVE',now(),now(),0)
         AuthorizationRiskLevel.ELEVATED,
         Set.of(AuthorizationScopeType.INSTITUTION));
   }
+
+  @Test
+  void pendingTasksRespectDecisionPermissionSelfApprovalAndDecisions() throws Exception {
+    var maker = UUID.randomUUID();
+    var checker = UUID.randomUUID();
+    var user = UUID.randomUUID();
+    var assignment = activeOfficer(user);
+    governanceService.requestUserChanges(
+        user, new UserAssignmentChanges(List.of(), List.of(), List.of(assignment)), maker);
+    entities.flush();
+    var pending = pendingApproval("REVOCATION", assignment);
+    assertThat(register.approvals(Map.of()).items()).isNotEmpty();
+    assertThat(register.approvals(Map.of("id", UUID.randomUUID().toString())).items()).isEmpty();
+    var mvc =
+        org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(webContext)
+            .build();
+    var previous = org.springframework.security.core.context.SecurityContextHolder.getContext();
+    try {
+      for (var role : List.of("unrelated", "maker", "checker", "system-admin", "completed")) {
+        boolean own = role.equals("maker") || role.equals("system-admin");
+        if (role.equals("completed")) {
+          governanceService.decideApproval(pending.id(), checker, true, "Approved");
+          entities.flush();
+        }
+        var jwt =
+            org.springframework.security.oauth2.jwt.Jwt.withTokenValue("fixture")
+                .header("alg", "test")
+                .subject((own ? maker : checker).toString())
+                .claim("realm_access", Map.of("roles", List.of(role)))
+                .build();
+        var auth =
+            new org.springframework.security.oauth2.server.resource.authentication
+                .JwtAuthenticationToken(
+                jwt,
+                List.of(
+                    new org.springframework.security.core.authority.SimpleGrantedAuthority(
+                        role.equals("unrelated")
+                            ? "PERM_CORE_USER_MANAGE"
+                            : "PERM_CORE_AUTHORIZATION_APPROVE")));
+        var context =
+            org.springframework.security.core.context.SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(auth);
+        org.springframework.security.core.context.SecurityContextHolder.setContext(context);
+        var body =
+            mvc.perform(
+                    get("/api/core/approval-tasks").principal(auth).param("search", "Remove role"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        if (role.equals("checker") || role.equals("system-admin")) {
+          assertThat(body)
+              .contains(pending.id().toString(), "tab=approvals", "Remove role")
+              .doesNotContain("originalVersions");
+          assertThat(register.approvals(Map.of("id", pending.id().toString())).items()).hasSize(1);
+        } else assertThat(body).doesNotContain(pending.id().toString());
+      }
+    } finally {
+      org.springframework.security.core.context.SecurityContextHolder.setContext(previous);
+    }
+  }
 }

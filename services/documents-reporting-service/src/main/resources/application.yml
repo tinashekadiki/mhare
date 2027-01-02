@@ -22,6 +22,7 @@ spring:
       max-request-size: ${DOCUMENT_MAX_UPLOAD_SIZE:10MB}
 
 emhare:
+  approval-path: documents
   permissions:
     # ADR-0023: every controller method declares its permission, so Core may register the
     # whole manifest (a partial one would retire capabilities that are not yet annotated).

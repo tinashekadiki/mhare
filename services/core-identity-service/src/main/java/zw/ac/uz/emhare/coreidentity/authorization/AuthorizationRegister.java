@@ -313,11 +313,18 @@ where deleted_at is null and is_assignable group by service_code
   }
 
   public CoreRegisterPage<AuthorizationApprovalSummary> approvals(Map<String, String> params) {
+    String scope =
+        "from AuthorizationApprovalRequest r where r.deletedAt is null and r.status=PENDING";
+    var bindings = new HashMap<String, Object>();
+    if (params.containsKey("id")) {
+      scope += " and r.id=:id";
+      bindings.put("id", UUID.fromString(params.get("id")));
+    }
     return CoreRegisterPage.from(
         reader.read(
             AuthorizationApprovalRequest.class,
-            "from AuthorizationApprovalRequest r where r.deletedAt is null and r.status=PENDING",
-            Map.of(),
+            scope,
+            bindings,
             Map.of(
                 "actionCode",
                 List.of("r.actionCode"),

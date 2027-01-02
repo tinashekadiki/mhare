@@ -1422,6 +1422,42 @@ class AdmissionsWorkflowTasksPostgresqlTest {
   }
 
   @Test
+  void approvalInboxFiltersBeforePagingAndRejectsInactiveProfiles() throws Exception {
+    var allowed = academicReview(unit);
+    academicReview(UUID.randomUUID());
+    entityManager.flush();
+    var caller =
+        jwt()
+            .jwt(token -> token.subject(actor.toString()))
+            .authorities(new SimpleGrantedAuthority("PERM_ADMISSIONS_ACADEMIC_UNIT_RECOMMEND"));
+    when(coreIdentity.syncCurrentUser(any())).thenReturn(academicProfile(actor, unit));
+    String path = "/api/admissions/approval-tasks";
+    http.perform(
+            get(path)
+                .with(caller)
+                .param("size", "1")
+                .param("academicUnitId", UUID.randomUUID().toString()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].id").value(allowed.getId().toString()))
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.pendingCount").value(1));
+    http.perform(get(path).with(caller).param("search", "unknown"))
+        .andExpect(jsonPath("$.totalElements").value(0))
+        .andExpect(jsonPath("$.pendingCount").value(1));
+    for (var inactive :
+        List.of(
+            new CoreCurrentUserProfile(null, List.of()),
+            new CoreCurrentUserProfile(
+                new CoreUserSummary(null, null, "", "", "", "ACTIVE"), List.of()),
+            new CoreCurrentUserProfile(
+                new CoreUserSummary(actor, null, "", "", "", "INACTIVE"), List.of()))) {
+      when(coreIdentity.syncCurrentUser(any())).thenReturn(inactive);
+      http.perform(get(path).with(caller)).andExpect(status().isForbidden());
+    }
+    http.perform(get(path)).andExpect(status().isUnauthorized());
+  }
+
+  @Test
   void httpTaskEndpointUsesTheAuthenticatedScopeAndReturnsServerPagination() throws Exception {
     academicReview(unit);
     academicReview(UUID.randomUUID());
