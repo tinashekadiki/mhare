@@ -276,7 +276,7 @@ def run_browser_flow(fixture: PortalUiFixture) -> None:
         applicant_page.get_by_label("Application type").click()
         applicant_page.get_by_role("option", name=re.compile("Undergraduate degree application")).click()
         expect(applicant_page.get_by_text("US$25.00 must be confirmed by Finance before submission.")).to_be_visible()
-        applicant_page.get_by_role("button", name="Create draft").click()
+        applicant_page.get_by_role("button", name="Next", exact=True).click()
         expect(applicant_page.get_by_role("heading", name="Application started")).to_be_visible()
         applicant_page.get_by_role("button", name="OK").click()
         expect(applicant_page.get_by_text("Payment pending")).to_be_visible()

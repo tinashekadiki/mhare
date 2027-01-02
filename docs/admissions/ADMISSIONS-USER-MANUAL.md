@@ -505,7 +505,7 @@ At **Review and open**, select **Save draft** or **Create and open intake**. For
 
 ### B.2 Start the application
 
-1. Select **Start application**. Choose the applicant category (*Local applicant*), the application type and the intake. A note shows when an application fee is required. Select **Create draft**.
+1. Select **Start application**. Choose the applicant category (*Local applicant*), the application type and the intake. A note shows when an application fee is required. Select **Next**.
 
    ![Applicant home](images/B07-applicant-home-empty.jpg)
    ![Application route](images/B08-application-route.jpg)

@@ -212,8 +212,8 @@ const navigationSteps = computed(() =>
             </form>
             <footer class="flex justify-end border-t border-slate-200 px-6 py-4 sm:px-8">
               <UButton
-                label="Create draft"
-                icon="i-lucide-file-plus-2"
+                label="Next"
+                trailing-icon="i-lucide-arrow-right"
                 color="primary"
                 variant="solid"
                 size="lg"

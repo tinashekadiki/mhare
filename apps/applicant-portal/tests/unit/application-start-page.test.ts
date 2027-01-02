@@ -128,6 +128,15 @@ describe("compact application start form", () => {
     page.unmount();
   });
 
+  it("continues the first step with Next", async () => {
+    const page = render();
+    const nextButton = page.get("footer button");
+    expect(nextButton.text()).toBe("Next");
+    await nextButton.trigger("click");
+    expect(journey.continueStartJourney).toHaveBeenCalledOnce();
+    page.unmount();
+  });
+
   it("keeps validation, loading and unavailable routes visible", async () => {
     journey.loadingOptions.value = true;
     journey.applicationRouteCards.value = [];

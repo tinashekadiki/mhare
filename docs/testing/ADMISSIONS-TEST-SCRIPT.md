@@ -160,7 +160,7 @@ Complete P4-08 while Finance is still checking the uploaded proof of payment. Us
 | ID | Depends on | Who | Steps | Expected result | Result | Notes |
 |---|---|---|---|---|---|---|
 | P4-01 | P3-15 | Applicant 1 (Tendai) | **Create account** with a new email; verify the email; set the password. | Account works; the applicant home opens. If the link expires, *Forgot password* sends a new one. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
-| P4-02 | P4-01 | Applicant 1 (Tendai) | **Start application**: Local applicant, UNDERGRAD, December 2026 Intake → Create draft. | An application number such as `EMH-DEC-2026-…` is shown. The fee note shows USD 20. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
+| P4-02 | P4-01 | Applicant 1 (Tendai) | **Start application**: Local applicant, UNDERGRAD, December 2026 Intake → Next. | An application number such as `EMH-DEC-2026-…` is shown. The fee note shows USD 20. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P4-03 | P4-02 | Applicant 1 (Tendai) | Applicant details: upload National ID and Birth Certificate; check pre-filled values; complete contact details; Save and next. | Documents upload; pre-filled values can be corrected; the section saves. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P4-04 | P4-03 | Applicant 1 (Tendai) | Next of kin: first try without a phone number, then complete it. | Missing phone is highlighted and not saved; after completing, it saves. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P4-05 | P4-04 | Applicant 1 (Tendai) | Qualifications: O Level (English, Maths) and A Level Maths A, Physics B, Chemistry B (principal subjects). | Both sittings saved. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |

@@ -899,7 +899,7 @@ test.describe("Applicant programme choices", () => {
           response.url().endsWith("/api/admissions/applications") &&
           response.request().method() === "POST",
       );
-      await page.getByRole("button", { name: "Create draft", exact: true }).click();
+      await page.getByRole("button", { name: "Next", exact: true }).click();
       const created = await creationResponse;
       expect(created.status()).toBe(201);
       const application = await created.json();
@@ -915,7 +915,7 @@ test.describe("Applicant programme choices", () => {
       await expect(page.getByText(application.applicationNumber, { exact: true })).toBeVisible();
       await page.getByRole("link", { name: "Start application", exact: true }).click();
       await expect(page).toHaveURL(`${applicantPortalUrl}/applications/new`);
-      await expect(page.getByRole("button", { name: "Create draft", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Next", exact: true })).toBeVisible();
       await page.screenshot({
         path: testInfo.outputPath("single-application.png"),
         fullPage: true,
@@ -937,7 +937,7 @@ test.describe("Applicant programme choices", () => {
       await page.getByRole("link", { name: "Start application", exact: true }).first().click();
       await selectStartField(page, "Application type", fixture.applicationTypeName);
       await selectStartField(page, "Intake", fixture.intakeName);
-      await page.getByRole("button", { name: "Create draft", exact: true }).click();
+      await page.getByRole("button", { name: "Next", exact: true }).click();
       const steps = page.getByRole("navigation", { name: "Application process" });
       await steps.getByRole("button", { name: /Referees/ }).click();
       const editor = page.locator("#inline-record-editor");
@@ -1969,7 +1969,7 @@ test.describe("Applicant programme choices", () => {
         await Promise.all([
           page.waitForURL(`${applicantPortalUrl}/applications/**`),
           page
-            .getByRole("button", { name: "Create draft", exact: true })
+            .getByRole("button", { name: "Next", exact: true })
             .evaluate((element: HTMLElement) => element.click()),
         ]);
 
@@ -2835,7 +2835,7 @@ test.describe("Applicant programme choices", () => {
       await Promise.all([
         page.waitForURL(`${applicantPortalUrl}/applications/**`),
         page
-          .getByRole("button", { name: "Create draft", exact: true })
+          .getByRole("button", { name: "Next", exact: true })
           .evaluate((element: HTMLElement) => element.click()),
       ]);
 
@@ -2943,7 +2943,7 @@ test.describe("Applicant programme choices", () => {
       await Promise.all([
         page.waitForURL(`${applicantPortalUrl}/applications/**`),
         page
-          .getByRole("button", { name: "Create draft", exact: true })
+          .getByRole("button", { name: "Next", exact: true })
           .evaluate((element: HTMLElement) => element.click()),
       ]);
 
@@ -3009,7 +3009,7 @@ test.describe("Applicant programme choices", () => {
       await Promise.all([
         page.waitForURL(`${applicantPortalUrl}/applications/**`),
         page
-          .getByRole("button", { name: "Create draft", exact: true })
+          .getByRole("button", { name: "Next", exact: true })
           .evaluate((element: HTMLElement) => element.click()),
       ]);
 
@@ -3333,7 +3333,7 @@ test.describe("Applicant programme choices", () => {
         await Promise.all([
           page.waitForURL(`${applicantPortalUrl}/applications/**`),
           page
-            .getByRole("button", { name: "Create draft", exact: true })
+            .getByRole("button", { name: "Next", exact: true })
             .evaluate((element: HTMLElement) => element.click()),
         ]);
 

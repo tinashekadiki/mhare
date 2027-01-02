@@ -480,7 +480,7 @@ test("a returning applicant can start in a different intake without exposing the
     (request) =>
       request.url().endsWith("/api/admissions/applications") && request.method() === "POST",
   );
-  await page.getByRole("button", { name: "Create draft", exact: true }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
   expect((await submitted).postDataJSON()).toMatchObject({
     intakeId: "aug",
     applicationTypeId: "ug",
