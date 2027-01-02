@@ -1039,7 +1039,7 @@
     "title": "My student record and registration",
     "audience": "student",
     "owner": "Student Records",
-    "summary": "Update your contact details and ID card, or register for a teaching period.",
+    "summary": "Update your contact details and ID card, register for a teaching period or apply for further studies.",
     "troubleshooting": "If a period, enrolment or Module is missing, contact Student Records with your student number and the intended period.",
     "processes": [
       {
@@ -1071,6 +1071,22 @@
           "Review compulsory Modules, choose permitted electives and create the draft. Check academic approval and refresh Finance clearance before completing the registration."
         ],
         "outcome": "Registration details show the correct period, Modules, credits and confirmation status."
+      },
+      {
+        "id": "further-studies",
+        "title": "Apply for further studies",
+        "path": "/student/admissions",
+        "detailRoutes": [
+          "/student/admissions/applications/new",
+          "/student/admissions/applications/[applicationId]"
+        ],
+        "steps": [
+          "Open Admissions in the Student Portal to view your applications and offers. If your programme has ended but you cannot apply, ask Student Records to check your enrolment and status.",
+          "Select Apply for further studies and choose an open intake. Continue an existing application if you already started one for that intake.",
+          "Check your previous studies and registration number. Supply the required evidence, pay any applicable fee or obtain an authorised waiver, and submit.",
+          "Return to Admissions to check the decision and respond to your offer."
+        ],
+        "outcome": "Registry verifies your existing student number before opening the next programme. Only one programme can run at a time."
       }
     ],
     "guides": [
@@ -1079,7 +1095,7 @@
         "path": "student-registration-guide/guide.html"
       }
     ],
-    "reviewedOn": "2026-12-10"
+    "reviewedOn": "2027-01-02"
   },
   {
     "id": "assessment",

@@ -17,6 +17,7 @@ import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.PublicEndpoint;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
+import zw.ac.uz.emhare.common.security.permission.SelfServiceEndpoint;
 import zw.ac.uz.emhare.documentsreporting.document.*;
 import zw.ac.uz.emhare.documentsreporting.document.api.model.*;
 import zw.ac.uz.emhare.documentsreporting.document.api.model.DocumentResponses.DocumentDownload;
@@ -74,8 +75,7 @@ public class OfficialDocumentController {
     return documentService.download(documentId, disposition);
   }
 
-  @PreAuthorize("isAuthenticated()")
-  @PublicEndpoint("Readable by any signed-in user; unchanged by ADR-0023.")
+  @SelfServiceEndpoint
   @GetMapping("/{documentId}/applicant-download")
   public DocumentDownload applicantDownload(
       Authentication authentication,
@@ -85,8 +85,7 @@ public class OfficialDocumentController {
     return documentService.applicantReceiptDownload(documentId, applicantUserId, disposition);
   }
 
-  @PreAuthorize("isAuthenticated()")
-  @PublicEndpoint("Readable by any signed-in user; unchanged by ADR-0023.")
+  @SelfServiceEndpoint("STUDENT")
   @GetMapping("/{documentId}/student-download")
   public DocumentDownload studentDownload(
       Authentication authentication,

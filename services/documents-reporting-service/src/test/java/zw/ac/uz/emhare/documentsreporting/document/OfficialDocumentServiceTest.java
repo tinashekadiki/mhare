@@ -33,6 +33,21 @@ import zw.ac.uz.emhare.documentsreporting.integration.CoreIdentityClient;
 class OfficialDocumentServiceTest {
 
   @Test
+  void personalDownloadsRequireTheMatchingPortalBeforeOwnershipChecks() throws Exception {
+    var scope = zw.ac.uz.emhare.common.security.permission.SelfServiceEndpoint.class;
+    var controller = OfficialDocumentController.class;
+    var arguments =
+        new Class<?>[] {
+          org.springframework.security.core.Authentication.class, UUID.class, String.class
+        };
+    assertEquals(
+        "STUDENT", controller.getMethod("studentDownload", arguments).getAnnotation(scope).value());
+    assertEquals(
+        "ADMISSIONS",
+        controller.getMethod("applicantDownload", arguments).getAnnotation(scope).value());
+  }
+
+  @Test
   void offerLetterAppearsInOfficialDocumentRegisterWithoutAProgressionDecision() {
     GeneratedDocumentRepository repository = mock(GeneratedDocumentRepository.class);
     GeneratedDocument document = mock(GeneratedDocument.class);

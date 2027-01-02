@@ -69,6 +69,23 @@ class PortalAccessGuardTest {
   }
 
   @Test
+  void missingPortalOrUnavailableIdentityCannotGrantAccess() {
+    var jwt = Jwt.withTokenValue("stale").header("alg", "none").subject("learner").build();
+    var caller = new JwtAuthenticationToken(jwt);
+    server.expect(requestTo("http://core/api/core/me")).andRespond(withNoContent());
+    server
+        .expect(requestTo("http://core/api/core/me"))
+        .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+    server.expect(requestTo("http://core/api/core/me")).andRespond(withServerError());
+    assertFalse(guard.permits(caller, "STUDENT"));
+    assertFalse(guard.permits(caller, "ADMISSIONS"));
+    assertThrows(
+        zw.ac.uz.emhare.common.web.ServiceDependencyUnavailableException.class,
+        () -> guard.permits(caller, "ADMISSIONS"));
+    server.verify();
+  }
+
+  @Test
   void currentPortalOverridesStaleTokenAndStaffPermissions() {
     var jwt = Jwt.withTokenValue("unchanged").header("alg", "none").subject("learner").build();
     SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
