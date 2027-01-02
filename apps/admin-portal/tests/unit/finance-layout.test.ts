@@ -20,7 +20,7 @@ it.each([
 
 import { mount } from "@vue/test-utils";
 import { vi, afterEach } from "vitest";
-import { ref, computed } from "vue";
+import { ref, computed, watch } from "vue";
 import Reviews from "../../pages/operations/admission-correction-reviews.vue";
 import { operationalStubs } from "../../../../tests/unit/support/operational-page";
 afterEach(() => vi.unstubAllGlobals());
@@ -30,6 +30,8 @@ it.each([true, false])("keeps one correction queue on screen with dual access %s
   }));
   vi.stubGlobal("definePageMeta", () => {});
   vi.stubGlobal("ref", ref);
+  vi.stubGlobal("useRoute", () => ({ query: { tab: dual ? "finance" : "registry" } }));
+  vi.stubGlobal("watch", watch);
   vi.stubGlobal("computed", computed);
   const view = mount(Reviews, {
     global: {
@@ -41,6 +43,11 @@ it.each([true, false])("keeps one correction queue on screen with dual access %s
   });
   expect(view.findAll("strong")).toHaveLength(1);
   expect(view.find("nav").exists()).toBe(dual);
-  if (dual) await view.findAll("nav button")[1]!.trigger("click");
+  if (dual) {
+    expect(view.get("strong").text()).toBe("finance");
+    await view.findAll("nav button")[0]!.trigger("click");
+    expect(view.get("strong").text()).toBe("registry");
+    await view.findAll("nav button")[1]!.trigger("click");
+  }
   expect(view.get("strong").text()).toBe("finance");
 });

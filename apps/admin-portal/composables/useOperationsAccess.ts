@@ -155,7 +155,14 @@ const pageAccessByNavigationPath: Record<string, PageAccessRule> = {
     ],
   },
   "/operations/registration-changes": {
-    permissions: ["STUDENT_RECORDS_AMENDMENT_REQUEST", "STUDENT_RECORDS_AMENDMENT_APPROVE"],
+    permissions: [
+      "STUDENT_RECORDS_AMENDMENT_REQUEST",
+      "STUDENT_RECORDS_AMENDMENT_APPROVE",
+      "STUDENT_RECORDS_TRANSFER_DEPARTMENT_DECIDE",
+      "STUDENT_RECORDS_TRANSFER_FACULTY_DECIDE",
+      "STUDENT_RECORDS_TRANSFER_CREDIT_EVALUATE",
+      "STUDENT_RECORDS_TRANSFER_EXECUTE",
+    ],
   },
   "/operations/registration-reports": { permissions: ["STUDENT_RECORDS_REPORT_READ"] },
   // Academic Setup: catalogue reads are public, so each page needs its manage permissions.

@@ -1174,3 +1174,35 @@ it("sorts and filters all roles on the server and resizes columns", async () => 
     expect(request).toHaveBeenCalledWith(expect.stringContaining("filter.name=Faculty")),
   );
 });
+
+it("opens a task at the requested approval and returns to the full queue", async () => {
+  const linked = reactive({ query: { tab: "approvals", approvalId: "approval-1" } });
+  vi.stubGlobal("useRoute", () => linked);
+  const navigate = vi.fn();
+  vi.stubGlobal("navigateTo", navigate);
+  await renderPage();
+  expect(request).toHaveBeenCalledWith(expect.stringContaining("&id=approval-1"));
+  await clickButton(wrapper, "All approvals");
+  expect(navigate).toHaveBeenCalledWith("/operations/authorization?tab=approvals", {
+    replace: true,
+  });
+  linked.query.approvalId = "";
+  await flushPromises();
+  expect(wrapper.text()).not.toContain("All approvals");
+  linked.query.approvalId = "approval-2";
+  await flushPromises();
+  expect(request).toHaveBeenCalledWith(expect.stringContaining("&id=approval-2"));
+});
+
+it("clears the linked request after the checker submits a decision", async () => {
+  const linked = reactive({ query: { tab: "approvals", approvalId: "approval-1" } });
+  vi.stubGlobal("useRoute", () => linked);
+  const navigate = vi.fn();
+  vi.stubGlobal("navigateTo", navigate);
+  await renderPage();
+  confirmAction.mockResolvedValueOnce(true);
+  await clickButton(wrapper, "Approve");
+  expect(navigate).toHaveBeenCalledWith("/operations/authorization?tab=approvals", {
+    replace: true,
+  });
+});

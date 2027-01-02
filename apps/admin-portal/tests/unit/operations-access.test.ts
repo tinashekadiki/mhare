@@ -314,3 +314,13 @@ describe("useOperationsAccess", () => {
     }
   });
 });
+
+it.each(["DEPARTMENT_DECIDE", "FACULTY_DECIDE", "CREDIT_EVALUATE", "EXECUTE"])(
+  "opens the registration changes workspace for a transfer checker with %s",
+  (stage) => {
+    permissions.value = ["STUDENT_RECORDS_TRANSFER_READ", "STUDENT_RECORDS_TRANSFER_" + stage];
+    expect(useOperationsAccess().canAccessNavigationItem("/operations/registration-changes")).toBe(
+      true,
+    );
+  },
+);

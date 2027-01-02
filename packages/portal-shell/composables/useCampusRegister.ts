@@ -17,6 +17,13 @@ export function useCampusRegister<Rows extends object>(
 ) {
   const metrics = shallowRef<Metrics>({});
   const route = useRoute();
+  watch(
+    () => route.query.tab,
+    (tab) => {
+      if (typeof tab === "string" && Object.hasOwn(tabs, tab)) active.value = tab;
+    },
+    { immediate: true },
+  );
   const linked = shallowRef<Register>({});
   const error = ref("");
   const loading = ref(false);

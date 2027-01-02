@@ -249,6 +249,7 @@ export function useTaskActivity() {
     document.removeEventListener("visibilitychange", refresh);
   });
   return {
+    hasBackground: sources.length > 0,
     open,
     search,
     page,

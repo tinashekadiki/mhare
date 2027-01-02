@@ -1,5 +1,7 @@
 import { gatewayFetch } from "@emhare/portal-shell/utils/gateway";
 
+import { notifyApprovalMutation } from "../utils/task-events";
+
 export function useEmhareApi() {
   const auth = useEmhareAuth();
 
@@ -8,13 +10,20 @@ export function useEmhareApi() {
       await auth.requireUser();
     }
     try {
-      return await gatewayFetch<T>(path, {
+      const result = await gatewayFetch<T>(path, {
         ...options,
         headers: {
           ...(options?.headers as Record<string, string> | undefined),
           ...(auth.accessToken.value ? { Authorization: `Bearer ${auth.accessToken.value}` } : {}),
         },
       });
+      if (
+        typeof window !== "undefined" &&
+        options.method &&
+        /^(post|put|patch|delete)$/i.test(options.method)
+      )
+        notifyApprovalMutation(path);
+      return result;
     } catch (error) {
       if (statusCode(error) === 401) {
         await auth.restartLogin();

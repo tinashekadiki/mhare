@@ -16,7 +16,16 @@ const reviewTabs = computed(() => [
     ? [{ label: "Finance", value: "finance" as const }]
     : []),
 ]);
+const route = useRoute();
 const activeReview = ref(reviewTabs.value[0]?.value);
+watch(
+  () => route.query.tab,
+  (tab) => {
+    const requested = reviewTabs.value.find((item) => item.value === tab);
+    if (requested) activeReview.value = requested.value;
+  },
+  { immediate: true },
+);
 </script>
 <template>
   <UDashboardPanel>

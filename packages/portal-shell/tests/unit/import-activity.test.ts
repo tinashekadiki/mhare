@@ -51,14 +51,17 @@ function render(permissions = ["ACADEMIC_SETUP_PROGRAMME_CREATE"]) {
           template:
             '<input :value="modelValue" @input="$emit(\'update:modelValue\',$event.target.value)"/>',
         },
-        NuxtLink: { props: ["to"], template: '<a :href="to.query?.job ?? to.path"><slot/></a>' },
+        NuxtLink: {
+          props: ["to"],
+          template: '<a :href="to.query?.job ?? to.path ?? to"><slot/></a>',
+        },
       },
     },
   });
 }
 let view: ReturnType<typeof render>;
 const open = async () => {
-  await view.get("button[aria-label^='Background tasks']").trigger("click");
+  await view.get("button[title]").trigger("click");
   await flushPromises();
 };
 
@@ -75,6 +78,147 @@ describe("Staff background tasks", () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.useRealTimers();
+  });
+  it("lists decisions without job permissions and searches and pages each queue", async () => {
+    const role = {
+      id: "1",
+      title: "Remove role",
+      reference: "Applicant · Tariro",
+      destination: "/operations/authorization?tab=approvals&approvalId=1",
+      requestedAt: job.createdAt,
+    };
+    request.mockImplementation((path: string) => {
+      const matches = !path.includes("search=other");
+      return {
+        items: matches
+          ? [{ ...role, title: path.includes("page=1") ? "Publish role" : role.title }]
+          : [],
+        totalElements: matches ? 6 : 0,
+        pendingCount: 6,
+      };
+    });
+    view = render(["CORE_AUTHORIZATION_APPROVE"]);
+    await flushPromises();
+    expect(request.mock.calls.map(([url]) => url)).toEqual([
+      "/api/core/approval-tasks?page=0&size=5",
+    ]);
+    await view.get("button").trigger("click");
+    await flushPromises();
+    expect(view.get("a").attributes("href")).toBe(role.destination);
+    expect(view.text()).toContain("Applicant · Tariro");
+    await view.get('[aria-label="Next Core and Identity approvals"]').trigger("click");
+    await flushPromises();
+    expect(view.text()).toContain("Publish role");
+    await view.get('[aria-label="Previous Core and Identity approvals"]').trigger("click");
+    await flushPromises();
+    await view.get("input").setValue("other");
+    await vi.advanceTimersByTimeAsync(350);
+    expect(view.text()).toContain("No matching approvals");
+    expect(view.get("button").text()).toContain("6");
+    await view.get("input").setValue("");
+    await vi.advanceTimersByTimeAsync(350);
+    await view.get("a").trigger("click");
+    expect(view.find("section").exists()).toBe(false);
+  });
+  it("keeps jobs available while a checker queue is offline and refreshes after decisions", async () => {
+    const role = {
+      id: "1",
+      title: "Remove role",
+      reference: "Applicant",
+      destination: "/operations/authorization",
+      requestedAt: job.createdAt,
+    };
+    let pending = true;
+    request.mockImplementation((path: string) => {
+      if (path.includes("/finance/approval-tasks")) throw Error("Unavailable");
+      if (path.includes("/core/approval-tasks"))
+        return {
+          items: pending ? [role] : [],
+          pendingCount: Number(pending),
+          totalElements: Number(pending),
+        };
+      return result([job], 1);
+    });
+    view = render([
+      "CORE_AUTHORIZATION_APPROVE",
+      "FINANCE_BILLING_EVENT_APPROVE",
+      "ACADEMIC_SETUP_PROGRAMME_CREATE",
+    ]);
+    await flushPromises();
+    expect(view.get("button").text()).toContain("2");
+    await view.get("button").trigger("click");
+    await flushPromises();
+    expect(view.text()).toContain("Remove role");
+    expect(view.text()).toContain("Finance");
+    await view.get('[aria-label="Background tasks"]').trigger("click");
+    expect(view.text()).toContain(job.filename);
+    await view.get('[aria-label="Approvals"]').trigger("click");
+    pending = false;
+    window.dispatchEvent(new CustomEvent("emhare:approvals-changed", { detail: "core" }));
+    await vi.advanceTimersByTimeAsync(350);
+    expect(view.text()).not.toContain("Remove role");
+    await view.get('[aria-label="Refresh approvals"]').trigger("click");
+    await flushPromises();
+    expect(view.get("button").text()).toContain("1");
+  });
+  it("clears invalid and revoked responses, ignores stale results and resumes on visibility", async () => {
+    const role = {
+      id: "1",
+      title: "Assign role",
+      reference: "Officer",
+      destination: "/operations/authorization",
+      requestedAt: job.createdAt,
+    };
+    const page = { items: [role], pendingCount: 6, totalElements: 6 };
+    let finish!: (response: unknown) => void;
+    request
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      )
+      .mockResolvedValue(page);
+    view = render(["CORE_AUTHORIZATION_APPROVE"]);
+    await view.get("button").trigger("click");
+    finish({ ...page, items: [{ ...role, title: "Stale" }] });
+    await flushPromises();
+    expect(view.text()).toContain(role.title);
+    expect(view.text()).not.toContain("Stale");
+    request.mockResolvedValueOnce({ items: [], totalElements: 2, pendingCount: 2 });
+    await view.get('[aria-label="Next Core and Identity approvals"]').trigger("click");
+    await flushPromises();
+    expect(request.mock.calls.at(-1)?.[0]).toContain("page=0");
+    for (const data of [
+      null,
+      { items: [] },
+      { items: [], pendingCount: 3 },
+      { ...page, items: [{ ...role, destination: "https://example.test/" }] },
+    ]) {
+      request.mockResolvedValueOnce(data);
+      await view.get('[aria-label="Refresh approvals"]').trigger("click");
+      await flushPromises();
+      expect(view.text()).toContain("Could not refresh Core and Identity.");
+      expect(view.find("a").exists()).toBe(false);
+    }
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(view.text()).toContain("Assign role");
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    request.mockClear();
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new CustomEvent("emhare:approvals-changed", { detail: "core" }));
+    expect(request).not.toHaveBeenCalled();
+    hidden.mockReturnValue(false);
+    request.mockRejectedValueOnce({ status: 403 });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await flushPromises();
+    expect(view.find("a").exists()).toBe(false);
+    window.dispatchEvent(new CustomEvent("emhare:approvals-changed", { detail: "finance" }));
+    expect(request).toHaveBeenCalledOnce();
+    request.mockResolvedValue({ items: [], totalElements: 0, pendingCount: 0 });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await flushPromises();
+    expect(view.text()).toContain("No pending approvals");
   });
   it("opens the completed run from its notification", async () => {
     vi.stubGlobal("navigateTo", vi.fn());
@@ -137,7 +281,12 @@ describe("Staff background tasks", () => {
         state === "SUCCEEDED" ? "Preview" : state === "FAILED" ? "Review failure" : "View progress",
       );
       expect(new Set(request.mock.calls.map(([url]) => url.split("?")[0]))).toEqual(
-        new Set(["/api/admissions/reports/runs", "/api/reports/runs"]),
+        new Set([
+          "/api/admissions/reports/runs",
+          "/api/reports/runs",
+          "/api/admissions/approval-tasks",
+          "/api/documents/approval-tasks",
+        ]),
       );
     },
   );
@@ -248,13 +397,13 @@ describe("Staff background tasks", () => {
     );
     view = render(["ACADEMIC_SETUP_UNIT_CREATE", "ADMISSIONS_APPLICATION_REVIEW"]);
     await flushPromises();
-    expect(request).toHaveBeenCalledTimes(3);
+    expect(request).toHaveBeenCalledTimes(5);
     request.mockClear();
     await vi.advanceTimersByTimeAsync(4500);
     expect(request).toHaveBeenCalledOnce();
     expect(request.mock.calls[0]?.[0]).toContain("catalogue-imports");
     await open();
-    expect(request).toHaveBeenCalledTimes(4);
+    expect(request).toHaveBeenCalledTimes(6);
   });
   it("recovers active jobs on login, notifies once on transition and follows the scoped result", async () => {
     request.mockResolvedValue(result([job], 1));
@@ -341,9 +490,7 @@ describe("Staff background tasks", () => {
     view = render();
     await open();
     expect(view.get('[role="alert"]').text()).toContain("refresh");
-    expect(
-      view.get("button[aria-label^='Background tasks']").attributes("aria-label"),
-    ).not.toContain("undefined");
+    expect(view.get("button[title]").attributes("aria-label")).not.toContain("undefined");
     request.mockResolvedValue(result([job], 1));
     await vi.advanceTimersByTimeAsync(15000);
     expect(view.text()).toContain(job.filename);

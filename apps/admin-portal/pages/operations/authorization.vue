@@ -470,6 +470,21 @@ const accessPages: Record<string, typeof roleRegister> = {
 };
 const currentRegister = computed(() => accessPages[activeDataset.value]);
 const route = useRoute();
+const linkedApproval = computed(() =>
+  route.query.tab === "approvals" && typeof route.query.approvalId === "string"
+    ? route.query.approvalId
+    : "",
+);
+if (linkedApproval.value) approvalRegister.reset({ id: linkedApproval.value });
+watch(linkedApproval, (id) => {
+  if (!canApprove.value) return;
+  activeDataset.value = "approvals";
+  approvalRegister.reset(id ? { id } : {});
+  void approvalRegister.change();
+});
+function allApprovals() {
+  return navigateTo("/operations/authorization?tab=approvals", { replace: true });
+}
 const initialTab = route.query.tab;
 if (
   typeof initialTab === "string" &&
@@ -919,8 +934,8 @@ async function decideApproval(approval: Approval, approved: boolean) {
   if (!confirmed) return;
   await perform(
     approval.id,
-    () =>
-      api.request(`/api/core/authorization/approvals/${approval.id}/decision`, {
+    async () => {
+      await api.request(`/api/core/authorization/approvals/${approval.id}/decision`, {
         method: "POST",
         body: {
           approved,
@@ -928,7 +943,9 @@ async function decideApproval(approval: Approval, approved: boolean) {
             ? "Sysadmin decision on own authorization request."
             : "Reviewed in the authorization governance workspace.",
         },
-      }),
+      });
+      if (linkedApproval.value === approval.id) await allApprovals();
+    },
     approved ? "Authorization change approved" : "Authorization change rejected",
   );
 }
@@ -1680,8 +1697,15 @@ function statusColour(status: string) {
           </UCard>
         </div>
         <UCard v-if="activeDataset === 'approvals'" :ui="{ body: 'p-0' }">
-          <div class="border-b border-muted p-4">
+          <div class="flex items-center justify-between border-b border-muted p-4">
             <h2 class="font-semibold">Approval queue</h2>
+            <UButton
+              v-if="linkedApproval"
+              variant="outline"
+              size="sm"
+              label="All approvals"
+              @click="allApprovals"
+            />
           </div>
           <div class="divide-y divide-muted">
             <article
@@ -1757,7 +1781,11 @@ function statusColour(status: string) {
               </div>
             </article>
             <p v-if="!approvals.length" class="p-8 text-center text-sm text-muted">
-              No authorization changes are awaiting a decision.
+              {{
+                linkedApproval
+                  ? "This request is no longer pending."
+                  : "No authorization changes are awaiting a decision."
+              }}
             </p>
           </div>
         </UCard>

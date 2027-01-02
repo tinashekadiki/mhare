@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { inject } from "vue";
+import { permittedApprovalSources } from "../../utils/approval-tasks";
 import { permittedTaskSources } from "../../utils/background-tasks";
 import EmhareTaskActivity from "./EmhareTaskActivity.vue";
 import type {
@@ -58,8 +59,11 @@ const taskActivityOwner = computed(() => {
     return;
   const user = auth.currentUserProfile.value;
   const sources = permittedTaskSources(auth.hasPermission, auth.hasPermissionPrefix);
-  if (user && sources.length)
-    return [user.user.id, ...sources, ...(user.effectivePermissionCodes ?? [])].join("/");
+  const approvals = permittedApprovalSources(auth.hasPermission);
+  if (user && (sources.length || approvals.length))
+    return [user.user.id, ...sources, ...approvals, ...(user.effectivePermissionCodes ?? [])].join(
+      "/",
+    );
 });
 const recordNavigation = useState<EmhareRecordNavigation | undefined>("emhare-record-navigation");
 const currentRecordNavigation = computed(() =>

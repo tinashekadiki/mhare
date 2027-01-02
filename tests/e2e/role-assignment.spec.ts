@@ -50,10 +50,49 @@ test("Edit user stages direct assignments and saves once using the published rol
   const detailRequests: string[] = [];
   const classicRequests: string[] = [];
   const sessionUsers: (string | null)[] = [];
+  const approvalId = "00000000-0000-4000-8000-000000000025";
+  let pending = true;
+  const approvalPath = "/operations/authorization?tab=approvals&approvalId=" + approvalId;
+  const requestedAt = "2026-12-01T12:00:00Z";
   await page.route("**/api/core/**", async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.split("/api/core/")[1];
+    if (path === "approval-tasks") {
+      const items = pending
+        ? [
+            {
+              id: approvalId,
+              title: "Remove role",
+              reference: "Applicant · Tariro Moyo",
+              destination: approvalPath,
+              requestedAt,
+            },
+          ]
+        : [];
+      return route.fulfill({
+        json: { items, totalElements: items.length, pendingCount: items.length },
+      });
+    }
+    if (path === "registers/authorisationApprovals") {
+      const items =
+        pending && url.searchParams.get("id") === approvalId
+          ? [
+              {
+                id: approvalId,
+                targetType: "REVOCATION",
+                targetId: role.id,
+                actionCode: "REVOKE_DIRECT_ASSIGNMENT",
+                status: "PENDING",
+                requestedByUserId: user.id,
+                requestedAt,
+                requestSnapshot: { roleName: "Applicant", reason: "Fixture removal request" },
+              },
+            ]
+          : [];
+      return route.fulfill({ json: { items, totalElements: items.length } });
+    }
     if (route.request().method() !== "GET") {
+      if (path === "authorization/approvals/" + approvalId + "/decision") pending = false;
       writes.push({ path, body: route.request().postDataJSON() });
       if (path === "authorization/roles")
         return route.fulfill({ json: { ...role, versions: [{ ...version, id: "new-draft" }] } });
@@ -552,4 +591,18 @@ test("Edit user stages direct assignments and saves once using the published rol
   await page.getByRole("option", { name: /Application reviewer/ }).click();
   await expect(page.getByText("Choose an academic unit for each required scope.")).toBeVisible();
   expect(classicRequests).toEqual([]);
+  await page.getByRole("button", { name: /Tasks, 1 pending approval/ }).click();
+  const task = page.getByRole("link", { name: /Remove role.*Tariro Moyo/ });
+  await expect(task).toBeVisible();
+  await task.click();
+  await expect(page).toHaveURL(new RegExp("approvalId=" + approvalId));
+  await expect(page.getByText("Fixture removal request", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  await page.getByRole("button", { name: "Approve change", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Authorization change approved" })
+    .getByRole("button", { name: "OK" })
+    .click();
+  await expect(page.getByRole("button", { name: /Tasks, 0 pending approvals/ })).toBeVisible();
+  expect(writes.at(-1)?.path).toBe("authorization/approvals/" + approvalId + "/decision");
 });

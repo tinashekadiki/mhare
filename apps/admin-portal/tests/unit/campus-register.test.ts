@@ -147,3 +147,9 @@ it("supports paging a register that has no additional aggregate metrics", async 
   await queue.load();
   expect(queue.count("active")).toBe(0);
 });
+it("opens a task in a valid register tab", () => {
+  route.query = { tab: "halls" };
+  expect(workspace().tab.value).toBe("halls");
+  route.query = { tab: "unavailable" };
+  expect(workspace().tab.value).toBe("rooms");
+});
