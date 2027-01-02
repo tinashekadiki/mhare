@@ -55,6 +55,7 @@ try {
   }
   assert.deepEqual([...escapedPaths], []);
   const staff = await browser.newPage({ serviceWorkers: "block" });
+  await staff.setViewportSize({ width: 1920, height: 1080 });
   const clientId = process.env.EMHARE_WEB_CLIENT_ID ?? "emhare-web";
   await staff.addInitScript(
     ({ issuer, clientId }) => {
@@ -80,7 +81,7 @@ try {
     if (url.pathname.endsWith("/api/core/me")) {
       return route.fulfill({
         json: {
-          user: { displayName: "Portal test operator" },
+          user: { displayName: "System Admin" },
           roleAssignments: [],
           operationalAccess: true,
           effectivePermissionCodes: [],
@@ -102,6 +103,16 @@ try {
     .getByRole("heading", { name: "Operations", exact: true })
     .first()
     .waitFor({ state: "attached" });
+  const operations = staff.getByRole("link", { name: "Operations", exact: true }).first();
+  const account = staff.getByRole("button", { name: "System Admin", exact: true });
+  for (const [accountSlot, navigationSlot] of [
+    ["leadingIcon", "linkLeadingIcon"],
+    ["label", "linkLabel"],
+  ]) {
+    const accountBox = await account.locator(`[data-slot="${accountSlot}"]`).boundingBox();
+    const navigationBox = await operations.locator(`[data-slot="${navigationSlot}"]`).boundingBox();
+    assert.equal(accountBox.x, navigationBox.x, `Sidebar account ${accountSlot} alignment`);
+  }
   for (const url of authenticatedPaths) assert.ok(url.startsWith(new URL("api/", mount).href), url);
   console.log(
     "Public home, API, portal links, three PKCE callbacks and mounted staff API requests passed.",

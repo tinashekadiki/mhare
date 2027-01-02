@@ -419,6 +419,8 @@ function handleQuickAction(action: EmhareQuickAction) {
           <UButton
             icon="i-lucide-circle-user-round"
             :label="collapsed ? undefined : userName"
+            :aria-label="userName"
+            :class="{ 'justify-start': !collapsed }"
             color="neutral"
             variant="ghost"
             block
