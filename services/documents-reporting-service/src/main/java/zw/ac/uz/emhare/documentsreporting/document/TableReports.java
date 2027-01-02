@@ -8,7 +8,6 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.security.core.Authentication;
 import tools.jackson.databind.JsonNode;
 import zw.ac.uz.emhare.common.report.ReportHeader.Field;
-import zw.ac.uz.emhare.common.report.ReportRuns;
 
 /** Server-owned register paths, permissions, filters and export projections. @author Tinashe K */
 final class TableReports {
@@ -242,7 +241,6 @@ final class TableReports {
           result.has("content")
               ? result.get("content")
               : result.has("lines") ? result.get("lines") : result.path("items");
-      if (count > 5000) throw new ReportRuns.LimitExceeded("Narrow the search to 5,000 records.");
       if (count < 0 || !items.isArray() || expected >= 0 && count != expected)
         throw new IllegalStateException("Invalid register response");
       expected = count;

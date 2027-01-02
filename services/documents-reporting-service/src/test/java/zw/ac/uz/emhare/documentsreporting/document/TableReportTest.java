@@ -73,6 +73,64 @@ class TableReportTest {
   private static final String ID = UUID.randomUUID().toString();
   private final JsonMapper json = new JsonMapper();
 
+  @Test
+  void generatesLargeModuleRegisterAndFindsMatchesOnTheFinalPage() throws Exception {
+    var reader = new TestingAuthenticationToken("reader", null, "PERM_ACADEMIC_SETUP_MODULE_READ");
+    var modules =
+        new ModuleReportService(null, Clock.systemUTC()) {
+          @Override
+          JsonNode fetch(
+              Authentication user, String service, String path, Map<String, String> query) {
+            assertThat(user).isSameAs(reader);
+            assertThat(service).isEqualTo("academic-setup");
+            assertThat(path).isEqualTo("academic/registers/modules");
+            assertThat(query).containsEntry("size", "100");
+            int page = Integer.parseInt(query.get("page"));
+            assertThat(page).isEqualTo(requests.size());
+            requests.add(Map.copyOf(query));
+            var response = json.createObjectNode().put("totalElements", 14084);
+            var items = response.putArray("items");
+            for (int number = page * 100 + 1;
+                number <= Math.min(14084, (page + 1) * 100);
+                number++) {
+              items
+                  .addObject()
+                  .put("id", number)
+                  .put("code", "MOD" + number)
+                  .put("name", "Module " + number)
+                  .put("academicLevel", "1")
+                  .put("creditValue", 12)
+                  .put("status", "ACTIVE");
+            }
+            return response;
+          }
+        };
+    var files = modules.render(reader, "table-modules", Map.of(), step -> {});
+    assertThat(requests).hasSize(141);
+    var csv = new String(files.csv()).lines().toList();
+    assertThat(csv).hasSize(14085);
+    assertThat(csv.getLast()).contains("MOD14084");
+    try (var pdf = Loader.loadPDF(files.pdf());
+        var book = new XSSFWorkbook(new ByteArrayInputStream(files.xlsx()))) {
+      var text = new PDFTextStripper();
+      text.setStartPage(pdf.getNumberOfPages());
+      assertThat(text.getText(pdf)).contains("MOD14084");
+      var sheet = book.getSheetAt(0);
+      assertThat(sheet.getRow(sheet.getLastRowNum()).getCell(0).getStringCellValue())
+          .isEqualTo("MOD14084");
+      assertThat(sheet.getRow(sheet.getLastRowNum() - 14083).getCell(0).getStringCellValue())
+          .isEqualTo("MOD1");
+    }
+
+    requests.clear();
+    var filtered =
+        modules.render(
+            reader, "table-modules", Map.of("match", "code", "contains", "mod14084"), step -> {});
+    assertThat(requests).hasSize(141);
+    assertThat(new String(filtered.csv()).lines().toList())
+        .containsExactly(csv.getFirst(), csv.getLast());
+  }
+
   private ModuleReportService fixture(String... responses) {
     var answers = new ArrayDeque<>(List.of(responses));
     return new ModuleReportService(null, Clock.systemUTC()) {
@@ -169,7 +227,7 @@ class TableReportTest {
     assertThatThrownBy(() -> rows("entries", Map.of("recordId", "../bad")))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> rows("payments", Map.of(), "{\"totalElements\":5001}"))
-        .hasMessageContaining("5,000");
+        .hasMessage("Invalid register response");
     String first = "{\"items\":[{\"id\":\"1\",\"paymentNumber\":\"A\"}],\"totalElements\":2}";
     for (String bad :
         List.of(

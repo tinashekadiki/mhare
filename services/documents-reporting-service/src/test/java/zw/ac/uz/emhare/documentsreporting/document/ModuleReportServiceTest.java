@@ -27,7 +27,7 @@ class ModuleReportServiceTest {
             Authentication auth, String service, String path, Map<String, String> query) {
           var json = new JsonMapper();
           if (query.containsKey("size")) {
-            if ("too many".equals(query.get("search")))
+            if ("missing items".equals(query.get("search")))
               return json.readTree("{\"totalElements\":5001}");
             return json.readTree(
                 """
@@ -114,7 +114,7 @@ class ModuleReportServiceTest {
       }
     }
     assertThatThrownBy(
-            () -> reports.render(actor, "balances", Map.of("search", "too many"), i -> {}))
-        .hasMessageContaining("5,000");
+            () -> reports.render(actor, "balances", Map.of("search", "missing items"), i -> {}))
+        .hasMessage("Invalid register response");
   }
 }
