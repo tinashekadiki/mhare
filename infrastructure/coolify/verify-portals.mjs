@@ -45,8 +45,7 @@ try {
       (req) => req.url().split("?")[0] === metadata.authorization_endpoint,
     );
     await page.goto(new URL(entry, mount).href);
-    if (entry.startsWith("applicant/"))
-      await page.getByRole("button", { name: "Continue Application", exact: true }).click();
+    if (entry.startsWith("applicant/")) await page.getByTestId("applicant-sign-in").click();
     const parameters = new URL((await authorization).url()).searchParams;
     assert.equal(parameters.get("client_id"), process.env.EMHARE_WEB_CLIENT_ID ?? "emhare-web");
     assert.equal(parameters.get("redirect_uri"), new URL(callback, mount).href);
