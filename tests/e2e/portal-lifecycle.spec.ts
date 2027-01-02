@@ -87,3 +87,35 @@ for (const [access, origin, destination] of [
     await expect(page.locator("body")).toContainText("Assigned portal");
     expect(requests).toEqual([]);
   });
+
+for (const [access, destination] of [
+  ["APPLICANT", applicant + "/"],
+  ["STUDENT", student + "/student"],
+  ["ADMIN", staff + "/operations"],
+]) {
+  test(access + " portal branding", async ({ page }) => {
+    await session(page, access);
+    await page.goto(destination);
+    const brand = page.locator("[data-emhare-product-brand]:visible");
+    const sidebar = access === "ADMIN";
+    const desktop = page.viewportSize()!.width >= 1024;
+    if (sidebar && !desktop) await page.getByRole("button", { name: "Open sidebar" }).click();
+    const wordmark = brand.getByAltText("eMhare", { exact: true });
+    const crest = brand.getByAltText("University of Zimbabwe");
+    await expect(wordmark).toHaveAttribute("src", /\/emhare-wordmark-blue-gold\.png$/);
+    await expect(crest).toHaveAttribute("src", /\/university-of-zimbabwe-logo\.png$/);
+    for (const image of [wordmark, crest]) {
+      await expect(image).toBeInViewport({ ratio: 1 });
+      await expect
+        .poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth))
+        .toBeGreaterThan(0);
+    }
+    if (sidebar && desktop) {
+      await page.getByRole("button", { name: "Collapse sidebar" }).click();
+      await expect(wordmark).toHaveAttribute("src", /\/emhare-emblem-blue\.png$/);
+      await expect(crest).toHaveCount(0);
+      await page.getByRole("button", { name: "Expand sidebar" }).click();
+      await expect(crest).toBeVisible();
+    }
+  });
+}

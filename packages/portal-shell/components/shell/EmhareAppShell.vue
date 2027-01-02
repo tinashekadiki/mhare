@@ -28,7 +28,7 @@ const props = withDefaults(
   }>(),
   {
     appName: "eMhare",
-    appDescription: "University operations",
+    appDescription: undefined,
     navigationGroups: () => [],
     quickActions: () => [],
     environment: undefined,
@@ -386,13 +386,14 @@ function handleQuickAction(action: EmhareQuickAction) {
       resizable
       :ui="{
         root: 'border-emhare-border bg-default',
-        header: 'border-b border-emhare-border',
+        header: 'border-b border-emhare-border bg-white',
         content: 'bg-default',
       }"
     >
       <template #header="{ collapsed }">
         <EmhareProductBrand
-          class="min-h-14 px-2"
+          :appearance="collapsed || appDescription ? 'compact' : 'portal'"
+          :class="collapsed ? 'justify-center' : 'px-2'"
           :label="appName"
           :description="appDescription"
           :show-copy="!collapsed"

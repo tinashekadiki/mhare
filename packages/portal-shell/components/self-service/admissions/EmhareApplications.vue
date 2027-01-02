@@ -435,17 +435,10 @@ function formatDate(value: string | null) {
 
 <template>
   <div data-emhare-workspace>
-    <header v-if="auth.authenticated.value" class="border-b border-emhare-border bg-default">
-      <UContainer class="flex h-16 items-center justify-between">
-        <UButton
-          v-if="study"
-          label="Student workspace"
-          icon="i-lucide-arrow-left"
-          to="/student"
-          variant="ghost"
-        />
-        <EmhareProductBrand v-else label="eMhare" description="Admissions" />
-        <div class="flex items-center gap-2">
+    <header v-if="auth.authenticated.value" class="border-b border-emhare-border bg-white">
+      <UContainer class="flex h-16 items-center justify-between gap-3">
+        <EmhareProductBrand appearance="portal" />
+        <div class="flex shrink-0 items-center gap-2">
           <UButton
             icon="i-lucide-refresh-cw"
             color="neutral"
@@ -475,6 +468,14 @@ function formatDate(value: string | null) {
     />
 
     <UContainer v-else class="py-8 sm:py-10">
+      <UButton
+        v-if="study"
+        label="Student workspace"
+        icon="i-lucide-arrow-left"
+        to="/student"
+        variant="ghost"
+        class="mb-3"
+      />
       <div class="emhare-panel mb-6 px-4 py-3 sm:px-5">
         <h1 class="text-2xl font-bold tracking-tight text-emhare-ink">
           {{ study ? "My admissions" : auth.displayName.value }}
