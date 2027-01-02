@@ -68,7 +68,8 @@ class AdmissionsApplicationControllerTest {
                 "applicant",
                 "trusted@example.test",
                 "Applicant User",
-                "ACTIVE"),
+                "ACTIVE",
+                "+263771234567"),
             List.of());
     ApplicationSummary expectedSummary =
         new ApplicationSummary(
@@ -125,6 +126,7 @@ class AdmissionsApplicationControllerTest {
     assertEquals(coreUserId, command.applicantUserId());
     assertEquals(keycloakUserId, command.applicantKeycloakUserId());
     assertEquals("trusted@example.test", command.primaryEmail());
+    assertEquals("+263771234567", command.accountPhone());
     assertEquals("Registered", command.firstName());
     assertEquals("Applicant", command.lastName());
     assertTrue(command.programmeIds().isEmpty());

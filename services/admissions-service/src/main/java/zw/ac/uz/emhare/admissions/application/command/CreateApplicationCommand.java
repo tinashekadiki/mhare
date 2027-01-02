@@ -18,4 +18,32 @@ public record CreateApplicationCommand(
     @NotNull UUID intakeId,
     @NotNull UUID applicationTypeId,
     EntryType entryType,
-    @NotNull List<UUID> programmeIds) {}
+    @NotNull List<UUID> programmeIds,
+    String accountPhone) {
+  public CreateApplicationCommand(
+      UUID applicantUserId,
+      UUID applicantKeycloakUserId,
+      String applicantCategoryCode,
+      String firstName,
+      String lastName,
+      String nationalIdNumber,
+      String primaryEmail,
+      UUID intakeId,
+      UUID applicationTypeId,
+      EntryType entryType,
+      List<UUID> programmeIds) {
+    this(
+        applicantUserId,
+        applicantKeycloakUserId,
+        applicantCategoryCode,
+        firstName,
+        lastName,
+        nationalIdNumber,
+        primaryEmail,
+        intakeId,
+        applicationTypeId,
+        entryType,
+        programmeIds,
+        null);
+  }
+}

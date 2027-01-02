@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import {
+  displayPhone,
+  validOptionalPhone,
+  phoneNumber,
+} from "@emhare/portal-shell/utils/phone-number";
 import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import { columnParameters, type ColumnQuery } from "@emhare/portal-shell/utils/table-records";
 import type { StaffSponsorship } from "@emhare/portal-shell/types/admissions";
@@ -130,6 +135,7 @@ const saveDisabled = computed(
     !profileForm.firstName.trim() ||
     !profileForm.lastName.trim() ||
     !profileForm.primaryEmail.trim() ||
+    !validOptionalPhone(profileForm.primaryPhone) ||
     profileForm.changeReason.trim().length < 10,
 );
 
@@ -290,7 +296,7 @@ async function saveProfile() {
           sponsorTypeCode: profileForm.sponsorTypeCode.trim() || null,
           ...(profileForm.staffSponsorship && { staffSponsorship: profileForm.staffSponsorship }),
           primaryEmail: profileForm.primaryEmail.trim(),
-          primaryPhone: profileForm.primaryPhone.trim() || null,
+          primaryPhone: phoneNumber(profileForm.primaryPhone)?.number ?? null,
           postalAddress: profileForm.postalAddress.trim() || null,
           residentialAddress: profileForm.residentialAddress.trim() || null,
           changeReason: profileForm.changeReason.trim(),
@@ -507,8 +513,8 @@ onMounted(async () => {
             <template #primaryEmail-cell="{ row }">
               <div>
                 <p class="text-sm text-highlighted">{{ row.original.primaryEmail }}</p>
-                <p v-if="row.original.primaryPhone" class="mt-1 text-xs text-muted">
-                  {{ row.original.primaryPhone }}
+                <p class="mt-1 whitespace-nowrap text-xs text-muted">
+                  {{ displayPhone(row.original.primaryPhone) }}
                 </p>
               </div>
             </template>
@@ -639,7 +645,7 @@ onMounted(async () => {
                 <div>
                   <p class="text-xs text-muted">Primary phone</p>
                   <p class="text-sm text-highlighted">
-                    {{ applicantDetails.profile.primaryPhone ?? "Not set" }}
+                    {{ displayPhone(applicantDetails.profile.primaryPhone) }}
                   </p>
                 </div>
                 <div>

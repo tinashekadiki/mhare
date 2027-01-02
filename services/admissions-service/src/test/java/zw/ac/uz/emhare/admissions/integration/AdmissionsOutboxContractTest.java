@@ -315,11 +315,13 @@ class AdmissionsOutboxContractTest {
                       choice, option, "COMPUTING", "Computing major", 1)));
     }
     publish();
+    ReflectionTestUtils.setField(application.getApplicant(), "primaryPhone", "+263771234567");
     offer.respond(OfferResponseType.ACCEPTED);
     UUID eventId = offer.requestConversion(NOW);
     service.enqueueAcceptedOfferReadyForConversion(eventId, offer);
     AcceptedOfferReadyForConversionEvent event = single(AcceptedOfferReadyForConversionEvent.class);
     assertThat(event.eventId()).isEqualTo(eventId);
+    assertThat(event.primaryPhone()).isEqualTo("+263771234567");
     assertThat(event.programmeVersionId()).isEqualTo(choice.getProgrammeVersionId());
     assertThat(event.applicantId()).isEqualTo(application.getApplicant().getId());
     assertThat(event.applicantUserId()).isEqualTo(application.getApplicant().getUserId());

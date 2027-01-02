@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "libphonenumber-js": "^1.13.19",
     "oidc-client-ts": "^3.5.0",
     "pdfjs-dist": "5.7.284",
     "sweetalert2": "^11.26.25"

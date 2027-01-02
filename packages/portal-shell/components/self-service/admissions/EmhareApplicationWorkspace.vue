@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import {
+  displayPhone,
+  phoneNumber,
+  validOptionalPhone,
+} from "@emhare/portal-shell/utils/phone-number";
 import EmhareQualificationStage from "@emhare/portal-shell/components/domain/admissions/EmhareQualificationStage.vue";
 import {
   entryOptions,
@@ -351,7 +356,7 @@ const profileReadyForAutosave = computed(() =>
     nullableString(profileForm.countryId) &&
     nullableString(profileForm.nationalityCountryId) &&
     nullableString(profileForm.primaryEmail) &&
-    nullableString(profileForm.primaryPhone) &&
+    phoneNumber(profileForm.primaryPhone) &&
     nullableString(profileForm.residentialAddress),
   ),
 );
@@ -1434,7 +1439,7 @@ function profileRequestBody() {
     sponsorTypeCode: nullableString(profileForm.sponsorTypeCode),
     ...(profileForm.staffSponsorship && { staffSponsorship: profileForm.staffSponsorship }),
     primaryEmail: nullableString(profileForm.primaryEmail),
-    primaryPhone: nullableString(profileForm.primaryPhone),
+    primaryPhone: phoneNumber(profileForm.primaryPhone)?.number ?? null,
     postalAddress: nullableString(profileForm.postalAddress),
     residentialAddress: nullableString(profileForm.residentialAddress),
     expectedVersion: Number(profileForm.expectedVersion),
@@ -1960,6 +1965,12 @@ async function saveInlineRecord(): Promise<boolean> {
             }
           : {};
   if (!validateRequiredFields(required)) return false;
+  if (inlineEditor.value === "kin" && !phoneNumber(kinForm.phoneNumber)) return false;
+  if (
+    inlineEditor.value === "referee" &&
+    ![refereeForm.phoneNumber, refereeForm.workPhoneNumber].every(validOptionalPhone)
+  )
+    return false;
   if (inlineEditor.value === "qualification" && !qualificationAggregateReady.value) {
     sectionError.value = "Upload the qualification document and complete its details and subjects.";
     return false;
@@ -2891,7 +2902,7 @@ function formatStatus(value: string) {
                       </p>
                       <p class="text-sm text-muted">
                         {{ profileLabel("NEXT_OF_KIN_RELATIONSHIPS", record.relationshipCode) }} ·
-                        {{ record.phoneNumber }}
+                        {{ displayPhone(record.phoneNumber) }}
                       </p>
                     </div>
                     <div v-if="isDraft" class="flex gap-2">
@@ -4283,7 +4294,10 @@ function formatStatus(value: string) {
                     :value="workspace.profile.staffSponsorship.relationship"
                   />
                   <EmhareReviewField label="Email" :value="workspace.profile.primaryEmail" />
-                  <EmhareReviewField label="Phone number" :value="workspace.profile.primaryPhone" />
+                  <EmhareReviewField
+                    label="Phone number"
+                    :value="displayPhone(workspace.profile.primaryPhone)"
+                  />
                   <EmhareReviewField
                     label="Residential address"
                     :value="workspace.profile.residentialAddress"
@@ -4333,7 +4347,10 @@ function formatStatus(value: string) {
                       label="Relationship"
                       :value="profileLabel('NEXT_OF_KIN_RELATIONSHIPS', record.relationshipCode)"
                     />
-                    <EmhareReviewField label="Phone number" :value="record.phoneNumber" />
+                    <EmhareReviewField
+                      label="Phone number"
+                      :value="displayPhone(record.phoneNumber)"
+                    />
                     <EmhareReviewField label="Email" :value="record.email" />
                     <EmhareReviewField label="Address" :value="record.address" />
                     <EmhareReviewField label="Primary contact" :value="yesOrNo(record.primary)" />
@@ -4502,8 +4519,14 @@ function formatStatus(value: string) {
                       :value="formatStatus(record.verificationStatus)"
                     />
                     <EmhareReviewField label="Email" :value="record.email" />
-                    <EmhareReviewField label="Mobile number" :value="record.phoneNumber" />
-                    <EmhareReviewField label="Work telephone" :value="record.workPhoneNumber" />
+                    <EmhareReviewField
+                      label="Mobile number"
+                      :value="displayPhone(record.phoneNumber)"
+                    />
+                    <EmhareReviewField
+                      label="Work telephone"
+                      :value="displayPhone(record.workPhoneNumber)"
+                    />
                     <EmhareReviewField label="Postal address" :value="record.postalAddress" wide />
                   </dl>
                 </div>

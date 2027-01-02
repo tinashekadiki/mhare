@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { validOptionalPhone } from "../../../utils/phone-number";
 import { registerRecordsById } from "../../../utils/register-page";
 import type { AmendmentProgrammeOption } from "../../../types/admissions";
 import EmhareRankedProgrammePreferences from "./EmhareRankedProgrammePreferences.vue";
@@ -121,6 +122,7 @@ async function open(section: EntrySection) {
 }
 async function save() {
   if (!editing.value || busy.value || source.value.trim().length < 10) return;
+  if (editing.value === "profile" && !validOptionalPhone(profile.value.primaryPhone)) return;
   busy.value = true;
   try {
     if (editing.value === "profile") {
@@ -201,7 +203,15 @@ async function save() {
           :key="key"
           v-model="profile[key]"
           :label="label"
-          :type="key === 'dateOfBirth' ? 'date' : key === 'primaryEmail' ? 'email' : 'text'"
+          :type="
+            key === 'dateOfBirth'
+              ? 'date'
+              : key === 'primaryEmail'
+                ? 'email'
+                : key === 'primaryPhone'
+                  ? 'phone'
+                  : 'text'
+          "
         />
         <EmhareFormField
           v-model="profile.countryId"

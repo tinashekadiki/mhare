@@ -18,9 +18,9 @@ public interface PlatformUserRepository extends JpaRepository<PlatformUser, UUID
   @Query(
       value =
           """
-            SELECT hashtextextended(CAST(:keycloakUserId AS text), 0)
-            FROM pg_advisory_xact_lock(hashtextextended(CAST(:keycloakUserId AS text), 0))
-            """,
+          SELECT hashtextextended(CAST(:keycloakUserId AS text), 0)
+          FROM pg_advisory_xact_lock(hashtextextended(CAST(:keycloakUserId AS text), 0))
+          """,
       nativeQuery = true)
   long acquireIdentitySynchronizationLock(@Param("keycloakUserId") UUID keycloakUserId);
 
@@ -28,6 +28,13 @@ public interface PlatformUserRepository extends JpaRepository<PlatformUser, UUID
 
   @Query("select user from PlatformUser user where user.id in :ids or user.keycloakUserId in :ids")
   List<PlatformUser> findAuditActors(@Param("ids") Collection<UUID> ids);
+
+  @Query(
+      """
+      select distinct access.studentNumber from StudentPortalAccessProvisioning access
+      where access.user.id = :userId and access.status = 'PROVISIONED'
+      """)
+  Optional<String> provisionedStudentNumber(@Param("userId") UUID userId);
 
   Optional<PlatformUser> findByEmail(String email);
 }

@@ -479,7 +479,8 @@ public class AdmissionsIntegrationOutboxService {
                                 selection.getEntryOptionName(), selection.getPreferenceRank()))
                     .toList(),
             declaration != null && declaration.isPreviouslyStudiedAtUz(),
-            declaration == null ? null : declaration.getRegistrationNumber());
+            declaration == null ? null : declaration.getRegistrationNumber(),
+            applicant.getPrimaryPhone());
     outboxEventRepository.save(
         new AdmissionsOutboxEvent(
             eventId,

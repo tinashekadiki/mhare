@@ -139,6 +139,40 @@ public class KeycloakIdentityProvisioningClient implements IdentityProvisioningP
   }
 
   @Override
+  public void synchronizeStudentUsername(UUID keycloakUserId, String registrationNumber) {
+    String authorization = bearer(accessToken());
+    String userPath = "/admin/realms/{realm}/users/{userId}";
+    String number = requireText(registrationNumber, "Registration number is required.");
+    if (number.equalsIgnoreCase(readUsername(userPath, keycloakUserId, authorization))) return;
+    restClient
+        .put()
+        .uri(userPath, realm, keycloakUserId)
+        .header(HttpHeaders.AUTHORIZATION, authorization)
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(Map.of("username", number))
+        .retrieve()
+        .toBodilessEntity();
+    // Email-as-username realms can return 204 while silently ignoring the update.
+    if (!number.equalsIgnoreCase(readUsername(userPath, keycloakUserId, authorization))) {
+      throw new IllegalStateException("Keycloak did not retain the registration number.");
+    }
+  }
+
+  private String readUsername(String path, UUID userId, String authorization) {
+    var account =
+        restClient
+            .get()
+            .uri(path, realm, userId)
+            .header(HttpHeaders.AUTHORIZATION, authorization)
+            .retrieve()
+            .body(KeycloakUserRepresentation.class);
+    if (account == null || !userId.equals(account.id())) {
+      throw new IllegalStateException("Keycloak did not return the linked student account.");
+    }
+    return account.username();
+  }
+
+  @Override
   public void deleteUser(UUID keycloakUserId) {
     try {
       restClient
@@ -410,6 +444,7 @@ public class KeycloakIdentityProvisioningClient implements IdentityProvisioningP
     return value.trim();
   }
 
+  @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
   private record KeycloakUserRepresentation(UUID id, String username, String email) {}
 
   @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)

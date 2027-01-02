@@ -118,6 +118,7 @@ public class StudentConversionService {
       throw new IllegalStateException(
           "Resolve the current programme enrolment and historical student status through Registry"
               + " before readmission.");
+    student.inheritApplicantPhone(event.primaryPhone());
     return createEnrolment(event, student, false);
   }
 

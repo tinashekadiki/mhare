@@ -12,6 +12,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
 import org.hibernate.type.SqlTypes;
+import zw.ac.uz.emhare.common.contact.PhoneNumbers;
 import zw.ac.uz.emhare.common.messaging.AcceptedOfferReadyForConversionEvent;
 import zw.ac.uz.emhare.common.persistence.AuditableEntity;
 import zw.ac.uz.emhare.studentrecords.conversion.*;
@@ -161,8 +162,13 @@ public class StudentProfile extends AuditableEntity {
     this.firstName = requireText(event.firstName(), "First name");
     this.lastName = requireText(event.lastName(), "Last name");
     this.primaryEmail = requireText(event.primaryEmail(), "Primary email");
+    inheritApplicantPhone(event.primaryPhone());
     this.studentType = StudentType.REGULAR;
     this.status = StudentStatus.PROVISIONING;
+  }
+
+  public void inheritApplicantPhone(String applicantPhone) {
+    if (primaryPhone == null) primaryPhone = nullableText(applicantPhone);
   }
 
   public void activate(Instant now) {
@@ -253,16 +259,16 @@ public class StudentProfile extends AuditableEntity {
       String nextOfKinEmail,
       String nextOfKinAddress,
       String medicalInformation) {
-    this.primaryPhone = nullableText(primaryPhone);
+    this.primaryPhone = PhoneNumbers.optional(primaryPhone);
     this.postalAddress = nullableText(postalAddress);
     this.residentialAddress = nullableText(residentialAddress);
     this.emergencyContactName = nullableText(emergencyContactName);
     this.emergencyContactRelationship = nullableText(emergencyContactRelationship);
-    this.emergencyContactPhone = nullableText(emergencyContactPhone);
+    this.emergencyContactPhone = PhoneNumbers.optional(emergencyContactPhone);
     this.emergencyContactEmail = nullableText(emergencyContactEmail);
     this.nextOfKinName = nullableText(nextOfKinName);
     this.nextOfKinRelationship = nullableText(nextOfKinRelationship);
-    this.nextOfKinPhone = nullableText(nextOfKinPhone);
+    this.nextOfKinPhone = PhoneNumbers.optional(nextOfKinPhone);
     this.nextOfKinEmail = nullableText(nextOfKinEmail);
     this.nextOfKinAddress = nullableText(nextOfKinAddress);
     this.medicalInformation = nullableText(medicalInformation);

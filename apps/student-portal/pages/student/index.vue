@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayPhone, validOptionalPhone } from "@emhare/portal-shell/utils/phone-number";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 
 definePageMeta({ public: false });
@@ -522,6 +523,14 @@ function openProfileDrawer() {
 }
 
 async function saveProfile() {
+  if (
+    ![
+      profileForm.primaryPhone,
+      profileForm.emergencyContactPhone,
+      profileForm.nextOfKinPhone,
+    ].every(validOptionalPhone)
+  )
+    return;
   if (!workspace.value) return;
   savingProfile.value = true;
   try {
@@ -923,7 +932,7 @@ function formatDate(value?: string | null) {
                     },
                     { label: 'Student number', value: workspace.studentNumber },
                     { label: 'Email', value: workspace.primaryEmail },
-                    { label: 'Phone', value: workspace.primaryPhone },
+                    { label: 'Phone', value: displayPhone(workspace.primaryPhone) },
                     { label: 'Date of birth', value: formatDate(workspace.dateOfBirth) },
                     { label: 'Account status', value: workspace.status },
                   ]"
@@ -991,7 +1000,7 @@ function formatDate(value?: string | null) {
                 </template>
                 <EmhareDescriptionList
                   :items="[
-                    { label: 'Primary phone', value: workspace.primaryPhone },
+                    { label: 'Primary phone', value: displayPhone(workspace.primaryPhone) },
                     { label: 'Postal address', value: workspace.postalAddress },
                     { label: 'Residential address', value: workspace.residentialAddress },
                     { label: 'Student type', value: workspace.studentType ?? 'REGULAR' },
@@ -1014,9 +1023,12 @@ function formatDate(value?: string | null) {
                   :items="[
                     { label: 'Emergency contact', value: workspace.emergencyContactName },
                     { label: 'Relationship', value: workspace.emergencyContactRelationship },
-                    { label: 'Emergency phone', value: workspace.emergencyContactPhone },
+                    {
+                      label: 'Emergency phone',
+                      value: displayPhone(workspace.emergencyContactPhone),
+                    },
                     { label: 'Next of kin', value: workspace.nextOfKinName },
-                    { label: 'Next-of-kin phone', value: workspace.nextOfKinPhone },
+                    { label: 'Next-of-kin phone', value: displayPhone(workspace.nextOfKinPhone) },
                     { label: 'Medical information', value: workspace.medicalInformation },
                   ]"
                 />
@@ -1352,9 +1364,7 @@ function formatDate(value?: string | null) {
     <template #body>
       <form id="student-profile-form" class="space-y-5" @submit.prevent="saveProfile">
         <div class="grid gap-4 sm:grid-cols-2">
-          <UFormField label="Primary phone"
-            ><UInput v-model="profileForm.primaryPhone" class="w-full"
-          /></UFormField>
+          <EmhareFormField label="Primary phone" type="phone" v-model="profileForm.primaryPhone" />
           <UFormField label="Postal address"
             ><UInput v-model="profileForm.postalAddress" class="w-full"
           /></UFormField>
@@ -1372,9 +1382,11 @@ function formatDate(value?: string | null) {
             <UFormField label="Relationship"
               ><UInput v-model="profileForm.emergencyContactRelationship" class="w-full"
             /></UFormField>
-            <UFormField label="Phone"
-              ><UInput v-model="profileForm.emergencyContactPhone" class="w-full"
-            /></UFormField>
+            <EmhareFormField
+              label="Phone"
+              type="phone"
+              v-model="profileForm.emergencyContactPhone"
+            />
             <UFormField label="Email"
               ><UInput v-model="profileForm.emergencyContactEmail" type="email" class="w-full"
             /></UFormField>
@@ -1390,9 +1402,7 @@ function formatDate(value?: string | null) {
             <UFormField label="Relationship"
               ><UInput v-model="profileForm.nextOfKinRelationship" class="w-full"
             /></UFormField>
-            <UFormField label="Phone"
-              ><UInput v-model="profileForm.nextOfKinPhone" class="w-full"
-            /></UFormField>
+            <EmhareFormField label="Phone" type="phone" v-model="profileForm.nextOfKinPhone" />
             <UFormField label="Email"
               ><UInput v-model="profileForm.nextOfKinEmail" type="email" class="w-full"
             /></UFormField>

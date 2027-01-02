@@ -171,7 +171,18 @@ public class CoreIdentityClient {
       String username,
       String email,
       String displayName,
-      String status) {}
+      String status,
+      String phoneNumber) {
+    public CoreUserSummary(
+        UUID id,
+        UUID keycloakUserId,
+        String username,
+        String email,
+        String displayName,
+        String status) {
+      this(id, keycloakUserId, username, email, displayName, status, null);
+    }
+  }
 
   public record CoreRoleAssignmentSummary(
       UUID id, UUID roleId, String roleCode, String roleName, UUID academicUnitId) {}

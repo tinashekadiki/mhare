@@ -456,8 +456,8 @@ describe("Applicant workspace public actions", () => {
     ];
     await render();
     await section("Review and declaration");
-    expect(wrapper.text()).toContain("Mobile number: +263771000001");
-    expect(wrapper.text()).toContain("Work telephone: +263242000002");
+    expect(wrapper.text()).toContain("Mobile number: +263 77 100 0001");
+    expect(wrapper.text()).toContain("Work telephone: +263 24 2000002");
     expect(wrapper.text()).toContain("Postal address: PO Box 12, Harare");
   });
 

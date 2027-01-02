@@ -257,6 +257,34 @@ class AdmissionsWorkItemServiceTest {
         ReflectionTestUtils.invokeMethod(service, "caseBlockers", application, null);
   }
 
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(
+      strings = {
+        "ADMISSIONS_CASE_READ",
+        "ADMISSIONS_APPLICATION_REVIEW",
+        "ADMISSIONS_DECISION_MAKE"
+      })
+  void queueIncludesApplicantPhoneOnlyForCaseReaders(String permission) {
+    var application = mock(Application.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
+    var applicationId = UUID.randomUUID();
+    when(application.getId()).thenReturn(applicationId);
+    when(application.getStatus()).thenReturn(ApplicationStatus.DRAFT);
+    org.mockito.Mockito.lenient()
+        .when(application.getApplicant().getPrimaryPhone())
+        .thenReturn("+263771234567");
+    when(applicationRepository.findAll(
+            any(org.springframework.data.jpa.domain.Specification.class),
+            any(org.springframework.data.domain.Pageable.class)))
+        .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(application)));
+    when(progressService.progress(applicationId))
+        .thenReturn(new AdmissionsApplicationWorkflowProgress("DRAFT", List.of()));
+    var profile =
+        new CoreCurrentUserProfile(activeUser(), List.of(), List.of(), List.of(permission), true);
+    var page = service.list(null, null, null, null, null, null, null, 0, 25, profile);
+    assertThat(page.content().getFirst().primaryPhone())
+        .isEqualTo(permission.equals("ADMISSIONS_DECISION_MAKE") ? null : "+263771234567");
+  }
+
   private CoreCurrentUserProfile admissionsOfficerProfile() {
     return new CoreCurrentUserProfile(
         activeUser(), List.of(), List.of(), List.of("ADMISSIONS_DECISION_MAKE"), true);

@@ -67,6 +67,10 @@ public class PlatformUser extends AuditableEntity {
     this.status = UserStatus.INVITED;
   }
 
+  public void useStudentUsername(String registrationNumber) {
+    username = registrationNumber;
+  }
+
   public void activate() {
     status = UserStatus.ACTIVE;
   }

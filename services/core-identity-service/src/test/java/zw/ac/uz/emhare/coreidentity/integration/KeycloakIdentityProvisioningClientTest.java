@@ -173,6 +173,56 @@ class KeycloakIdentityProvisioningClientTest {
     mockKeycloak.verify();
   }
 
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(
+      strings = {"updated", "already set", "ignored", "conflict", "wrong subject", "empty"})
+  void onlyChangesTheLinkedUsernameAndVerifiesKeycloakSavedIt(String situation) {
+    UUID id = UUID.randomUUID();
+    String url = "https://keycloak.example.test/admin/realms/emhare/users/" + id;
+    String account = "{\"id\":\"" + id + "\",\"username\":\"r270001a\",\"enabled\":true}";
+    String original = account.replace("r270001a", "applicant@example.test");
+    expectAccessToken();
+    var initial = mockKeycloak.expect(requestTo(url)).andExpect(method(GET));
+    switch (situation) {
+      case "empty" -> initial.andRespond(withNoContent());
+      case "wrong subject" ->
+          initial.andRespond(
+              withSuccess(
+                  account.replace(id.toString(), UUID.randomUUID().toString()),
+                  MediaType.APPLICATION_JSON));
+      case "already set" -> initial.andRespond(withSuccess(account, MediaType.APPLICATION_JSON));
+      default -> {
+        initial.andRespond(withSuccess(original, MediaType.APPLICATION_JSON));
+        var update =
+            mockKeycloak
+                .expect(requestTo(url))
+                .andExpect(method(PUT))
+                .andExpect(
+                    org.springframework.test.web.client.match.MockRestRequestMatchers.content()
+                        .string("{\"username\":\"R270001A\"}"));
+        if ("conflict".equals(situation)) update.andRespond(withStatus(HttpStatus.CONFLICT));
+        else {
+          update.andRespond(withNoContent());
+          mockKeycloak
+              .expect(requestTo(url))
+              .andExpect(method(GET))
+              .andRespond(
+                  withSuccess(
+                      "ignored".equals(situation) ? original : account,
+                      MediaType.APPLICATION_JSON));
+        }
+      }
+    }
+    if (situation.equals("updated") || situation.equals("already set")) {
+      provisioningClient.synchronizeStudentUsername(id, "R270001A");
+    } else {
+      org.junit.jupiter.api.Assertions.assertThrows(
+          RuntimeException.class,
+          () -> provisioningClient.synchronizeStudentUsername(id, "R270001A"));
+    }
+    mockKeycloak.verify();
+  }
+
   private void expectAccessToken() {
     mockKeycloak
         .expect(
@@ -210,8 +260,8 @@ class KeycloakIdentityProvisioningClientTest {
         .andRespond(
             withSuccess(
                 """
-       [{"id":"event-1","time":1234,"type":"LOGIN_ERROR","clientId":"emhare-web","userId":"12345678-1234-1234-1234-123456789012","ipAddress":"192.0.2.35","error":"invalid_user_credentials","sessionId":"private","details":{"username":"private"}}]
-       """,
+[{"id":"event-1","time":1234,"type":"LOGIN_ERROR","clientId":"emhare-web","userId":"12345678-1234-1234-1234-123456789012","ipAddress":"192.0.2.35","error":"invalid_user_credentials","sessionId":"private","details":{"username":"private"}}]
+""",
                 MediaType.APPLICATION_JSON));
     var event = provisioningClient.loginErrors("emhare-web", 1000, 2000, 100, 100).getFirst();
     assertEquals("event-1", event.id());

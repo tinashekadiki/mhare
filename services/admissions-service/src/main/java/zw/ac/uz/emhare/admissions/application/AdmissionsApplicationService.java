@@ -175,6 +175,7 @@ public class AdmissionsApplicationService {
                             command.primaryEmail())));
     // Recheck after locking the applicant so concurrent starts cannot both create a draft.
     assertIntakeAvailable(command.applicantUserId(), command.intakeId());
+    applicant.inheritAccountPhone(command.accountPhone());
     applicant.recordApplicationCategory(applicantCategoryCode);
     applicant.synchronizeRegisteredName(command.firstName(), command.lastName());
     applicantRepository.saveAndFlush(applicant);

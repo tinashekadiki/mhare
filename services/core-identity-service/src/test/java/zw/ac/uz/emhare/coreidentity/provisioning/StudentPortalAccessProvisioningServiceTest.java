@@ -35,13 +35,20 @@ class StudentPortalAccessProvisioningServiceTest {
   private final UserRoleAssignmentRepository assignmentRepository =
       mock(UserRoleAssignmentRepository.class);
   private final Clock clock = Clock.fixed(Instant.parse("2027-01-08T10:15:30Z"), ZoneOffset.UTC);
+  private final org.springframework.context.ApplicationEventPublisher events =
+      mock(org.springframework.context.ApplicationEventPublisher.class);
   private StudentPortalAccessProvisioningService service;
 
   @BeforeEach
   void setUp() {
     service =
         new StudentPortalAccessProvisioningService(
-            provisioningRepository, userRepository, roleRepository, assignmentRepository, clock);
+            provisioningRepository,
+            userRepository,
+            roleRepository,
+            assignmentRepository,
+            events,
+            clock);
   }
 
   @Test
@@ -130,7 +137,10 @@ class StudentPortalAccessProvisioningServiceTest {
     when(provisioningRepository.saveAndFlush(
             org.mockito.ArgumentMatchers.any(StudentPortalAccessProvisioning.class)))
         .thenAnswer(call -> call.getArgument(0));
+    var subject = UUID.randomUUID();
+    when(user.getKeycloakUserId()).thenReturn(subject);
     var prepared = service.ensureAccess(request);
+    verifyNoInteractions(events);
     verifyNoInteractions(assignmentRepository);
     when(provisioningRepository.findByConversionRequestIdAndDeletedAtIsNull(
             request.conversionRequestId()))
@@ -156,6 +166,11 @@ class StudentPortalAccessProvisioningServiceTest {
       if (i < 3) assertThrows(IllegalStateException.class, () -> service.activate(event));
       else service.activate(event);
     }
+    verify(user).useStudentUsername(request.studentNumber());
+    verify(events)
+        .publishEvent(
+            new StudentPortalAccessProvisioningService.StudentUsernameAssigned(
+                subject, request.studentNumber()));
     org.junit.jupiter.api.Assertions.assertFalse(applicant.isActiveAt(clock.instant()));
     verify(assignmentRepository)
         .saveAndFlush(org.mockito.ArgumentMatchers.any(UserRoleAssignment.class));

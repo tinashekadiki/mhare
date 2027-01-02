@@ -65,3 +65,18 @@ test("password recovery retains eMhare branding when enabled", async ({ page }) 
   await expect(page.locator("#kc-reset-password-form")).toBeVisible();
   await expectUniversityBranding(page);
 });
+
+test("Create account defaults the username to the current email", async ({ page }) => {
+  await page.goto(authorizationUrl.href);
+  await page.getByRole("link", { name: "Create account" }).click();
+  await expect(page.locator("#kc-register-form")).toBeVisible();
+  await expect(page.locator("#username")).toBeHidden();
+  await expect(page.locator('label[for="username"]')).toBeHidden();
+  await page.locator("#email").fill("applicant@example.test");
+  await expect(page.locator("#username")).toHaveValue("applicant@example.test");
+  await page.locator("#email").fill("corrected@example.test");
+  await expect(page.locator("#username")).toHaveValue("corrected@example.test");
+  await expect(
+    page.locator("#kc-register-form").getByText("Username", { exact: true }),
+  ).toBeHidden();
+});

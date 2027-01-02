@@ -309,6 +309,20 @@ class StudentConversionContractTest {
     return entity;
   }
 
+  @Test
+  void preservesApplicantPhoneOnConversionAndReadsEarlierMessages() throws Exception {
+    var payload = mapper.valueToTree(offer());
+    assertNull(new StudentProfile("R260009", offer()).getPrimaryPhone());
+    ((tools.jackson.databind.node.ObjectNode) payload).put("primaryPhone", "+263771234567");
+    var received = mapper.treeToValue(payload, AcceptedOfferReadyForConversionEvent.class);
+    var student = new StudentProfile("R260009", received);
+    student.inheritApplicantPhone("+263772345678");
+    assertEquals("+263771234567", student.getPrimaryPhone());
+    var returning = new StudentProfile("R260010", offer());
+    returning.inheritApplicantPhone(received.primaryPhone());
+    assertEquals("+263771234567", returning.getPrimaryPhone());
+  }
+
   private static AcceptedOfferReadyForConversionEvent offer() {
     return new AcceptedOfferReadyForConversionEvent(
         UUID.randomUUID(),

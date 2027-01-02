@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayPhone } from "@emhare/portal-shell/utils/phone-number";
 import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import Swal from "sweetalert2";
 import type { OfficialDocumentDownload } from "@emhare/portal-shell/types/documents";
@@ -524,7 +525,7 @@ function emptyPage<T>(): PageSummary<T> {
                 </template>
                 <template #primaryEmail-cell="{ row: { original: student } }">
                   <p>{{ student.primaryEmail }}</p>
-                  <p class="text-xs text-muted">{{ student.primaryPhone || "No phone" }}</p>
+                  <p class="text-xs text-muted">{{ displayPhone(student.primaryPhone) }}</p>
                 </template>
                 <template #actions-cell="{ row: { original: student } }">
                   <EmhareRowAction
@@ -575,10 +576,18 @@ function emptyPage<T>(): PageSummary<T> {
                   { label: 'Student type', value: title(selectedStudent.studentType) },
                   { label: 'Effective from', value: selectedStudent.statusEffectiveFrom },
                   { label: 'Effective until', value: selectedStudent.statusEffectiveUntil },
+                  { label: 'Primary phone', value: displayPhone(selectedStudent.primaryPhone) },
                   { label: 'Residential address', value: selectedStudent.residentialAddress },
                   { label: 'Emergency contact', value: selectedStudent.emergencyContactName },
-                  { label: 'Emergency phone', value: selectedStudent.emergencyContactPhone },
+                  {
+                    label: 'Emergency phone',
+                    value: displayPhone(selectedStudent.emergencyContactPhone),
+                  },
                   { label: 'Next of kin', value: selectedStudent.nextOfKinName },
+                  {
+                    label: 'Next-of-kin phone',
+                    value: displayPhone(selectedStudent.nextOfKinPhone),
+                  },
                   { label: 'Medical information', value: selectedStudent.medicalInformation },
                 ]"
               />

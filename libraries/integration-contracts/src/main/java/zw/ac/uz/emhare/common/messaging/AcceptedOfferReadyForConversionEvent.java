@@ -35,7 +35,8 @@ public record AcceptedOfferReadyForConversionEvent(
     LocalDate commencementDate,
     List<EntryOptionPreference> entryOptionPreferences,
     boolean previousStudyDeclared,
-    String previousRegistrationNumber) {
+    String previousRegistrationNumber,
+    String primaryPhone) {
 
   public AcceptedOfferReadyForConversionEvent(
       UUID eventId,
@@ -84,6 +85,7 @@ public record AcceptedOfferReadyForConversionEvent(
         commencementDate,
         preferences,
         false,
+        null,
         null);
   }
 

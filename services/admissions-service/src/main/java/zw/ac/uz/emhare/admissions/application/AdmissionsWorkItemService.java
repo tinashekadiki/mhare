@@ -128,7 +128,7 @@ public class AdmissionsWorkItemService {
     var specification =
         filtered(search, stage, academicYearId, intakeId, applicationTypeId, outcome)
             .and(selection == null ? scope(profile) : selection.applications());
-    return registerPage(specification, safePage, safeSize, registerColumns, selection);
+    return registerPage(specification, safePage, safeSize, registerColumns, selection, profile);
   }
 
   public Specification<Application> filtered(
@@ -170,7 +170,8 @@ public class AdmissionsWorkItemService {
         safePage,
         safeSize,
         AdmissionsRegisterColumns.cases(columns, true),
-        null);
+        null,
+        profile);
   }
 
   private WorkItemPage registerPage(
@@ -178,7 +179,11 @@ public class AdmissionsWorkItemService {
       int safePage,
       int safeSize,
       AdmissionsRegisterColumns<Application> columns,
-      FacultySelection.Scope selection) {
+      FacultySelection.Scope selection,
+      CoreCurrentUserProfile profile) {
+    boolean includeContact =
+        profile.hasCapability("ADMISSIONS_CASE_READ")
+            || profile.hasCapability("ADMISSIONS_APPLICATION_REVIEW");
     var ordering = columns.defaultUnlessOrdered(Sort.by(Sort.Direction.DESC, "updatedAt", "id"));
     var result =
         applicationRepository.findAll(
@@ -193,6 +198,7 @@ public class AdmissionsWorkItemService {
                 application ->
                     row(
                         application,
+                        includeContact,
                         selection == null
                             ? null
                             : reviews.getOrDefault(application.getId(), List.of())))
@@ -373,7 +379,8 @@ public class AdmissionsWorkItemService {
         programmeReviews);
   }
 
-  private WorkItemRow row(Application application, List<AcademicReview> selectionReviews) {
+  private WorkItemRow row(
+      Application application, boolean includeContact, List<AcademicReview> selectionReviews) {
     var choices =
         selectionReviews == null
             ? List.<ApplicationProgrammeChoice>of()
@@ -394,6 +401,7 @@ public class AdmissionsWorkItemService {
         application.getApplicationNumber(),
         application.getApplicant().getApplicantNumber(),
         application.getApplicant().getDisplayName(),
+        includeContact ? application.getApplicant().getPrimaryPhone() : null,
         application.getIntakeId(),
         application.getIntakeCode(),
         application.getApplicationType().getId(),

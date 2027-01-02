@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmharePhoneInput from "./EmharePhoneInput.vue";
 import EmhareRemoteSelect from "../forms/EmhareRemoteSelect.vue";
 
 type FieldOption = {
@@ -50,6 +51,7 @@ const props = withDefaults(
     items?: FieldItem[];
     options?: FieldItem[];
     required?: boolean;
+    zimbabweMobileOnly?: boolean;
     disabled?: boolean;
     readonly?: boolean;
     multiple?: boolean;
@@ -110,7 +112,22 @@ function update(value: unknown) {
 </script>
 
 <template>
+  <EmharePhoneInput
+    v-if="type === 'phone'"
+    :model-value="textModel"
+    :label="label"
+    :name="name"
+    :description="description"
+    :hint="hint"
+    :error="error"
+    :disabled="disabled"
+    :readonly="readonly"
+    :required="required"
+    :zimbabwe-mobile-only="zimbabweMobileOnly"
+    @update:model-value="update"
+  />
   <UFormField
+    v-else
     class="w-full min-w-0"
     :name="name"
     :label="label"
@@ -120,19 +137,9 @@ function update(value: unknown) {
     :required="required"
   >
     <UInput
-      v-if="
-        ['text', 'phone', 'email', 'password', 'currency', 'percentage', 'address'].includes(type)
-      "
+      v-if="['text', 'email', 'password', 'currency', 'percentage', 'address'].includes(type)"
       :model-value="textModel"
-      :type="
-        type === 'password'
-          ? 'password'
-          : type === 'email'
-            ? 'email'
-            : type === 'phone'
-              ? 'tel'
-              : 'text'
-      "
+      :type="type === 'password' ? 'password' : type === 'email' ? 'email' : 'text'"
       :placeholder="placeholder"
       :disabled="disabled"
       :readonly="readonly"

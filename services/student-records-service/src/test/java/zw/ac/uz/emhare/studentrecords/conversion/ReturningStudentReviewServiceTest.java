@@ -38,7 +38,8 @@ class ReturningStudentReviewServiceTest {
           LocalDate.now(),
           List.of(),
           true,
-          "R190001C");
+          "R190001C",
+          null);
   final ReturningStudentReviewRepository reviews = mock(ReturningStudentReviewRepository.class);
   final StudentProfileRepository students = mock(StudentProfileRepository.class);
   final StudentConversionService conversions = mock(StudentConversionService.class);

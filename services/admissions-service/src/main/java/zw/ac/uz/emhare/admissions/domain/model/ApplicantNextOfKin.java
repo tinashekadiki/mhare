@@ -10,6 +10,7 @@ import java.util.Locale;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
 import zw.ac.uz.emhare.admissions.application.*;
+import zw.ac.uz.emhare.common.contact.PhoneNumbers;
 import zw.ac.uz.emhare.common.persistence.AuditableEntity;
 
 /**
@@ -66,7 +67,7 @@ public class ApplicantNextOfKin extends AuditableEntity {
       boolean primary) {
     this.fullName = required(fullName, "Next-of-kin name");
     this.relationshipCode = required(relationshipCode, "Relationship").toUpperCase(Locale.ROOT);
-    this.phoneNumber = required(phoneNumber, "Phone number");
+    this.phoneNumber = PhoneNumbers.required(phoneNumber);
     this.email = optional(email);
     this.address = optional(address);
     this.primary = primary;

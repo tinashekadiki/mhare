@@ -20,6 +20,7 @@ public final class AdmissionsWorkItemViews {
       String applicationNumber,
       @com.fasterxml.jackson.annotation.JsonIgnore String applicantNumber,
       String applicantName,
+      String primaryPhone,
       UUID intakeId,
       String intakeCode,
       UUID applicationTypeId,

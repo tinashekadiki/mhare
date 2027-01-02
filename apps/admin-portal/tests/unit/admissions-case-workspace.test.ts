@@ -146,7 +146,7 @@ function fixture() {
         applicantNumber: "A001",
         applicantCategoryCode: "LOCAL",
         primaryEmail: "ada@example.test",
-        primaryPhone: "+263700000001",
+        primaryPhone: "0771234567",
         completenessPercentage: 100,
         dateOfBirth: "2006-01-01",
         genderCode: "FEMALE",
@@ -607,6 +607,10 @@ describe("admissions case evidence and boundaries", () => {
     await render();
     const identity = wrapper.get('[aria-labelledby="applicant-name"]');
     expect(identity.text()).toContain("Ada Example");
+    expect(identity.text()).toContain("+263 77 123 4567");
+    const details = wrapper.get("[data-testid=personal-details]").text();
+    expect(details).toContain("+263 77 123 4567");
+    expect(details).toContain("ada@example.test");
     expect(identity.text()).not.toContain("PAY-001");
     expect(identity.text()).not.toContain("A001");
     expect(wrapper.text().match(/APP-001/g)).toHaveLength(1);
@@ -848,7 +852,7 @@ describe("admissions case evidence and boundaries", () => {
       "Expired",
       "Not Sent",
 
-      "+263242000002",
+      "+263 24 2000002",
       "PO Box 2, Harare",
       "Excellent scientific ability",
       "Strongly Recommend",

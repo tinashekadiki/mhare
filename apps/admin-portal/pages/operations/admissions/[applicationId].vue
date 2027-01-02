@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayPhone } from "@emhare/portal-shell/utils/phone-number";
 import { resolveActorNamesById } from "../../../utils/compact-audit-actors";
 import { onBeforeUnmount } from "vue";
 import EmhareAdmissionsNextAction from "@emhare/portal-shell/components/domain/admissions/EmhareAdmissionsNextAction.vue";
@@ -1689,7 +1690,9 @@ function formatDateTime(value: string | null | undefined) {
                 <p class="break-words text-xs text-muted">
                   {{ application.intakeCode }} · {{ application.applicationTypeName }} ·
                   {{ profile.primaryEmail
-                  }}<span v-if="profile.primaryPhone"> · {{ profile.primaryPhone }}</span>
+                  }}<span class="whitespace-nowrap">
+                    · {{ displayPhone(profile.primaryPhone) }}</span
+                  >
                 </p>
               </div>
             </div>
@@ -2103,6 +2106,8 @@ function formatDateTime(value: string | null | undefined) {
                               .replace(/\s+/g, ' ')
                               .trim(),
                         },
+                        { label: 'Primary phone', value: displayPhone(profile.primaryPhone) },
+                        { label: 'Email', value: profile.primaryEmail },
                         { label: 'Date of birth', value: formatDate(profile.dateOfBirth) },
                         {
                           label: application.applicationDate
@@ -2498,7 +2503,7 @@ function formatDateTime(value: string | null | undefined) {
                               </div>
                               <p class="mt-1 text-sm text-muted">
                                 {{ formatStatus(contact.relationshipCode) }} ·
-                                {{ contact.phoneNumber }}
+                                {{ displayPhone(contact.phoneNumber) }}
                               </p>
                               <p v-if="contact.email" class="mt-1 text-sm text-muted">
                                 {{ contact.email }}
@@ -2534,10 +2539,10 @@ function formatDateTime(value: string | null | undefined) {
                               <p class="mt-1 text-sm text-muted">
                                 {{ referee.email }}
                                 <span v-if="referee.phoneNumber">
-                                  · Mobile {{ referee.phoneNumber }}</span
+                                  · Mobile {{ displayPhone(referee.phoneNumber) }}</span
                                 >
                                 <span v-if="referee.workPhoneNumber">
-                                  · Work {{ referee.workPhoneNumber }}</span
+                                  · Work {{ displayPhone(referee.workPhoneNumber) }}</span
                                 >
                               </p>
                               <p

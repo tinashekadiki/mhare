@@ -13,6 +13,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
+import zw.ac.uz.emhare.coreidentity.provisioning.StudentPortalAccessProvisioningService.StudentUsernameAssigned;
 import zw.ac.uz.emhare.coreidentity.rbac.domain.model.PlatformUser;
 import zw.ac.uz.emhare.coreidentity.rbac.domain.model.RoleScope;
 import zw.ac.uz.emhare.coreidentity.rbac.infrastructure.persistence.PlatformUserRepository;
@@ -55,7 +56,20 @@ public class KeycloakRealmRoleSynchronizer {
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
   public void onAssignmentsChanged(
       UserRoleAssignmentChangeListener.UserRoleAssignmentsChanged event) {
-    synchronizeQuietly(event.userId());
+    synchronizeQuietly(event.userId(), false);
+  }
+
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+  public void onStudentUsernameAssigned(StudentUsernameAssigned event) {
+    try {
+      identityProvisioning.synchronizeStudentUsername(
+          event.keycloakUserId(), event.studentNumber());
+    } catch (RuntimeException failure) {
+      LOGGER.warn(
+          "Student username synchronization failed for subject {}. Will retry. ({})",
+          event.keycloakUserId(),
+          failure.getClass().getSimpleName());
+    }
   }
 
   @Scheduled(
@@ -75,14 +89,26 @@ public class KeycloakRealmRoleSynchronizer {
 
   /** Synchronizes one user; failures are logged and retried by the next reconciliation. */
   public void synchronizeQuietly(UUID userId) {
+    synchronizeQuietly(userId, true);
+  }
+
+  private void synchronizeQuietly(UUID userId, boolean reconcileUsername) {
     try {
       RealmRoleState state = readOnly.execute(status -> state(userId));
       if (state == null) return;
+      if (reconcileUsername && state.granted().contains("student")) {
+        userRepository
+            .provisionedStudentNumber(userId)
+            .ifPresent(
+                number ->
+                    onStudentUsernameAssigned(
+                        new StudentUsernameAssigned(state.keycloakUserId(), number)));
+      }
       identityProvisioning.synchronizeRealmRoles(
           state.keycloakUserId(), state.granted(), state.managed());
     } catch (RuntimeException exception) {
       LOGGER.warn(
-          "Keycloak realm roles for user {} could not be synchronized; will retry. ({})",
+          "Keycloak access for user {} could not be synchronized; will retry. ({})",
           userId,
           exception.getClass().getSimpleName());
     }

@@ -200,7 +200,7 @@ class StudentLifecycleChangeRequestTest {
         "Harare",
         "Asthma inhaler carried by student");
 
-    assertEquals("+263 77 100 2000", student.getPrimaryPhone());
+    assertEquals("+263771002000", student.getPrimaryPhone());
     assertEquals("Tariro Moyo", student.getEmergencyContactName());
     assertEquals("Harare", student.getNextOfKinAddress());
     assertEquals("Asthma inhaler carried by student", student.getMedicalInformation());

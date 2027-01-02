@@ -84,7 +84,7 @@ describe("Applicant register detail workspace", () => {
         middleNames: null,
         lastName: "Oneill",
         primaryEmail: "wesley@example.test",
-        primaryPhone: null,
+        primaryPhone: "0771234567",
         completenessPercentage: 100,
         missingRequiredFields: [],
         version: 1,
@@ -133,6 +133,7 @@ describe("Applicant register detail workspace", () => {
     expect(applicantWorkspace.offerOutcomeLabel(offer)).toBe("Accepted programme");
     expect(applicantWorkspace.isPublishedOfferLetterAvailable(offer)).toBe(true);
     expect(wrapper.text()).not.toContain("A000061");
+    expect(wrapper.text()).toContain("+263 77 123 4567");
     expect(wrapper.text()).toContain("Accepted programme");
     expect(wrapper.text()).toContain("HCS · Computer Science");
     expect(wrapper.get(`a[href="/operations/admissions/${applicationId}"]`).text()).toContain(

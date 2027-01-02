@@ -237,7 +237,8 @@ class ReturningStudentConversionPostgresqlTest {
                 database.queryForList(
                     "select allocation_sequence from "
                         + table
-                        + " where number_prefix='R' and cohort_year=2042 order by allocation_sequence",
+                        + " where number_prefix='R' and cohort_year=2042 order by"
+                        + " allocation_sequence",
                     Long.class))
             .containsExactlyElementsOf(
                 java.util.stream.LongStream.range(0, results.size()).boxed().toList());
@@ -445,7 +446,8 @@ class ReturningStudentConversionPostgresqlTest {
         LocalDate.of(2027, 1, 1),
         List.of(),
         previous != null,
-        previous);
+        previous,
+        null);
   }
 
   @Autowired org.springframework.jdbc.core.simple.JdbcClient usageDatabase;
@@ -693,7 +695,8 @@ class ReturningStudentConversionPostgresqlTest {
     }
     assertThat(
             database.queryForObject(
-                "select count(*) from student_financial_clearance_projections_aud where request_event_id=?",
+                "select count(*) from student_financial_clearance_projections_aud where"
+                    + " request_event_id=?",
                 Long.class,
                 latest))
         .isOne();

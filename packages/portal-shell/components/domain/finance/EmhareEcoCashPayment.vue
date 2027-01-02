@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { phoneNumber, zimbabweMobile } from "../../../utils/phone-number";
 // Author: Tinashe K
 import { onBeforeUnmount, onMounted } from "vue";
 import type { EcoCashPaymentStatus } from "../../../types/finance";
@@ -86,7 +87,7 @@ onBeforeUnmount(() => {
 });
 
 async function submit(check: boolean, background = false) {
-  if (busy.value) return;
+  if (busy.value || (!check && !zimbabweMobile(mobile.value))) return;
   busy.value = true;
   const retryOf = !check && timedOut.value ? status.value.attemptId : undefined;
   try {
@@ -114,7 +115,7 @@ async function submit(check: boolean, background = false) {
             method: "POST",
             body: {
               requestId: requestId.value,
-              mobileNumber: mobile.value,
+              mobileNumber: phoneNumber(mobile.value)!.number,
               ...(retryOf ? { retryOf } : {}),
             },
           },
@@ -191,11 +192,17 @@ async function submit(check: boolean, background = false) {
       @click="submit(true)"
     />
     <form v-if="canPay" class="flex flex-wrap items-end gap-3" @submit.prevent="submit(false)">
-      <EmhareFormField v-model="mobile" label="EcoCash mobile number" type="phone" required />
+      <EmhareFormField
+        v-model="mobile"
+        label="EcoCash mobile number"
+        type="phone"
+        zimbabwe-mobile-only
+        required
+      />
       <UButton
         type="submit"
         :label="(timedOut ? 'Retry ' : 'Pay ') + amountLabel + ' with EcoCash'"
-        :disabled="!mobile.trim()"
+        :disabled="!zimbabweMobile(mobile)"
         :loading="busy"
       />
     </form>

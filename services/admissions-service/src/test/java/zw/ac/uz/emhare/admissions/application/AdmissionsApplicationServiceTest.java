@@ -217,7 +217,8 @@ class AdmissionsApplicationServiceTest {
             intakeId,
             applicationTypeId,
             null,
-            List.of(programmeId));
+            List.of(programmeId),
+            "0771234567");
     when(applicantRepository.findByUserIdForApplicationCreation(userId))
         .thenReturn(Optional.empty());
     when(applicantRepository.save(any(Applicant.class)))
@@ -282,6 +283,10 @@ class AdmissionsApplicationServiceTest {
     verify(applicantRepository).save(any(Applicant.class));
     ArgumentCaptor<Application> applicationCaptor = ArgumentCaptor.forClass(Application.class);
     verify(applicationRepository).saveAndFlush(applicationCaptor.capture());
+    var applicant = applicationCaptor.getValue().getApplicant();
+    assertEquals("+263771234567", applicant.getPrimaryPhone());
+    applicant.inheritAccountPhone("+263772123456");
+    assertEquals("+263771234567", applicant.getPrimaryPhone());
     ApplicationFeePolicySnapshot feeSnapshot =
         applicationCaptor.getValue().getApplicationFeePolicySnapshot();
     assertEquals(financeFeeStructureId, feeSnapshot.getFeeStructureId());

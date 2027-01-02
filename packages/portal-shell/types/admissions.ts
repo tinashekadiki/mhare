@@ -785,6 +785,7 @@ export type AdmissionsApplicationWorkflowStage = {
 };
 
 export type AdmissionsWorkItemRow = {
+  primaryPhone?: string | null;
   applicationId: string;
   applicationNumber: string;
   applicantNumber?: string;

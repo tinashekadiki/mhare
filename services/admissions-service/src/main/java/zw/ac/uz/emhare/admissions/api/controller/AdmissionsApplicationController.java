@@ -126,7 +126,8 @@ public class AdmissionsApplicationController {
             request.intakeId(),
             request.applicationTypeId(),
             request.entryType(),
-            request.programmeIds()),
+            request.programmeIds(),
+            profile.user().phoneNumber()),
         authorization(authentication));
   }
 

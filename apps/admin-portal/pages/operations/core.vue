@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayPhone, validOptionalPhone } from "@emhare/portal-shell/utils/phone-number";
 import { resolveAuditActorNames, resolveActorNamesById } from "../../utils/compact-audit-actors";
 import type { RecordAudit } from "@emhare/portal-shell/types/record-audit";
 import type { Ref } from "vue";
@@ -889,6 +890,7 @@ const drawerSubmitDisabled = computed(() => {
         !profileForm.defaultCurrencyCode.trim() ||
         !profileForm.countryCode.trim() ||
         !profileForm.timezone.trim() ||
+        !validOptionalPhone(profileContactForm.phone) ||
         profileBankAccounts.value.some((account) => !profileBankAccountComplete(account)) ||
         !profileBankAccounts.value.some((account) => account.currencyCode === "USD") ||
         !profileBankAccounts.value.some((account) => account.currencyCode === "ZWG")
@@ -1537,7 +1539,11 @@ function removeUserAccessDraft(key: string) {
 }
 
 function userIdentityStepComplete() {
-  return Boolean(userForm.email.trim() && userForm.displayName.trim());
+  return Boolean(
+    userForm.email.trim() &&
+    userForm.displayName.trim() &&
+    validOptionalPhone(userForm.phoneNumber),
+  );
 }
 
 function selectProvisioningUnit(
@@ -3605,7 +3611,7 @@ bindCompactAction(
                     {{ userForm.email }}
                   </p>
                   <p v-if="userForm.phoneNumber" class="mt-1 text-sm text-muted">
-                    {{ userForm.phoneNumber }}
+                    {{ displayPhone(userForm.phoneNumber) }}
                   </p>
                 </div>
 

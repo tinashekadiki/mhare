@@ -3108,6 +3108,7 @@ test.describe("Core Identity authentication and RBAC", () => {
     await expect(page.locator("aside").getByTestId("application-workflow-progress")).toBeVisible();
     const selectDetails = (name: string) => page.getByRole("tab", { name, exact: true }).click();
     await expect(page.getByTestId("personal-details")).toBeVisible();
+    await expect(page.getByTestId("personal-details")).toContainText("+263 77 100 0142");
     if ((page.viewportSize()?.width ?? 0) >= 1280) {
       const positions = await page
         .getByRole("tab")

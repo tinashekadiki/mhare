@@ -459,8 +459,8 @@ class ApplicantApplicationWorkspaceServiceTest {
             "  +263 242 000002  ",
             "  PO Box 2, Harare  ",
             0);
-    assertEquals("+263 771 123 456", first.phoneNumber());
-    assertEquals("+263 242 000002", first.workPhoneNumber());
+    assertEquals("+263771123456", first.phoneNumber());
+    assertEquals("+263242000002", first.workPhoneNumber());
     assertEquals("PO Box 2, Harare", first.postalAddress());
     var updated = saveRefereeContact(first.id(), "one@example.test", null, " ", "", 0);
     assertNull(updated.workPhoneNumber());

@@ -437,6 +437,30 @@ class CoreIdentityServiceTest {
   }
 
   @Test
+  void staleApplicantTokensCannotReplaceTheProvisionedStudentUsername() {
+    var subject = UUID.randomUUID();
+    var userId = UUID.randomUUID();
+    var email = "student@example.test";
+    var user = new PlatformUser(subject, email, email, "Tariro");
+    user.useStudentUsername("FR270001A");
+    ReflectionTestUtils.setField(user, "id", userId);
+    var role = new Role("STUDENT", "Student", RoleScope.SYSTEM, true);
+    var assignment = new UserRoleAssignment(user, role, null, Instant.now().minusSeconds(60));
+    when(platformUserRepository.findByKeycloakUserId(subject)).thenReturn(Optional.of(user));
+    when(platformUserRepository.findById(userId)).thenReturn(Optional.of(user));
+    when(platformUserRepository.provisionedStudentNumber(userId))
+        .thenReturn(Optional.of("FR270001A"));
+    when(userRoleAssignmentRepository.findByUserIdAndDeletedAtIsNull(userId))
+        .thenReturn(List.of(assignment));
+    for (String preferred : List.of(email, "fr270001a", "FR270001A")) {
+      coreIdentityService.syncAuthenticatedUser(
+          new EmhareCurrentUser(subject, null, email, preferred, "Tariro", Set.of("student")));
+      assertEquals("FR270001A", user.getUsername());
+      assertEquals(email, user.getEmail());
+    }
+  }
+
+  @Test
   void syncAuthenticatedUser_shouldPreserveProvisionedLocalRoleWithoutAddingApplicantRole() {
     UUID keycloakUserId = UUID.randomUUID();
     UUID userId = UUID.randomUUID();

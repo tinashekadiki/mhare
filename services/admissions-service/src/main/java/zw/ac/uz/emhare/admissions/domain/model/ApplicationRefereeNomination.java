@@ -9,6 +9,7 @@ import jakarta.persistence.Table;
 import java.util.Locale;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
+import zw.ac.uz.emhare.common.contact.PhoneNumbers;
 import zw.ac.uz.emhare.common.persistence.AuditableEntity;
 
 /** Application-specific nomination of a reusable applicant referee contact. @author Tinashe K */
@@ -116,7 +117,17 @@ public class ApplicationRefereeNomination extends AuditableEntity {
 
   public boolean usesPhoneNumber(String number) {
     return number != null
-        && (number.equals(normalizedPhoneNumber) || number.equals(normalizedWorkPhoneNumber));
+        && (matchesPhone(number, normalizedPhoneNumber)
+            || matchesPhone(number, normalizedWorkPhoneNumber));
+  }
+
+  private static boolean matchesPhone(String number, String stored) {
+    // Older nominations may contain national digits or incomplete contact details.
+    try {
+      return number.equals(normalizePhone(stored));
+    } catch (IllegalArgumentException invalidLegacyNumber) {
+      return false;
+    }
   }
 
   public boolean isCurrent() {
@@ -128,9 +139,7 @@ public class ApplicationRefereeNomination extends AuditableEntity {
   }
 
   public static String normalizePhone(String value) {
-    if (value == null || value.isBlank()) return null;
-    String normalized = value.replaceAll("[^0-9+]", "");
-    return normalized.isBlank() ? null : normalized;
+    return PhoneNumbers.optional(value);
   }
 
   private static String required(String value, String label) {

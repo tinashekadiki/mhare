@@ -125,11 +125,13 @@ public class CoreIdentityService {
                             currentUser.username(),
                             currentUser.email(),
                             currentUser.displayName())));
+    // Pre-conversion tokens can still carry the applicant username until refreshed.
+    String username = currentUser.username();
+    if (!Objects.equals(user.getUsername(), username)) {
+      username = platformUserRepository.provisionedStudentNumber(user.getId()).orElse(username);
+    }
     user.syncFromIdentityProvider(
-        currentUser.keycloakUserId(),
-        currentUser.username(),
-        currentUser.email(),
-        currentUser.displayName());
+        currentUser.keycloakUserId(), username, currentUser.email(), currentUser.displayName());
     platformUserRepository.save(user);
     if (identitySessionId == null
         || identitySessionId.isBlank()

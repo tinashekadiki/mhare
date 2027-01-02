@@ -1,5 +1,6 @@
 <!-- Author: Tinashe K -->
 <script setup lang="ts">
+import { displayPhone } from "@emhare/portal-shell/utils/phone-number";
 defineOptions({ name: "MyProfilePage" });
 definePageMeta({ layout: "dashboard" });
 
@@ -64,7 +65,7 @@ const accountDetails = computed(() => {
   const user = profile.value?.user;
   return [
     { label: "Email (sign-in username)", value: user?.email },
-    { label: "Phone number", value: user?.phoneNumber || null },
+    { label: "Phone number", value: displayPhone(user?.phoneNumber) },
     { label: "Account status", value: user ? title(user.status) : null },
     { label: "Last sign-in", value: formatDateTime(user?.lastLoginAt) },
   ];

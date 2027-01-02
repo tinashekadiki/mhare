@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import java.util.List;
 import java.util.UUID;
+import zw.ac.uz.emhare.common.contact.PhoneNumbers;
 import zw.ac.uz.emhare.coreidentity.rbac.*;
 
 /**
@@ -18,4 +19,8 @@ public record ProvisionUserAccessCommand(
     @Email @NotBlank String email,
     @NotBlank String displayName,
     String phoneNumber,
-    @NotEmpty List<@Valid ProvisionedRoleAssignmentCommand> roleAssignments) {}
+    @NotEmpty List<@Valid ProvisionedRoleAssignmentCommand> roleAssignments) {
+  public ProvisionUserAccessCommand {
+    phoneNumber = PhoneNumbers.optional(phoneNumber);
+  }
+}

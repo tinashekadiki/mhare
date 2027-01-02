@@ -1,6 +1,7 @@
 package zw.ac.uz.emhare.coreidentity.provisioning;
 
 import java.time.Clock;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import zw.ac.uz.emhare.common.messaging.StudentConversionCompletedEvent;
@@ -23,6 +24,7 @@ public class StudentPortalAccessProvisioningService {
   private final PlatformUserRepository userRepository;
   private final RoleRepository roleRepository;
   private final UserRoleAssignmentRepository assignmentRepository;
+  private final ApplicationEventPublisher events;
   private final Clock clock;
 
   public StudentPortalAccessProvisioningService(
@@ -30,7 +32,9 @@ public class StudentPortalAccessProvisioningService {
       PlatformUserRepository userRepository,
       RoleRepository roleRepository,
       UserRoleAssignmentRepository assignmentRepository,
+      ApplicationEventPublisher events,
       Clock clock) {
+    this.events = events;
     this.provisioningRepository = provisioningRepository;
     this.userRepository = userRepository;
     this.roleRepository = roleRepository;
@@ -100,8 +104,14 @@ public class StudentPortalAccessProvisioningService {
                 () ->
                     assignmentRepository.saveAndFlush(
                         new UserRoleAssignment(user, studentRole(), null, now)));
+    user.useStudentUsername(prepared.getStudentNumber());
     prepared.activate(student);
+    // Returning students may already have the role, so no role change event is guaranteed.
+    events.publishEvent(
+        new StudentUsernameAssigned(user.getKeycloakUserId(), prepared.getStudentNumber()));
   }
+
+  public record StudentUsernameAssigned(java.util.UUID keycloakUserId, String studentNumber) {}
 
   private Role studentRole() {
     return roleRepository

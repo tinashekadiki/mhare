@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.UUID;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
+import zw.ac.uz.emhare.common.contact.PhoneNumbers;
 import zw.ac.uz.emhare.common.persistence.AuditableEntity;
 
 @Audited
@@ -205,6 +206,16 @@ public class Applicant extends AuditableEntity {
     return sponsorTypeCode;
   }
 
+  public void inheritAccountPhone(String accountPhone) {
+    if (primaryPhone != null && !primaryPhone.isBlank()) return;
+    try {
+      primaryPhone = PhoneNumbers.optional(accountPhone);
+    } catch (IllegalArgumentException invalidLegacyContact) {
+      // An invalid historic account contact must not prevent starting a draft.
+      primaryPhone = null;
+    }
+  }
+
   public String getPrimaryPhone() {
     return primaryPhone;
   }
@@ -289,7 +300,7 @@ public class Applicant extends AuditableEntity {
     }
     primaryEmail =
         requiredText(correction.primaryEmail(), "Primary email").toLowerCase(Locale.ROOT);
-    primaryPhone = optionalText(correction.primaryPhone());
+    primaryPhone = PhoneNumbers.optional(correction.primaryPhone());
     postalAddress = optionalText(correction.postalAddress());
     residentialAddress = optionalText(correction.residentialAddress());
   }

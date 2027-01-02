@@ -13,6 +13,7 @@ import java.util.UUID;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
 import zw.ac.uz.emhare.admissions.application.*;
+import zw.ac.uz.emhare.common.contact.PhoneNumbers;
 import zw.ac.uz.emhare.common.persistence.AuditableEntity;
 
 /**
@@ -104,8 +105,8 @@ public class ApplicantReferee extends AuditableEntity {
     this.organisation = required(organisation, "Referee organisation");
     this.positionTitle = optional(positionTitle);
     this.email = required(email, "Referee email").toLowerCase(java.util.Locale.ROOT);
-    this.phoneNumber = optional(phoneNumber);
-    this.workPhoneNumber = optional(workPhoneNumber);
+    this.phoneNumber = PhoneNumbers.optional(phoneNumber);
+    this.workPhoneNumber = PhoneNumbers.optional(workPhoneNumber);
     this.postalAddress = optional(postalAddress);
     this.verificationStatus = RefereeVerificationStatus.PENDING;
     this.verifiedByUserId = null;

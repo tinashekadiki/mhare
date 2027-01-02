@@ -40,6 +40,16 @@ beforeEach(() => {
   confirmAction.mockReset();
   showError.mockClear();
 });
+it("blocks invalid numbers, landlines and foreign numbers before charging", async () => {
+  const page = render();
+  for (const value of ["123", "0242303211", "+27821234567"]) {
+    await page.get("input").setValue(value);
+    expect(page.get("button").attributes("disabled")).toBeDefined();
+    await page.get("form").trigger("submit");
+    expect(request).not.toHaveBeenCalled();
+  }
+  page.unmount();
+});
 it("preserves the request after a lost response and polls without resending the charge", async () => {
   const page = render();
   await page.get("input").setValue("0771234567");
@@ -166,7 +176,7 @@ it("restores remaining time, tolerates unavailable checks and asks before a targ
     await vi.advanceTimersByTimeAsync(1);
     expect(request.mock.calls.at(-1)?.[1].body).toMatchObject({
       retryOf: "old",
-      mobileNumber: "0771234567",
+      mobileNumber: "+263771234567",
     });
     expect(page.text()).toContain("Checking EcoCash");
   } finally {

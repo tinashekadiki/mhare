@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayPhone } from "@emhare/portal-shell/utils/phone-number";
 // Author: Tinashe K
 import EmhareReportGenerator from "@emhare/portal-shell/components/reports/EmhareReportGenerator.vue";
 import { useReportRuns } from "@emhare/portal-shell/composables/useReportRuns";
@@ -475,6 +476,9 @@ function tone(value: string) {
             </template>
             <template #applicantName-cell="{ row: { original: row } }">
               <p class="font-medium text-highlighted">{{ row.applicantName }}</p>
+              <p v-if="row.primaryPhone" class="text-xs text-muted whitespace-nowrap">
+                {{ displayPhone(row.primaryPhone) }}
+              </p>
             </template>
             <template #applicationNumber-cell="{ row: { original: row } }">
               <p class="font-mono text-highlighted">
