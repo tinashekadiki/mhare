@@ -1212,3 +1212,9 @@ Use this alongside the requirement mapping when deciding whether to open an inta
 - Which additional registration reports does Registry require for go-live beyond the defined Admissions and registration registers?
 - What contact-detail capture is specifically required for Masters/postgraduate applicants that differs from the standard applicant profile in FR-APP-010?
 - ZIMSEC is confirmed as the baseline grading scale (FR-SEL-015). What is the mechanism for mapping non-ZIMSEC exam body results (e.g. Cambridge, FR-ADM-030) onto or against that baseline: a separate `grading_scales` row per exam body, an explicit grade-conversion table, or something else?
+
+## 35. Portal access and further studies
+
+**FR-CORE-PORTAL:** Apply ADR-0036. An applicant can respond to an offer and fulfil conditions until successful conversion. Only the resulting Student Portal can serve their subsequent admissions and student workflows. Staff use the Admin Portal exclusively.
+
+**FR-STU-READMISSION:** Enforce one running programme per learner across provisioning, active, suspended and deferred enrolments. Reuse the permanent number for further studies. Preserve application history, required payments, offer responses and Registry verification.

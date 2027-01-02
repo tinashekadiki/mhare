@@ -3,6 +3,7 @@ package zw.ac.uz.emhare.coreidentity.provisioning;
 import java.time.Clock;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import zw.ac.uz.emhare.common.messaging.StudentConversionCompletedEvent;
 import zw.ac.uz.emhare.common.messaging.StudentPortalAccessProvisioningRequestedEvent;
 import zw.ac.uz.emhare.coreidentity.provisioning.domain.model.StudentPortalAccessProvisioning;
 import zw.ac.uz.emhare.coreidentity.provisioning.infrastructure.persistence.StudentPortalAccessProvisioningRepository;
@@ -65,20 +66,47 @@ public class StudentPortalAccessProvisioningService {
         userRepository
             .findById(event.userId())
             .orElseThrow(() -> new IllegalArgumentException("Student portal user not found."));
-    Role studentRole =
-        roleRepository
-            .findByCode("STUDENT")
-            .orElseThrow(
-                () -> new IllegalStateException("System-managed STUDENT role is unavailable."));
-    UserRoleAssignment assignment =
-        assignmentRepository
-            .findByUserAndRoleAndAcademicUnitIdIsNullAndEndsAtIsNullAndDeletedAtIsNull(
-                user, studentRole)
+    studentRole();
+    return provisioningRepository.saveAndFlush(
+        new StudentPortalAccessProvisioning(event, user, null, clock.instant()));
+  }
+
+  @Transactional
+  public void activate(StudentConversionCompletedEvent event) {
+    var prepared =
+        provisioningRepository
+            .findByConversionRequestIdAndDeletedAtIsNull(event.conversionRequestId())
+            .orElseThrow(() -> new IllegalStateException("Student access was not prepared."));
+    PlatformUser user = prepared.getUser();
+    if (!prepared.getStudentId().equals(event.studentId())
+        || !user.getId().equals(event.userId())
+        || !prepared.getStudentNumber().equals(event.studentNumber())) {
+      throw new IllegalStateException("Conversion does not match the prepared identity.");
+    }
+    if (!prepared.prepared()) return;
+    userRepository.acquireIdentitySynchronizationLock(user.getKeycloakUserId());
+    var now = clock.instant();
+    var roles = assignmentRepository.findByUserIdAndDeletedAtIsNull(user.getId());
+    for (var assignment : roles) {
+      if (assignment.isActiveAt(now) && "APPLICANT".equals(assignment.getRole().getCode())) {
+        assignment.end(now);
+      }
+    }
+    var student =
+        roles.stream()
+            .filter(row -> row.isActiveAt(now) && "STUDENT".equals(row.getRole().getCode()))
+            .findFirst()
             .orElseGet(
                 () ->
                     assignmentRepository.saveAndFlush(
-                        new UserRoleAssignment(user, studentRole, null, clock.instant())));
-    return provisioningRepository.saveAndFlush(
-        new StudentPortalAccessProvisioning(event, user, assignment, clock.instant()));
+                        new UserRoleAssignment(user, studentRole(), null, now)));
+    prepared.activate(student);
+  }
+
+  private Role studentRole() {
+    return roleRepository
+        .findByCode("STUDENT")
+        .orElseThrow(
+            () -> new IllegalStateException("System-managed STUDENT role is unavailable."));
   }
 }

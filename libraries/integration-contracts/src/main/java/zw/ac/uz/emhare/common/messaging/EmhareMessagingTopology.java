@@ -44,6 +44,8 @@ public final class EmhareMessagingTopology {
 
   public static final String STUDENT_CONVERSION_COMPLETED_EVENT =
       "student-records.conversion-completed.v1";
+  public static final String STUDENT_CONVERSION_COMPLETED_CORE_QUEUE =
+      "core-identity.student-conversion-completed.v1";
   public static final String STUDENT_CONVERSION_COMPLETED_QUEUE =
       "admissions.student-conversion-completed.v1";
 

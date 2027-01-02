@@ -43,6 +43,7 @@ This folder records the architecture decisions for the new eMhare before impleme
 | [ADR-0033](0033-offer-registration-numbers.md)                            | Offer notifications and registration numbers                      | Accepted                       |
 | [ADR-0034](0034-admissions-programme-assignment.md)                       | Admissions programme assignment                                   | Amended by ADR-0035            |
 | [ADR-0035](0035-concurrent-faculty-selection-and-rejection-reversal.md)   | Concurrent faculty selection and rejection reversal               | Accepted                       |
+| [ADR-0036](0036-exclusive-portal-access.md) | Exclusive portal access and further studies | Accepted |
 
 ## Rules
 

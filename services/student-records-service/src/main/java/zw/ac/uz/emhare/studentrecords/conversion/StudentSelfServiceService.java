@@ -11,6 +11,7 @@ import zw.ac.uz.emhare.studentrecords.conversion.api.model.StudentPhotoLinkReque
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProfile;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProgrammeEnrolment;
 import zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence.StudentProfileRepository;
+import zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence.StudentProgrammeEnrolmentRepository;
 import zw.ac.uz.emhare.studentrecords.integration.DocumentsReportingClient;
 
 /**
@@ -21,15 +22,27 @@ public class StudentSelfServiceService {
 
   private final StudentProfileRepository studentRepository;
   private final RegisterReader reader;
+  private final StudentProgrammeEnrolmentRepository enrolments;
   private final DocumentsReportingClient documentsReportingClient;
 
   public StudentSelfServiceService(
       StudentProfileRepository studentRepository,
       RegisterReader reader,
+      StudentProgrammeEnrolmentRepository enrolments,
       DocumentsReportingClient documentsReportingClient) {
     this.studentRepository = studentRepository;
     this.reader = reader;
+    this.enrolments = enrolments;
     this.documentsReportingClient = documentsReportingClient;
+  }
+
+  @Transactional(readOnly = true)
+  public FurtherStudy furtherStudy(UUID userId) {
+    var student = requireStudent(userId);
+    return FurtherStudy.from(
+        student,
+        enrolments.findAllByStudentIdAndDeletedAtIsNullOrderByCommencementDateDesc(
+            student.getId()));
   }
 
   @Transactional(readOnly = true)

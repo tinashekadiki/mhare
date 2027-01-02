@@ -27,6 +27,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.web.server.ResponseStatusException;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PortalAccessGuard;
 import zw.ac.uz.emhare.studentrecords.integration.CoreIdentityClient;
 import zw.ac.uz.emhare.studentrecords.registration.api.controller.StudentRegistrationController;
 import zw.ac.uz.emhare.studentrecords.registration.api.model.RegistrationRequests.*;
@@ -60,6 +61,12 @@ class StudentRegistrationAuthorizationTest {
       return mock(CoreIdentityClient.class);
     }
 
+    @Bean
+    PortalAccessGuard portalAccessGuard() {
+      return org.mockito.Mockito.spy(
+          new PortalAccessGuard(() -> java.net.URI.create("http://core")));
+    }
+
     @Bean("studentRecordsRbac")
     StudentRecordsRbacGuard studentRecordsRbacGuard() {
       return mock(StudentRecordsRbacGuard.class);
@@ -80,6 +87,7 @@ class StudentRegistrationAuthorizationTest {
     }
   }
 
+  @Autowired private PortalAccessGuard portal;
   @Autowired private StudentRegistrationController controller;
   @Autowired private StudentRegistrationService service;
   @Autowired private StudentOperationsRegister register;
@@ -216,7 +224,7 @@ class StudentRegistrationAuthorizationTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"registry-officer", "academic-admin", "applicant"})
+  @ValueSource(strings = {"registry-officer", "academic-admin", "applicant", "system-admin"})
   void nonStudentsCannotUseSelfServiceOwnershipEndpoints(String role) {
     authenticate(role);
     assertThrows(
@@ -266,6 +274,10 @@ class StudentRegistrationAuthorizationTest {
           new SimpleGrantedAuthority("PERM_STUDENT_RECORDS_REGISTRATION_ACADEMIC_REVIEW"));
     }
     authentication = new JwtAuthenticationToken(jwt, authorities);
+    org.mockito.Mockito.doReturn(
+            role.equals("student") ? "STUDENT" : role.equals("applicant") ? "APPLICANT" : "ADMIN")
+        .when(portal)
+        .portal(authentication);
     when(rbac.has(any(), eq("STUDENT_RECORDS_REGISTRATION_MANAGE"))).thenReturn(manages);
     when(rbac.has(any(), eq("STUDENT_RECORDS_REGISTRATION_ACADEMIC_REVIEW"))).thenReturn(reviews);
     SecurityContextHolder.getContext().setAuthentication(authentication);

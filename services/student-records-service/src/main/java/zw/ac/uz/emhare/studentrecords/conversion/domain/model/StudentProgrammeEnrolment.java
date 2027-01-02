@@ -130,6 +130,21 @@ public class StudentProgrammeEnrolment extends AuditableEntity {
     this.approvedAt = java.util.Objects.requireNonNull(approvedAt);
   }
 
+  public LocalDate completionDate() {
+    return endedAt.atZone(java.time.ZoneId.of("Africa/Harare")).toLocalDate();
+  }
+
+  public void closeFor(StudentStatus outcome, String reason, Instant at) {
+    if (status == ProgrammeEnrolmentStatus.PROVISIONING)
+      throw new IllegalStateException("Finish student conversion before closing the programme.");
+    status =
+        outcome == StudentStatus.GRADUATED
+            ? ProgrammeEnrolmentStatus.COMPLETED
+            : ProgrammeEnrolmentStatus.WITHDRAWN;
+    statusReason = requireText(reason, "Programme closure reason");
+    endedAt = at;
+  }
+
   public void markTransferred(String reason, Instant transferredAt) {
     if (!isActive()) {
       throw new IllegalStateException("Only an active programme enrolment can be transferred.");

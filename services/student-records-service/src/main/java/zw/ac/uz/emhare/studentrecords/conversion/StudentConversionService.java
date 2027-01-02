@@ -9,7 +9,6 @@ import org.springframework.transaction.annotation.Transactional;
 import zw.ac.uz.emhare.common.admissions.OfferRegistration;
 import zw.ac.uz.emhare.common.messaging.AcceptedOfferReadyForConversionEvent;
 import zw.ac.uz.emhare.common.persistence.RegisterQuery;
-import zw.ac.uz.emhare.studentrecords.conversion.domain.model.ProgrammeEnrolmentStatus;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentConversionRequest;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentEntryOptionPreference;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProfile;
@@ -112,23 +111,13 @@ public class StudentConversionService {
     if (existing.isPresent()) return StudentConversionSummary.from(existing.get());
     if (!student.getUserId().equals(event.applicantUserId()))
       throw new IllegalStateException("Historical identity belongs to another user.");
-    if (!java.util.Set.of(StudentStatus.ACTIVE, StudentStatus.GRADUATED, StudentStatus.INACTIVE)
-        .contains(student.getStatus()))
+    if (!FurtherStudy.eligible(
+        student.getStatus(),
+        enrolmentRepository.findAllByStudentIdAndDeletedAtIsNullOrderByCommencementDateDesc(
+            student.getId())))
       throw new IllegalStateException(
-          "Resolve the historical student status through Registry before readmission.");
-    if (enrolmentRepository
-        .findAllByStudentIdAndDeletedAtIsNullOrderByCommencementDateDesc(student.getId())
-        .stream()
-        .anyMatch(
-            row ->
-                java.util.Set.of(
-                        ProgrammeEnrolmentStatus.PROVISIONING,
-                        ProgrammeEnrolmentStatus.ACTIVE,
-                        ProgrammeEnrolmentStatus.DEFERRED,
-                        ProgrammeEnrolmentStatus.SUSPENDED)
-                    .contains(row.getStatus())))
-      throw new IllegalStateException(
-          "Resolve the current programme enrolment before readmission.");
+          "Resolve the current programme enrolment and historical student status through Registry"
+              + " before readmission.");
     return createEnrolment(event, student, false);
   }
 

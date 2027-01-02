@@ -11,11 +11,13 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import zw.ac.uz.emhare.common.persistence.RegisterReader;
+import zw.ac.uz.emhare.studentrecords.conversion.FurtherStudy;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProfile;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentStatus;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentStatusEvent;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentType;
 import zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence.StudentProfileRepository;
+import zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence.StudentProgrammeEnrolmentRepository;
 import zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence.StudentStatusEventRepository;
 import zw.ac.uz.emhare.studentrecords.lifecycle.domain.model.StudentLifecycleChangeRequest;
 import zw.ac.uz.emhare.studentrecords.lifecycle.domain.model.StudentLifecycleRequestStatus;
@@ -32,13 +34,16 @@ public class StudentLifecycleService {
   private final StudentLifecycleChangeRequestRepository requestRepository;
   private final Clock clock;
   private final RegisterReader registers;
+  private final StudentProgrammeEnrolmentRepository enrolments;
 
   public StudentLifecycleService(
       RegisterReader registers,
       StudentProfileRepository studentRepository,
       StudentStatusEventRepository statusEventRepository,
       StudentLifecycleChangeRequestRepository requestRepository,
-      Clock clock) {
+      Clock clock,
+      StudentProgrammeEnrolmentRepository enrolments) {
+    this.enrolments = enrolments;
     this.studentRepository = studentRepository;
     this.statusEventRepository = statusEventRepository;
     this.requestRepository = requestRepository;
@@ -135,6 +140,18 @@ public class StudentLifecycleService {
     StudentProfile student = request.getStudent();
     if (request.getRequestType() == StudentLifecycleRequestType.STATUS_CHANGE) {
       StudentStatus previousStatus = student.getStatus();
+      var outcome = request.getRequestedStatus();
+      if (outcome == StudentStatus.GRADUATED || outcome == StudentStatus.WITHDRAWN) {
+        var today = LocalDate.ofInstant(now, java.time.ZoneId.of("Africa/Harare"));
+        if (request.getEffectiveFrom() != null && request.getEffectiveFrom().isAfter(today))
+          throw new IllegalStateException(
+              "Approve programme closure on or after its effective date.");
+        enrolments
+            .findAllByStudentIdAndDeletedAtIsNullOrderByCommencementDateDesc(student.getId())
+            .stream()
+            .filter(row -> FurtherStudy.RUNNING.contains(row.getStatus()))
+            .forEach(row -> row.closeFor(outcome, request.getReason(), now));
+      }
       student.applyStatusChange(
           request.getRequestedStatus(), request.getEffectiveFrom(), request.getEffectiveUntil());
       statusEventRepository.save(

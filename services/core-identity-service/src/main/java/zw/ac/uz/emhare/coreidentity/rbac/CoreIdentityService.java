@@ -753,25 +753,22 @@ public class CoreIdentityService {
   }
 
   private void assignDefaultRoleIfNeeded(PlatformUser user, EmhareCurrentUser currentUser) {
-    // Keycloak includes its default applicant role even on newly provisioned staff accounts.
-    boolean hasGovernedRole = governance.hasDirectRoleOrRequest(user.getId());
+    // Never replay a projected self-service role over Core's assignment history.
     boolean mappedRealmRole = false;
     for (String realmRole : currentUser.realmRoles()) {
-      String localRoleCode = normalizeCode(realmRole.replace('-', '_'));
-      if (hasGovernedRole && "APPLICANT".equals(localRoleCode)) continue;
-      Role localRole = roleRepository.findByCode(localRoleCode).orElse(null);
-      if (localRole == null || localRole.getScope() != RoleScope.SYSTEM) {
-        continue;
-      }
+      String code = normalizeCode(realmRole.replace('-', '_'));
+      if (SELF_SERVICE_ROLE_CODES.contains(code)) continue;
+      Role localRole = roleRepository.findByCode(code).orElse(null);
+      if (localRole == null || localRole.getScope() != RoleScope.SYSTEM) continue;
       mappedRealmRole = true;
       assignRoleIfMissing(user, localRole);
     }
-    if (!mappedRealmRole && !hasGovernedRole) {
-      boolean alreadyHasLocalAccess =
-          !userRoleAssignmentRepository.findByUserIdAndDeletedAtIsNull(user.getId()).isEmpty();
-      if (!alreadyHasLocalAccess) {
-        roleRepository.findByCode("APPLICANT").ifPresent(role -> assignRoleIfMissing(user, role));
-      }
+    if (!mappedRealmRole
+        && currentUser.realmRoles().contains("applicant")
+        && !currentUser.realmRoles().contains("student")
+        && !governance.hasDirectRoleOrRequest(user.getId())
+        && userRoleAssignmentRepository.findByUserIdAndDeletedAtIsNull(user.getId()).isEmpty()) {
+      roleRepository.findByCode("APPLICANT").ifPresent(role -> assignRoleIfMissing(user, role));
     }
   }
 

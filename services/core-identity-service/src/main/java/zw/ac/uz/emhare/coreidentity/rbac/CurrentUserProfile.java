@@ -13,6 +13,16 @@ public record CurrentUserProfile(
     String institutionBrandingJson,
     EffectiveAccessSummary authorizationAccess) {
 
+  @com.fasterxml.jackson.annotation.JsonProperty("portalAccess")
+  public String portalAccess() {
+    if (!"ACTIVE".equals(user.status())) return "NONE";
+    if (operationalAccess) return "ADMIN";
+    var codes = roleAssignments.stream().map(UserRoleAssignmentSummary::roleCode).toList();
+    if (!Set.of("APPLICANT", "STUDENT").containsAll(codes)) return "NONE";
+    if (codes.contains("STUDENT")) return "STUDENT";
+    return codes.contains("APPLICANT") ? "APPLICANT" : "NONE";
+  }
+
   public CurrentUserProfile(
       CoreUserSummary user,
       List<UserRoleAssignmentSummary> roleAssignments,

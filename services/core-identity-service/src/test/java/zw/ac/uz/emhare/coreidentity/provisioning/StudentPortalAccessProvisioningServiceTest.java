@@ -116,6 +116,52 @@ class StudentPortalAccessProvisioningServiceTest {
     verifyNoInteractions(roleRepository, assignmentRepository);
   }
 
+  @Test
+  void preparesWithoutGrantingThenSwitchesOnceForMatchingCompletion() {
+    var request = event();
+    var user = mock(PlatformUser.class);
+    when(user.getId()).thenReturn(request.userId());
+    when(userRepository.findById(request.userId())).thenReturn(Optional.of(user));
+    var role = mock(zw.ac.uz.emhare.coreidentity.rbac.domain.model.Role.class);
+    when(role.getCode()).thenReturn("APPLICANT");
+    var applicant = new UserRoleAssignment(user, role, null, clock.instant().minusSeconds(5));
+    when(roleRepository.findByCode("STUDENT"))
+        .thenReturn(Optional.of(mock(zw.ac.uz.emhare.coreidentity.rbac.domain.model.Role.class)));
+    when(provisioningRepository.saveAndFlush(
+            org.mockito.ArgumentMatchers.any(StudentPortalAccessProvisioning.class)))
+        .thenAnswer(call -> call.getArgument(0));
+    var prepared = service.ensureAccess(request);
+    verifyNoInteractions(assignmentRepository);
+    when(provisioningRepository.findByConversionRequestIdAndDeletedAtIsNull(
+            request.conversionRequestId()))
+        .thenReturn(Optional.of(prepared));
+    when(assignmentRepository.findByUserIdAndDeletedAtIsNull(request.userId()))
+        .thenReturn(java.util.List.of(applicant));
+    when(assignmentRepository.saveAndFlush(
+            org.mockito.ArgumentMatchers.any(UserRoleAssignment.class)))
+        .thenAnswer(call -> call.getArgument(0));
+    for (int i = 0; i < 5; i++) {
+      var event =
+          new zw.ac.uz.emhare.common.messaging.StudentConversionCompletedEvent(
+              UUID.randomUUID(),
+              1,
+              clock.instant(),
+              request.conversionRequestId(),
+              i == 0 ? UUID.randomUUID() : request.studentId(),
+              i == 1 ? "wrong" : request.studentNumber(),
+              i == 2 ? UUID.randomUUID() : request.userId(),
+              UUID.randomUUID(),
+              UUID.randomUUID(),
+              UUID.randomUUID());
+      if (i < 3) assertThrows(IllegalStateException.class, () -> service.activate(event));
+      else service.activate(event);
+    }
+    org.junit.jupiter.api.Assertions.assertFalse(applicant.isActiveAt(clock.instant()));
+    verify(assignmentRepository)
+        .saveAndFlush(org.mockito.ArgumentMatchers.any(UserRoleAssignment.class));
+    assertThrows(IllegalStateException.class, () -> prepared.activate(applicant));
+  }
+
   private StudentPortalAccessProvisioningRequestedEvent event() {
     return new StudentPortalAccessProvisioningRequestedEvent(
         UUID.randomUUID(),

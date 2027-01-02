@@ -37,8 +37,8 @@ public class StudentPortalAccessProvisioning extends AuditableEntity {
   @JoinColumn(name = "user_id", nullable = false)
   private PlatformUser user;
 
-  @ManyToOne(fetch = FetchType.LAZY, optional = false)
-  @JoinColumn(name = "role_assignment_id", nullable = false)
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "role_assignment_id")
   private UserRoleAssignment roleAssignment;
 
   @Column(nullable = false, length = 30)
@@ -59,8 +59,18 @@ public class StudentPortalAccessProvisioning extends AuditableEntity {
     this.studentNumber = event.studentNumber();
     this.user = user;
     this.roleAssignment = roleAssignment;
-    this.status = "PROVISIONED";
+    this.status = roleAssignment == null ? "PREPARED" : "PROVISIONED";
     this.provisionedAt = provisionedAt;
+  }
+
+  public boolean prepared() {
+    return "PREPARED".equals(status);
+  }
+
+  public void activate(UserRoleAssignment assignment) {
+    if (!prepared()) throw new IllegalStateException("Portal access is already bound.");
+    roleAssignment = assignment;
+    status = "PROVISIONED";
   }
 
   public UUID getConversionRequestId() {

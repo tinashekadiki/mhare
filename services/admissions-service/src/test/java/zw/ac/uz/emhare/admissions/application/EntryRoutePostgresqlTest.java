@@ -70,6 +70,10 @@ class EntryRoutePostgresqlTest {
 
   @Autowired EntityManager entityManager;
   @Autowired MockMvc mockMvc;
+
+  @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+  zw.ac.uz.emhare.common.security.permission.PortalAccessGuard portal;
+
   @MockitoBean CoreIdentityClient identity;
   @MockitoBean DocumentsReportingClient documents;
 
@@ -143,6 +147,9 @@ class EntryRoutePostgresqlTest {
     when(documents.getUploadedDocument(documentId)).thenReturn(upload);
     when(documents.getUploadedDocuments("APPLICATION", id, List.of(documentId)))
         .thenReturn(List.of(upload));
+    org.mockito.Mockito.doReturn("APPLICANT")
+        .when(portal)
+        .portal(org.mockito.ArgumentMatchers.any());
     when(identity.syncCurrentUser(org.mockito.ArgumentMatchers.any()))
         .thenReturn(
             new CoreIdentityClient.CoreCurrentUserProfile(

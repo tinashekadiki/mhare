@@ -726,6 +726,9 @@ class StudentRegistrationGovernanceTest {
         new StudentSelfServiceService(
                 students,
                 reader,
+                mock(
+                    zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence
+                        .StudentProgrammeEnrolmentRepository.class),
                 mock(zw.ac.uz.emhare.studentrecords.integration.DocumentsReportingClient.class))
             .workspaceForUser(actor);
     assertEquals(student.getStudentNumber(), workspace.studentNumber());
@@ -743,6 +746,9 @@ class StudentRegistrationGovernanceTest {
             new StudentSelfServiceService(
                     students,
                     reader,
+                    mock(
+                        zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence
+                            .StudentProgrammeEnrolmentRepository.class),
                     mock(zw.ac.uz.emhare.studentrecords.integration.DocumentsReportingClient.class))
                 .workspaceForUser(actor));
   }

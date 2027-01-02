@@ -80,8 +80,7 @@ public class StudentRegistrationController {
     return register.registrations(null, "ALL", page, size, params);
   }
 
-  @PreAuthorize("hasAuthority('ROLE_student')")
-  @SelfServiceEndpoint
+  @SelfServiceEndpoint("STUDENT")
   @GetMapping("/mine")
   public StudentOperationsRegister.OwnPage listMine(
       Authentication authentication,
@@ -92,8 +91,7 @@ public class StudentRegistrationController {
         registrationService.studentIdForUser(studentActor(authentication)), page, size, params);
   }
 
-  @PreAuthorize("hasAuthority('ROLE_student')")
-  @SelfServiceEndpoint
+  @SelfServiceEndpoint("STUDENT")
   @GetMapping("/mine/access")
   public RegistrationAccessSummary registrationAccessMine(
       Authentication authentication,
@@ -107,8 +105,7 @@ public class StudentRegistrationController {
         studentActor(authentication));
   }
 
-  @PreAuthorize("hasAuthority('ROLE_student')")
-  @SelfServiceEndpoint
+  @SelfServiceEndpoint("STUDENT")
   @PostMapping("/mine")
   public ResponseEntity<RegistrationSummary> createMine(
       Authentication authentication, @Valid @RequestBody CreateOwnRegistration request) {
@@ -118,8 +115,7 @@ public class StudentRegistrationController {
         .body(created);
   }
 
-  @PreAuthorize("hasAuthority('ROLE_student')")
-  @SelfServiceEndpoint
+  @SelfServiceEndpoint("STUDENT")
   @PostMapping({"/mine/{registrationId}/complete", "/mine/{registrationId}/submit"})
   public RegistrationSummary completeMine(
       Authentication authentication,
@@ -129,8 +125,7 @@ public class StudentRegistrationController {
         registrationId, request.expectedVersion(), studentActor(authentication));
   }
 
-  @PreAuthorize("hasAuthority('ROLE_student')")
-  @SelfServiceEndpoint
+  @SelfServiceEndpoint("STUDENT")
   @PostMapping("/mine/{registrationId}/refresh-financial-clearance")
   public RegistrationSummary refreshFinancialClearanceMine(
       Authentication authentication, @PathVariable UUID registrationId) {

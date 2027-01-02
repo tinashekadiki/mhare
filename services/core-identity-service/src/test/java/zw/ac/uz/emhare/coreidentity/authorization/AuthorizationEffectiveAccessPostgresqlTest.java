@@ -79,6 +79,66 @@ class AuthorizationEffectiveAccessPostgresqlTest {
 
   @Autowired EntityManager entities;
   @Autowired AuthorizationRegister register;
+  @Autowired zw.ac.uz.emhare.coreidentity.rbac.CoreIdentityService identities;
+
+  @Autowired
+  zw.ac.uz.emhare.coreidentity.provisioning.StudentPortalAccessProvisioningService
+      portalProvisioning;
+
+  @Test
+  void preparedAccessIsInactiveUntilCompletionAndStaleApplicantClaimCannotRestoreIt() {
+    var principal =
+        new zw.ac.uz.emhare.common.security.EmhareCurrentUser(
+            java.util.UUID.randomUUID(),
+            null,
+            "returning@example.test",
+            "returning",
+            "Returning Learner",
+            java.util.Set.of("applicant"));
+    var profile = identities.syncAuthenticatedUser(principal, null, null);
+    assertThat(profile.portalAccess()).isEqualTo("APPLICANT");
+    var request =
+        new zw.ac.uz.emhare.common.messaging.StudentPortalAccessProvisioningRequestedEvent(
+            java.util.UUID.randomUUID(),
+            1,
+            java.time.Instant.now(),
+            java.util.UUID.randomUUID(),
+            java.util.UUID.randomUUID(),
+            "R270123A",
+            profile.user().id());
+    portalProvisioning.ensureAccess(request);
+    entities.flush();
+    entities.clear();
+    assertThat(identities.syncAuthenticatedUser(principal, null, null).portalAccess())
+        .isEqualTo("APPLICANT");
+    var completed =
+        new zw.ac.uz.emhare.common.messaging.StudentConversionCompletedEvent(
+            java.util.UUID.randomUUID(),
+            1,
+            java.time.Instant.now(),
+            request.conversionRequestId(),
+            request.studentId(),
+            request.studentNumber(),
+            request.userId(),
+            java.util.UUID.randomUUID(),
+            java.util.UUID.randomUUID(),
+            java.util.UUID.randomUUID());
+    portalProvisioning.activate(completed);
+    entities.flush();
+    entities.clear();
+    portalProvisioning.activate(completed);
+    var current = identities.syncAuthenticatedUser(principal, null, null);
+    assertThat(current.portalAccess()).isEqualTo("STUDENT");
+    assertThat(current.roleAssignments())
+        .extracting(row -> row.roleCode())
+        .containsExactly("STUDENT");
+    assertThat(
+            new tools.jackson.databind.ObjectMapper()
+                .valueToTree(current)
+                .path("portalAccess")
+                .asString())
+        .isEqualTo("STUDENT");
+  }
 
   @Test
   void queriesMatchedAuthorizationPagesAndHydratesOnlyRequestedOptions() {
@@ -320,16 +380,17 @@ class AuthorizationEffectiveAccessPostgresqlTest {
     var id = activeOfficer(user);
     var maker = UUID.randomUUID();
     jdbcTemplate.update(
-        "update user_role_assignments set starts_at=now()+interval '1 day', ends_at=now()+interval '3 days' where id=?",
+        "update user_role_assignments set starts_at=now()+interval '1 day', ends_at=now()+interval"
+            + " '3 days' where id=?",
         id);
     jdbcTemplate.update(
         """
-      insert into authorization_assignments(id,principal_type,principal_reference,role_bundle_id,version_policy,scope_bindings,
-        starts_at,ends_at,status,requested_by_user_id,created_at,updated_at,version)
-      select case when principal='USER' then a.id else gen_random_uuid() end,principal,?,role_id,'FLOATING','{"institution":"INSTITUTION"}',
-        starts_at,ends_at,'ACTIVE',?,now(),now(),0
-      from user_role_assignments a cross join (values ('USER'),('GROUP')) types(principal) where a.id=?
-      """,
+insert into authorization_assignments(id,principal_type,principal_reference,role_bundle_id,version_policy,scope_bindings,
+  starts_at,ends_at,status,requested_by_user_id,created_at,updated_at,version)
+select case when principal='USER' then a.id else gen_random_uuid() end,principal,?,role_id,'FLOATING','{"institution":"INSTITUTION"}',
+  starts_at,ends_at,'ACTIVE',?,now(),now(),0
+from user_role_assignments a cross join (values ('USER'),('GROUP')) types(principal) where a.id=?
+""",
         user.toString(),
         maker,
         id);
@@ -353,7 +414,8 @@ class AuthorizationEffectiveAccessPostgresqlTest {
         .isZero();
     assertThat(
             jdbcTemplate.queryForObject(
-                "select status from authorization_assignments where principal_type='GROUP' and principal_reference=?",
+                "select status from authorization_assignments where principal_type='GROUP' and"
+                    + " principal_reference=?",
                 String.class,
                 user.toString()))
         .isEqualTo("ACTIVE");
@@ -363,18 +425,18 @@ class AuthorizationEffectiveAccessPostgresqlTest {
     var id = UUID.randomUUID();
     jdbcTemplate.update(
         """
-      insert into users(id,keycloak_user_id,username,email,display_name,status,created_at,updated_at,version)
-      values(?,gen_random_uuid(),?,?,'Officer','ACTIVE',now(),now(),0)
-      """,
+insert into users(id,keycloak_user_id,username,email,display_name,status,created_at,updated_at,version)
+values(?,gen_random_uuid(),?,?,'Officer','ACTIVE',now(),now(),0)
+""",
         user,
         user.toString(),
         user + "@example.test");
     jdbcTemplate.update(
         """
-      insert into user_role_assignments(id,user_id,role_id,starts_at,created_at,updated_at,version)
-      select ?,?,id,now()-interval '1 day',now(),now(),0
-      from roles where code='ADMISSIONS_OFFICER'
-      """,
+insert into user_role_assignments(id,user_id,role_id,starts_at,created_at,updated_at,version)
+select ?,?,id,now()-interval '1 day',now(),now(),0
+from roles where code='ADMISSIONS_OFFICER'
+""",
         id,
         user);
     return id;
@@ -436,7 +498,8 @@ class AuthorizationEffectiveAccessPostgresqlTest {
     assertThat(controller.directAssignments(user, Map.of()).items()).isEmpty();
     assertThat(
             jdbcTemplate.queryForObject(
-                "select deleted_by_user_id from user_role_assignments where id=? and ends_at is not null",
+                "select deleted_by_user_id from user_role_assignments where id=? and ends_at is not"
+                    + " null",
                 UUID.class,
                 id))
         .isEqualTo(checker);
@@ -459,20 +522,20 @@ class AuthorizationEffectiveAccessPostgresqlTest {
     var unit = UUID.randomUUID();
     jdbcTemplate.update(
         """
-      insert into authorization_assignments(id,principal_type,principal_reference,role_bundle_id,version_policy,scope_bindings,
-        starts_at,status,requested_by_user_id,created_at,updated_at,version)
-      select ?,'USER',?,role_id,'FLOATING','{"institution":"INSTITUTION"}',starts_at,'ACTIVE',?,now(),now(),0
-      from user_role_assignments where id=?
-      """,
+insert into authorization_assignments(id,principal_type,principal_reference,role_bundle_id,version_policy,scope_bindings,
+  starts_at,status,requested_by_user_id,created_at,updated_at,version)
+select ?,'USER',?,role_id,'FLOATING','{"institution":"INSTITUTION"}',starts_at,'ACTIVE',?,now(),now(),0
+from user_role_assignments where id=?
+""",
         managed,
         user.toString(),
         maker,
         original);
     jdbcTemplate.update(
         """
-      insert into user_role_assignments(id,user_id,role_id,academic_unit_id,starts_at,created_at,updated_at,version)
-      select gen_random_uuid(),?,id,?,now()-interval '1 day',now(),now(),0 from roles where code='ADMISSIONS_OFFICER'
-      """,
+insert into user_role_assignments(id,user_id,role_id,academic_unit_id,starts_at,created_at,updated_at,version)
+select gen_random_uuid(),?,id,?,now()-interval '1 day',now(),now(),0 from roles where code='ADMISSIONS_OFFICER'
+""",
         user,
         unit);
     var page = directAssignments.page(user, Map.of("size", "1"));
@@ -493,7 +556,8 @@ class AuthorizationEffectiveAccessPostgresqlTest {
         .isEqualTo("REVOKED");
     assertThat(
             jdbcTemplate.queryForObject(
-                "select academic_unit_id from user_role_assignments where user_id=? and deleted_at is null",
+                "select academic_unit_id from user_role_assignments where user_id=? and deleted_at"
+                    + " is null",
                 UUID.class,
                 user))
         .isEqualTo(unit);
@@ -511,19 +575,19 @@ class AuthorizationEffectiveAccessPostgresqlTest {
     assertThat(controller.inspect(user).grants()).isEmpty();
     jdbcTemplate.update(
         """
-      insert into users(id,keycloak_user_id,username,email,display_name,status,created_at,updated_at,version)
-      values(?,gen_random_uuid(),?,?,'Reader','ACTIVE',now(),now(),0)
-      """,
+insert into users(id,keycloak_user_id,username,email,display_name,status,created_at,updated_at,version)
+values(?,gen_random_uuid(),?,?,'Reader','ACTIVE',now(),now(),0)
+""",
         user,
         user.toString(),
         user + "@example.test");
     assertThat(controller.inspect(user).grants()).isEmpty();
     jdbcTemplate.update(
         """
-      insert into user_role_assignments(id,user_id,role_id,starts_at,created_at,updated_at,version)
-      select gen_random_uuid(),?,id,now()-interval '1 day',now(),now(),0
-      from roles where code='ADMISSIONS_OFFICER'
-      """,
+insert into user_role_assignments(id,user_id,role_id,starts_at,created_at,updated_at,version)
+select gen_random_uuid(),?,id,now()-interval '1 day',now(),now(),0
+from roles where code='ADMISSIONS_OFFICER'
+""",
         user);
     assertThat(controller.inspect(user).grants()).isNotEmpty();
     org.mockito.Mockito.verifyNoInteractions(client);
@@ -1292,9 +1356,9 @@ values(?,?,?,?,'Admissions test','ACTIVE',now(),now(),0)
               .build();
       var json =
           """
-          {"profile":{"displayName":"After","phoneNumber":"","status":"INVITED"},
-           "changes":{"selections":[{"roleBundleId":"%s","scopeBindings":{"institution":"INSTITUTION","faculty":"%s"},"endsAt":null}],"removals":[]}}
-          """
+{"profile":{"displayName":"After","phoneNumber":"","status":"INVITED"},
+ "changes":{"selections":[{"roleBundleId":"%s","scopeBindings":{"institution":"INSTITUTION","faculty":"%s"},"endsAt":null}],"removals":[]}}
+"""
               .formatted(role.id(), UUID.randomUUID());
       mvc.perform(
               org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(
