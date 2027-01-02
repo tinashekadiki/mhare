@@ -325,6 +325,13 @@ it("limits faculty selection to the current branch and exports the same filters 
   try {
     await flushPromises();
     const vm = wrapper.vm as any;
+    const generator = wrapper.get("[data-table-report] button[aria-expanded]");
+    expect(generator.text()).toContain("Faculty selection");
+    expect(generator.attributes("aria-expanded")).toBe("false");
+    expect(wrapper.find('[aria-label="Generate report"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain("BEDHSMPA");
+    await generator.trigger("click");
+    expect(generator.attributes("aria-expanded")).toBe("true");
     const filter = wrapper
       .findAllComponents({ name: "EmhareRemoteSelect" })
       .find((select) => select.attributes("aria-label") === "Selection list intake")!;
@@ -421,6 +428,7 @@ it("filters and downloads by the choices present in the selection list", async (
   try {
     await flushPromises();
     const vm = wrapper.vm as any;
+    await wrapper.get("[data-table-report] button[aria-expanded]").trigger("click");
     expect(vm.choiceItems).toEqual([
       { value: 1, label: "Choice 1 (4)" },
       { value: 2, label: "Choice 2 (1)" },
@@ -505,6 +513,7 @@ it("opens the selection tab independently of the central verification queue", as
       await flushPromises();
       const active = faculty.getComponent(WorkList).vm as any;
       expect(active.stage).toBe("ALL");
+      await faculty.get("[data-table-report] button[aria-expanded]").trigger("click");
       expect(faculty.text()).toContain("Narrow the list");
       expect(faculty.text()).toContain("Choice 3");
       expect(faculty.find('[aria-label="Stage"]').exists()).toBe(false);
@@ -573,6 +582,12 @@ it.each([
     try {
       await flushPromises();
       const vm = wrapper.getComponent(WorkList).vm as any;
+      const generator = wrapper.get("[data-table-report] button[aria-expanded]");
+      expect(generator.text()).toContain("Outcomes report");
+      expect(generator.attributes("aria-expanded")).toBe("false");
+      expect(wrapper.find('[aria-label="Outcome"]').exists()).toBe(false);
+      await generator.trigger("click");
+      expect(wrapper.text().includes("Recent reports")).toBe(exportAllowed);
       const base = "/api/admissions/work-items/outcomes";
       expect(api.request.mock.calls.at(-1)![0]).toBe(base + "?page=0&size=25");
       expect(wrapper.text()).toContain("R270001A");
@@ -581,6 +596,10 @@ it.each([
       expect(wrapper.text()).toContain("Chemistry");
       expect(wrapper.find('[aria-label="Choices"]').exists()).toBe(false);
       await wrapper.get('[aria-label="Outcome"]').setValue("ACCEPTED");
+      expect(vm.filters().get("outcome")).toBe("ACCEPTED");
+      await generator.trigger("click");
+      expect(wrapper.text()).toContain("R270001A");
+      await generator.trigger("click");
       expect(vm.filters().get("outcome")).toBe("ACCEPTED");
       await wrapper.get('[aria-label="Outcome"]').setValue("ALL");
       expect(vm.filters().has("outcome")).toBe(false);

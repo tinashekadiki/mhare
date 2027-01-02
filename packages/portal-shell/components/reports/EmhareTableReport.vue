@@ -1,8 +1,7 @@
 <script setup lang="ts">
 // Author: Tinashe K
-import { ref, computed, useId, watch } from "vue";
-import EmhareReportPage from "./EmhareReportPage.vue";
-import EmhareRecentReports from "./EmhareRecentReports.vue";
+import { ref, computed, watch } from "vue";
+import EmhareReportGenerator from "./EmhareReportGenerator.vue";
 import EmhareInfoTip from "../actions/EmhareInfoTip.vue";
 import EmhareRemoteSelect from "../forms/EmhareRemoteSelect.vue";
 import { registerFilters, useTableReports } from "../../composables/useTableReports";
@@ -12,9 +11,7 @@ const props = defineProps<{ resource: string; criteria?: RegisterParams; total?:
 const reports = useTableReports();
 const code = computed(() => "table-" + props.resource);
 const definition = computed(() => reports?.catalogue.value[code.value]);
-const id = useId();
-const open = ref(false),
-  history = ref(false);
+const open = ref(false);
 const draft = ref<Record<string, string>>({});
 const columns = computed(() =>
   Object.entries(definition.value?.columns ?? {}).map(([value, label]) => ({ value, label })),
@@ -98,15 +95,14 @@ function sync() {
   draft.value = { ...source.value };
   startError.value = "";
 }
-function toggle() {
-  if (!open.value && !Object.keys(draft.value).length) sync();
-  open.value = !open.value;
+function toggle(expanded: boolean) {
+  if (expanded && !Object.keys(draft.value).length) sync();
+  open.value = expanded;
 }
 watch(
   code,
   () => {
     open.value = false;
-    history.value = false;
     draft.value = {};
     if (reports?.returning.value?.code === code.value) {
       draft.value = { ...reports.returning.value.filters };
@@ -129,7 +125,6 @@ watch(source, (next, old) => {
     ].some((key) => next[key] !== old[key])
   ) {
     open.value = false;
-    history.value = false;
   }
   if (!open.value && JSON.stringify(next) !== JSON.stringify(old)) draft.value = {};
 });
@@ -155,186 +150,149 @@ function start() {
 }
 </script>
 <template>
-  <div
+  <EmhareReportGenerator
     v-if="definition"
-    class="mx-2 my-2 min-w-0 overflow-hidden rounded-lg border border-primary/20"
-    data-table-report
+    :title="definition.title"
+    :open="open"
+    @update:open="toggle"
+    source="overview"
+    :code="code"
+    :loading="starting"
+    :disabled="!!(dateError || selectionError)"
+    :error="selectionError || dateError || startError"
+    @generate="start"
   >
-    <button
-      type="button"
-      class="flex w-full items-center gap-2 border-l-4 border-[#CB920E] bg-primary/5 px-3 py-2.5 text-left text-sm font-semibold text-primary hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-inset"
-      :aria-expanded="open"
-      :aria-controls="id"
-      @click="toggle"
-    >
-      <UIcon name="i-lucide-file-chart-column" class="size-4 shrink-0" />
-      Report generator
-      <span
-        class="hidden min-w-0 truncate border-l border-accented pl-3 text-xs font-normal text-muted sm:block"
-        >{{ definition.title }}</span
-      >
-      <UIcon
-        class="ml-auto size-4 shrink-0"
-        :name="open ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
-      />
-    </button>
-    <div :id="id" v-show="open">
-      <EmhareReportPage
-        v-if="open"
-        action="Generate"
-        :loading="starting"
-        :disabled="!!(dateError || selectionError)"
-        :error="selectionError || dateError || startError"
-        @generate="start"
-      >
-        <template #filters>
-          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
-            <UFormField label="Search"
-              ><UInput
-                v-model="draft.search"
-                aria-label="Report search"
-                placeholder="All records"
-                icon="i-lucide-search"
-                class="w-full"
-            /></UFormField>
-            <template v-if="resource === 'applications'">
-              <UFormField label="Intake"
-                ><EmhareRemoteSelect
-                  v-model="draft.intakeId"
-                  resource="intakes"
-                  aria-label="Report intake"
-                  placeholder="All intakes"
-                  :items="[{ label: 'All intakes', value: 'ALL' }]"
-                  class="w-full"
-              /></UFormField>
-              <UFormField label="Academic unit"
-                ><EmhareRemoteSelect
-                  v-model="draft.academicUnitId"
-                  resource="academicUnits"
-                  aria-label="Report academic unit"
-                  placeholder="All academic units"
-                  :items="[{ label: 'All academic units', value: 'ALL' }]"
-                  class="w-full"
-                  @selected="draft.programmeId = 'ALL'"
-              /></UFormField>
-              <UFormField label="Programme"
-                ><EmhareRemoteSelect
-                  v-model="draft.programmeId"
-                  resource="programmes"
-                  :params="{
-                    ownerId: draft.academicUnitId === 'ALL' ? undefined : draft.academicUnitId,
-                  }"
-                  aria-label="Report programme"
-                  placeholder="All programmes"
-                  :items="[{ label: 'All programmes', value: 'ALL' }]"
-                  class="w-full"
-              /></UFormField>
-              <UFormField label="Stage"
-                ><USelect
-                  v-model="draft.stage"
-                  aria-label="Report stage"
-                  :items="stages"
-                  placeholder="All stages"
-                  class="w-full"
-              /></UFormField>
-              <UFormField label="Outcome"
-                ><UInput
-                  v-model="draft.outcome"
-                  aria-label="Report outcome"
-                  placeholder="All outcomes"
-                  class="w-full"
-              /></UFormField>
-            </template>
-            <template v-if="resource === 'payments'">
-              <UFormField label="Paid from"
-                ><UInput type="date" aria-label="Paid from" v-model="draft.paidFrom" class="w-full"
-              /></UFormField>
-              <UFormField label="Paid until"
-                ><UInput
-                  type="date"
-                  aria-label="Paid until"
-                  v-model="draft.paidUntil"
-                  class="w-full"
-              /></UFormField>
-              <UFormField label="Payment channel"
-                ><USelect
-                  aria-label="Report channel"
-                  v-model="draft.paymentChannel"
-                  :items="channels"
-                  placeholder="All channels"
-                  class="w-full"
-              /></UFormField>
-              <UFormField label="Currency"
-                ><USelect
-                  aria-label="Report currency"
-                  v-model="draft['filter.transactionCurrencyCode']"
-                  :items="currencies"
-                  placeholder="All currencies"
-                  class="w-full"
-              /></UFormField>
-              <UFormField label="Payment status"
-                ><USelect
-                  v-model="draft.queue"
-                  aria-label="Payment status"
-                  :items="queues"
-                  placeholder="All payments"
-                  class="w-full"
-              /></UFormField>
-            </template>
-            <template v-if="resource !== 'applications'">
-              <UFormField label="Report column"
-                ><USelect
-                  v-model="draft.match"
-                  aria-label="Report column"
-                  :items="columns"
-                  placeholder="Choose column"
-                  class="w-full"
-              /></UFormField>
-              <UFormField label="Contains"
-                ><UInput
-                  v-model="draft.contains"
-                  :disabled="!draft.match"
-                  aria-label="Report value"
-                  placeholder="Any value"
-                  class="w-full"
-              /></UFormField>
-            </template>
-            <UFormField v-for="{ key, field, label } in inherited" :key="key" :label="label"
-              ><UInput v-model="draft[key]" :aria-label="'Report filter ' + field" class="w-full"
-            /></UFormField>
-          </div>
+    <template #filters>
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
+        <UFormField label="Search"
+          ><UInput
+            v-model="draft.search"
+            aria-label="Report search"
+            placeholder="All records"
+            icon="i-lucide-search"
+            class="w-full"
+        /></UFormField>
+        <template v-if="resource === 'applications'">
+          <UFormField label="Intake"
+            ><EmhareRemoteSelect
+              v-model="draft.intakeId"
+              resource="intakes"
+              aria-label="Report intake"
+              placeholder="All intakes"
+              :items="[{ label: 'All intakes', value: 'ALL' }]"
+              class="w-full"
+          /></UFormField>
+          <UFormField label="Academic unit"
+            ><EmhareRemoteSelect
+              v-model="draft.academicUnitId"
+              resource="academicUnits"
+              aria-label="Report academic unit"
+              placeholder="All academic units"
+              :items="[{ label: 'All academic units', value: 'ALL' }]"
+              class="w-full"
+              @selected="draft.programmeId = 'ALL'"
+          /></UFormField>
+          <UFormField label="Programme"
+            ><EmhareRemoteSelect
+              v-model="draft.programmeId"
+              resource="programmes"
+              :params="{
+                ownerId: draft.academicUnitId === 'ALL' ? undefined : draft.academicUnitId,
+              }"
+              aria-label="Report programme"
+              placeholder="All programmes"
+              :items="[{ label: 'All programmes', value: 'ALL' }]"
+              class="w-full"
+          /></UFormField>
+          <UFormField label="Stage"
+            ><USelect
+              v-model="draft.stage"
+              aria-label="Report stage"
+              :items="stages"
+              placeholder="All stages"
+              class="w-full"
+          /></UFormField>
+          <UFormField label="Outcome"
+            ><UInput
+              v-model="draft.outcome"
+              aria-label="Report outcome"
+              placeholder="All outcomes"
+              class="w-full"
+          /></UFormField>
         </template>
-        <template #actions>
-          <span class="inline-flex items-center text-xs text-muted"
-            >{{ scopeLabel
-            }}<EmhareInfoTip
-              label="Report scope"
-              text="Reports use up to 5,000 saved records across all pages. Changes here leave the table unchanged."
-          /></span>
-          <UButton
-            type="button"
-            label="Recent reports"
-            size="sm"
-            variant="link"
-            :aria-expanded="history"
-            @click="history = !history"
-          />
+        <template v-if="resource === 'payments'">
+          <UFormField label="Paid from"
+            ><UInput type="date" aria-label="Paid from" v-model="draft.paidFrom" class="w-full"
+          /></UFormField>
+          <UFormField label="Paid until"
+            ><UInput type="date" aria-label="Paid until" v-model="draft.paidUntil" class="w-full"
+          /></UFormField>
+          <UFormField label="Payment channel"
+            ><USelect
+              aria-label="Report channel"
+              v-model="draft.paymentChannel"
+              :items="channels"
+              placeholder="All channels"
+              class="w-full"
+          /></UFormField>
+          <UFormField label="Currency"
+            ><USelect
+              aria-label="Report currency"
+              v-model="draft['filter.transactionCurrencyCode']"
+              :items="currencies"
+              placeholder="All currencies"
+              class="w-full"
+          /></UFormField>
+          <UFormField label="Payment status"
+            ><USelect
+              v-model="draft.queue"
+              aria-label="Payment status"
+              :items="queues"
+              placeholder="All payments"
+              class="w-full"
+          /></UFormField>
         </template>
-        <template #secondary
-          ><UButton
-            type="button"
-            data-use-table-filters
-            label="Use table filters"
-            icon="i-lucide-list-filter"
-            variant="ghost"
-            @click="sync"
-        /></template>
-        <template #history
-          ><EmhareRecentReports v-if="history" source="overview" :codes="[code]"
-        /></template>
-      </EmhareReportPage>
-    </div>
-  </div>
+        <template v-if="resource !== 'applications'">
+          <UFormField label="Report column"
+            ><USelect
+              v-model="draft.match"
+              aria-label="Report column"
+              :items="columns"
+              placeholder="Choose column"
+              class="w-full"
+          /></UFormField>
+          <UFormField label="Contains"
+            ><UInput
+              v-model="draft.contains"
+              :disabled="!draft.match"
+              aria-label="Report value"
+              placeholder="Any value"
+              class="w-full"
+          /></UFormField>
+        </template>
+        <UFormField v-for="{ key, field, label } in inherited" :key="key" :label="label"
+          ><UInput v-model="draft[key]" :aria-label="'Report filter ' + field" class="w-full"
+        /></UFormField>
+      </div>
+    </template>
+    <template #actions>
+      <span class="inline-flex items-center text-xs text-muted"
+        >{{ scopeLabel
+        }}<EmhareInfoTip
+          label="Report scope"
+          text="Includes all matching records across all pages. Report filters leave the table unchanged."
+      /></span>
+    </template>
+    <template #secondary
+      ><UButton
+        type="button"
+        data-use-table-filters
+        label="Use table filters"
+        icon="i-lucide-list-filter"
+        variant="ghost"
+        @click="sync"
+    /></template>
+  </EmhareReportGenerator>
   <UButton
     v-else-if="reports?.error.value"
     type="button"

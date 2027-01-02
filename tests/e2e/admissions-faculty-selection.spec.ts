@@ -229,6 +229,12 @@ test("faculty selection cascades, expands ranked programmes per applicant and do
   await expect(row).not.toContainText("Choice 3");
   await expect(row).toContainText("Choice 2");
   await expect(page.getByLabel("Previous choice outcome")).toHaveCount(0);
+  const generator = page.getByRole("button", { name: "Report generator Faculty selection" });
+  await expect(page.locator("[data-table-report]")).toHaveCount(1);
+  await expect(generator).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByLabel("Generate report", { exact: true })).toBeHidden();
+  await generator.press("Enter");
+  await expect(generator).toHaveAttribute("aria-expanded", "true");
   for (const [label, name] of [
     ["Academic unit 1", "Science"],
     ["Academic unit 2", "Computing"],
@@ -262,6 +268,10 @@ test("faculty selection cascades, expands ranked programmes per applicant and do
     await page.getByRole("option", { name, exact: true }).click();
     await expect(page.getByText(code, { exact: true })).toBeVisible();
   }
+  await generator.click();
+  await expect(row).toBeVisible();
+  await expect(downloadButton).toBeHidden();
+  await generator.click();
   await downloadButton.click();
   await verifyDownload(page, "faculty-selection");
   expect(downloadIntakes).toEqual([null]);
@@ -337,6 +347,11 @@ test("Outcomes report downloads the selected programme decision in each format",
   await page.getByRole("link", { name: "Outcomes report", exact: true }).click();
   await expect(page).toHaveURL(/admissions\/outcomes-report\/?$/);
   await expect(page.getByText("R270001A", { exact: true })).toBeVisible();
+  const generator = page.getByRole("button", { name: "Report generator Outcomes report" });
+  await expect(generator).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByLabel("Outcome", { exact: true })).toBeHidden();
+  await generator.click();
+  await expect(generator).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("link", { name: "APP-97" })).toHaveAttribute(
     "href",
     new RegExp("/operations/admissions/" + id + "$"),

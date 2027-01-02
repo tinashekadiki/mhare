@@ -16,6 +16,11 @@ it("connects every saved staff table to shared report definitions or its existin
       .map((line) => line.split(";")[0]),
   );
   const missing: string[] = [];
+  const dedicatedPages = new Set([
+    "admissions-reports/[reportCode].vue",
+    "module-reports/[module].vue",
+    "registration-reports.vue",
+  ]);
   for (const root of [
     "apps/admin-portal/pages/operations",
     "packages/portal-shell/components/domain",
@@ -25,6 +30,8 @@ it("connects every saved staff table to shared report definitions or its existin
       if (!name.endsWith(".vue")) continue;
       const filename = join(root, name);
       const source = readFileSync(filename, "utf8");
+      if (source.includes("<EmhareReportPage") && !dedicatedPages.has(name))
+        missing.push(filename + " uses an always-open generator outside a dedicated report page");
       if (!/<(?:Emhare(?:Paginated|Data)Table|UTable|table)\b/.test(source)) continue;
       // Only the workbench renders the generic diff, permissions and journal demos.
       if (
@@ -51,6 +58,11 @@ it("connects every saved staff table to shared report definitions or its existin
           const report = attributes.get("report");
           const record = filename + " at line " + node.loc.start.line;
           if (report) {
+            if (
+              /\b(undefined|null|false)\b/.test(report) &&
+              !source.includes("<EmhareReportGenerator")
+            )
+              missing.push(record + " disables its report without a shared generator");
             if (
               /^[a-zA-Z]+$/.test(report) &&
               report !== "workflowTaskEndpoint" &&

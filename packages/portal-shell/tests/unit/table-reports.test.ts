@@ -47,7 +47,7 @@ beforeEach(() => {
 });
 function mountReport(resource = "payments") {
   return mount(Generator, {
-    props: { resource, criteria: { queue: "PENDING", search: "initial", size: 2 }, total: 51 },
+    props: { resource, criteria: { queue: "PENDING", search: "initial", size: 2 }, total: 14084 },
     global: {
       provide: {
         [tableReportsKey as symbol]: {
@@ -68,6 +68,8 @@ it("makes one requester run only on explicit Generate with an independent filter
   expect(toggle.attributes("aria-expanded")).toBe("false");
   expect(view.find("input").exists()).toBe(false);
   await toggle.trigger("click");
+  expect(view.text()).toContain((14084).toLocaleString() + " records");
+  expect(view.get('[label="Report scope"]').attributes("text")).toContain("all matching records");
   expect(view.text()).toContain("Preview");
   expect(view.text()).toContain("Download");
   const search = () => view.get('[aria-label="Report search"]');

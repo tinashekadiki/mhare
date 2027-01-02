@@ -26,7 +26,9 @@ test("the register copies active filters, generates once and reopens the same pr
     route.fulfill({ json: { items: [], totalElements: 0 } }),
   );
   await page.route("**/api/admissions/work-items?*", (route) =>
-    route.fulfill({ json: { content: [], totalElements: 54, totalPages: 3, page: 0, size: 25 } }),
+    route.fulfill({
+      json: { content: [], totalElements: 14084, totalPages: 564, page: 0, size: 25 },
+    }),
   );
   await page.route("**/api/reports/runs/tables/catalogue", (route) =>
     route.fulfill({
@@ -53,6 +55,7 @@ test("the register copies active filters, generates once and reopens the same pr
   await toggle.focus();
   await page.keyboard.press("Enter");
   await expect(generator.getByLabel("Report academic unit")).toBeVisible();
+  await expect(generator.getByText(/14,?084 records/)).toBeVisible();
   const field = generator.getByLabel("Report search");
   await field.fill("Other");
   await expect(page.getByLabel("Search applicant cases")).toHaveValue("");
