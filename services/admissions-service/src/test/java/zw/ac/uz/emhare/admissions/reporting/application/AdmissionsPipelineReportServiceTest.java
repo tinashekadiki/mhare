@@ -113,6 +113,8 @@ class AdmissionsPipelineReportServiceTest {
             .findFirst()
             .orElseThrow();
     assertEquals(2, computerScience.applications());
+    // Only the application that put HCS 1st counts as an HCS applicant (ADR-0036).
+    assertEquals(1, computerScience.applicants());
     assertEquals(2, computerScience.choices());
     assertRank(computerScience.rankedChoiceCounts(), 1, 1, 1);
     assertRank(computerScience.rankedChoiceCounts(), 2, 1, 1);
@@ -192,8 +194,10 @@ class AdmissionsPipelineReportServiceTest {
 
     assertCount(report.paymentCounts(), "PENDING", 1);
     assertCount(report.paymentCounts(), "WAIVED", 1);
-    assertCount(report.categoryCounts(), "NOT_RECORDED", 1);
-    assertCount(report.genderCounts(), "NOT_RECORDED", 1);
+    // ADR-0036: applications without a 1st choice add no applicants or demographics.
+    assertEquals(0, report.totalApplicants());
+    assertEquals(List.of(), report.categoryCounts());
+    assertEquals(List.of(), report.genderCounts());
     assertEquals(0, report.programmeStatistics().size());
     assertEquals(0, report.rankedChoiceCounts().size());
     assertEquals("AUG-2026", report.intakeStatistics().getFirst().intakeCode());
@@ -209,7 +213,7 @@ class AdmissionsPipelineReportServiceTest {
   }
 
   @Test
-  void generate_shouldCountAnApplicantsDemographicOnceAcrossMultipleApplications() {
+  void generate_shouldCountApplicantsOnlyByTheirFirstChoice() {
     UUID applicantId = UUID.randomUUID();
     UUID intakeId = UUID.randomUUID();
     UUID applicationTypeId = UUID.randomUUID();
@@ -270,9 +274,9 @@ class AdmissionsPipelineReportServiceTest {
     AdmissionsPipelineReport report = service.generate(query);
 
     assertEquals(2, report.totalApplications());
-    assertEquals(1, report.totalApplicants());
-    assertCount(report.categoryCounts(), "LOCAL", 1);
-    assertCount(report.genderCounts(), "FEMALE", 1);
+    assertEquals(0, report.totalApplicants());
+    assertEquals(List.of(), report.categoryCounts());
+    assertEquals(List.of(), report.genderCounts());
   }
 
   private static AdmissionsPipelineReportRow row(

@@ -840,6 +840,186 @@ class AdmissionsOperationalReportServiceTest {
   }
 
   @Test
+  void applicantsAreCountedOnlyByTheirFirstChoice() {
+    var firstChoiceApplicant =
+        row(UUID.randomUUID(), UUID.randomUUID(), 1, "FEMALE", "UNDER_REVIEW", null, null);
+    var secondChoiceApplicant =
+        row(UUID.randomUUID(), UUID.randomUUID(), 2, "MALE", "UNDER_REVIEW", null, null);
+    var query = AdmissionsPipelineReportQuery.empty();
+    when(repository.findRows(query))
+        .thenReturn(List.of(firstChoiceApplicant, secondChoiceApplicant));
+
+    var demand = service.generate(AdmissionsReportCode.APPLICATION_DEMAND, query);
+    assertThat(demand.metrics())
+        .contains(
+            new AdmissionsOperationalReport.Metric("Applications", "2"),
+            new AdmissionsOperationalReport.Metric("Applicants", "1"));
+    // Applications 2, applicants 1, choices 2, 1st 1, 2nd 1, 3rd 0, female 1, male 0, other 0.
+    assertThat(demand.rows().getFirst().subList(2, 11))
+        .containsExactly("2", "1", "2", "1", "1", "0", "1", "0", "0");
+    assertThat(demand.notes().getFirst()).contains("1st choice");
+
+    var executive = service.generate(AdmissionsReportCode.EXECUTIVE_STATISTICS, query);
+    assertThat(executive.rows())
+        .filteredOn(row -> row.getFirst().equals("Programme"))
+        .singleElement()
+        .satisfies(row -> assertThat(row.subList(2, 4)).containsExactly("2", "1"));
+
+    var snapshots =
+        mock(
+            zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence
+                .AdmissionsReportSnapshots.class);
+    org.mockito.Mockito.doAnswer(
+            invocation -> {
+              java.util.function.Consumer<AdmissionsOperationalReportRow> sink =
+                  invocation.getArgument(1);
+              sink.accept(firstChoiceApplicant);
+              sink.accept(secondChoiceApplicant);
+              return null;
+            })
+        .when(repository)
+        .findRows(
+            org.mockito.ArgumentMatchers.eq(query),
+            org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.eq(0),
+            org.mockito.ArgumentMatchers.anyBoolean(),
+            org.mockito.ArgumentMatchers.anyBoolean());
+    var id = UUID.randomUUID();
+    service.prepare(AdmissionsReportCode.APPLICATION_DEMAND, query, snapshots, id);
+    org.mockito.Mockito.verify(snapshots)
+        .complete(
+            org.mockito.ArgumentMatchers.eq(id),
+            org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.eq(2L),
+            org.mockito.ArgumentMatchers.eq(1L),
+            org.mockito.ArgumentMatchers.eq(false));
+  }
+
+  private static zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence
+          .AdmissionsPaymentReceivedRow
+      payment(UUID applicationId, String amount, String currency, String base) {
+    return new zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence
+        .AdmissionsPaymentReceivedRow(
+        UUID.randomUUID(),
+        "PAY-" + amount,
+        Instant.parse("2026-08-01T22:30:00Z"),
+        new BigDecimal(amount),
+        currency,
+        base == null ? null : new BigDecimal(base),
+        "USD",
+        applicationId,
+        "APP-001",
+        "Tariro Moyo",
+        "AUG-2026",
+        "UNDERGRAD",
+        "LOCAL",
+        "FEMALE",
+        currency.equals("USD") ? "HCS" : null,
+        "Computer Science",
+        currency.equals("USD") ? "Faculty of Science" : null);
+  }
+
+  @Test
+  void paymentsReceivedListsConfirmedPaymentsWithCurrencyTotals() {
+    var application = UUID.randomUUID();
+    var query =
+        AdmissionsPipelineReportQuery.empty()
+            .paidBetween(java.time.LocalDate.of(2026, 8, 1), java.time.LocalDate.of(2026, 8, 2));
+    when(repository.findPayments(query))
+        .thenReturn(
+            List.of(
+                payment(application, "20", "USD", "20"),
+                payment(application, "5.5", "USD", "5.5"),
+                payment(UUID.randomUUID(), "1000", "ZWG", null)));
+
+    var report = service.generate(AdmissionsReportCode.PAYMENTS_RECEIVED, query);
+
+    assertThat(report.metrics())
+        .containsExactly(
+            new AdmissionsOperationalReport.Metric("Payments", "3"),
+            new AdmissionsOperationalReport.Metric("Applications", "2"),
+            new AdmissionsOperationalReport.Metric("Total received", "USD 25.50 · ZWG 1,000.00"),
+            new AdmissionsOperationalReport.Metric("Total (base currency)", "USD 25.50"));
+    // Paid dates are shown in Harare time: 22:30 UTC is 00:30 the next day.
+    assertThat(report.rows().getFirst())
+        .containsExactly(
+            "2026-08-02 00:30",
+            "PAY-20",
+            "APP-001",
+            "Tariro Moyo",
+            "AUG-2026",
+            "UNDERGRAD",
+            "LOCAL",
+            "HCS · Computer Science",
+            "Faculty of Science",
+            "20.00",
+            "USD",
+            "20.00");
+    assertThat(report.rows().get(2).subList(7, 12))
+        .containsExactly("Not recorded", "Not recorded", "1000.00", "ZWG", "");
+    assertThat(report.columns()).hasSize(12);
+    assertThat(report.notes()).containsExactly(AdmissionsOperationalReportService.PAYMENT_NOTE);
+    assertThat(AdmissionsOperationalReportService.totals(java.util.Map.of())).isEqualTo("0.00");
+    when(repository.findPayments(AdmissionsPipelineReportQuery.empty())).thenReturn(List.of());
+    assertThat(
+            service
+                .generate(
+                    AdmissionsReportCode.PAYMENTS_RECEIVED, AdmissionsPipelineReportQuery.empty())
+                .metrics())
+        .contains(new AdmissionsOperationalReport.Metric("Total received", "0.00"));
+    org.junit.jupiter.api.Assertions.assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            AdmissionsPipelineReportQuery.empty()
+                .paidBetween(
+                    java.time.LocalDate.of(2026, 8, 2), java.time.LocalDate.of(2026, 8, 1)));
+  }
+
+  @Test
+  void streamsPaymentsInSmallBatchesAndCountsApplications() {
+    var snapshots =
+        mock(
+            zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence
+                .AdmissionsReportSnapshots.class);
+    var query = AdmissionsPipelineReportQuery.empty();
+    var application = UUID.randomUUID();
+    org.mockito.Mockito.doAnswer(
+            invocation -> {
+              java.util.function.Consumer<
+                      zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence
+                          .AdmissionsPaymentReceivedRow>
+                  sink = invocation.getArgument(1);
+              for (int i = 0; i < 103; i++) sink.accept(payment(application, "10", "USD", "10"));
+              return null;
+            })
+        .when(repository)
+        .findPayments(
+            org.mockito.ArgumentMatchers.eq(query),
+            org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.eq(0));
+    var id = UUID.randomUUID();
+    var family = AdmissionsReportCode.PAYMENTS_RECEIVED;
+    service.prepare(family, query, snapshots, id);
+    org.mockito.Mockito.verify(snapshots)
+        .add(
+            org.mockito.ArgumentMatchers.eq(id),
+            org.mockito.ArgumentMatchers.eq(family),
+            org.mockito.ArgumentMatchers.argThat(list -> list.size() == 100));
+    org.mockito.Mockito.verify(snapshots)
+        .add(
+            org.mockito.ArgumentMatchers.eq(id),
+            org.mockito.ArgumentMatchers.eq(family),
+            org.mockito.ArgumentMatchers.argThat(list -> list.size() == 3));
+    org.mockito.Mockito.verify(snapshots)
+        .complete(
+            org.mockito.ArgumentMatchers.eq(id),
+            org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.eq(1L),
+            org.mockito.ArgumentMatchers.eq(0L),
+            org.mockito.ArgumentMatchers.eq(false));
+  }
+
+  @Test
   void streamsIntakeMovementsInSmallBatches() {
     var snapshots =
         mock(

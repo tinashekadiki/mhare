@@ -115,12 +115,15 @@ public class AdmissionsPipelineReportService {
 
     void add(AdmissionsPipelineReportRow row) {
       applicationIds.add(row.applicationId());
-      applicantIds.add(row.applicantId());
       addDimension(statusApplications, row.applicationStatus(), row.applicationId());
       addDimension(paymentApplications, paymentStatus(row), row.applicationId());
-      addDimension(
-          categoryApplicants, codeOrNotRecorded(row.applicantCategoryCode()), row.applicantId());
-      addDimension(genderApplicants, codeOrNotRecorded(row.genderCode()), row.applicantId());
+      // ADR-0036: the true applicant count is the number of 1st choices.
+      if (row.choiceId() != null && row.choiceRank() != null && row.choiceRank() == 1) {
+        applicantIds.add(row.choiceId());
+        addDimension(
+            categoryApplicants, codeOrNotRecorded(row.applicantCategoryCode()), row.choiceId());
+        addDimension(genderApplicants, codeOrNotRecorded(row.genderCode()), row.choiceId());
+      }
       if (row.choiceId() != null && row.choiceRank() != null) {
         rankChoiceIds
             .computeIfAbsent(row.choiceRank(), ignored -> new HashSet<>())

@@ -26,6 +26,7 @@ import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsOperationalRep
 import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.AdmissionsIntakeMovementRow;
 import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.AdmissionsOperationalReportRepository;
 import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.AdmissionsOperationalReportRow;
+import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.AdmissionsPaymentReceivedRow;
 import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.AdmissionsReportSnapshots;
 
 /** Builds every approved Admissions family from canonical workflow evidence. @author Tinashe K */
@@ -58,6 +59,9 @@ public class AdmissionsOperationalReportService {
     if (code == AdmissionsReportCode.INTAKE_MOVEMENTS) {
       return intakeMovements(definition, generatedAt, repository.findIntakeMovements(query));
     }
+    if (code == AdmissionsReportCode.PAYMENTS_RECEIVED) {
+      return payments(definition, generatedAt, repository.findPayments(query));
+    }
     List<AdmissionsOperationalReportRow> rows = repository.findRows(query);
     return batch(code, definition, generatedAt, rows);
   }
@@ -75,8 +79,8 @@ public class AdmissionsOperationalReportService {
       case SELECTION_SCHEDULES -> selectionSchedules(definition, generatedAt, rows);
       case ADMISSIONS_ANALYSIS -> analysis(definition, generatedAt, rows);
       case OFFER_LETTERS -> offerLetters(definition, generatedAt, rows);
-      case INTAKE_MOVEMENTS ->
-          throw new IllegalStateException("Intake movements are handled separately.");
+      case INTAKE_MOVEMENTS, PAYMENTS_RECEIVED ->
+          throw new IllegalStateException(code + " is prepared separately.");
     };
   }
 
@@ -108,9 +112,29 @@ public class AdmissionsOperationalReportService {
       snapshots.complete(id, intakeMovements(definition, timestamp, List.of()), 0, 0, false);
       return;
     }
+    if (code == AdmissionsReportCode.PAYMENTS_RECEIVED) {
+      var rows = new ArrayList<AdmissionsPaymentReceivedRow>();
+      var applications = new HashSet<UUID>();
+      repository.findPayments(
+          query,
+          row -> {
+            applications.add(row.applicationId());
+            rows.add(row);
+            if (rows.size() >= 100) {
+              snapshots.add(id, code, payments(definition, timestamp, rows).rows());
+              rows.clear();
+            }
+          },
+          0);
+      snapshots.add(id, code, payments(definition, timestamp, rows).rows());
+      snapshots.complete(
+          id, payments(definition, timestamp, List.of()), applications.size(), 0, false);
+      return;
+    }
     class Batches {
       final ArrayList<AdmissionsOperationalReportRow> rows = new ArrayList<>();
       final Set<UUID> applications = new HashSet<>();
+      final Set<UUID> firstChoices = new HashSet<>();
       long applicationCount, applicantCount;
       boolean unavailable;
 
@@ -118,7 +142,7 @@ public class AdmissionsOperationalReportService {
         boolean newPerson =
             rows.isEmpty() || !rows.getLast().applicantId().equals(row.applicantId());
         if (newPerson && (rows.size() >= 75 || applications.size() >= 75)) flush();
-        if (newPerson) applicantCount++;
+        if (firstChoice(row) && firstChoices.add(row.choiceId())) applicantCount++;
         if (applications.add(row.applicationId())) applicationCount++;
         if (applications.size() > 100 || rows.size() > 1000)
           throw new IllegalArgumentException(
@@ -134,6 +158,7 @@ public class AdmissionsOperationalReportService {
         snapshots.add(id, code, partial.rows());
         rows.clear();
         applications.clear();
+        firstChoices.clear();
       }
     }
     var batches = new Batches();
@@ -213,8 +238,9 @@ public class AdmissionsOperationalReportService {
             "pending",
             "Pending approval"),
         List.of(
-            "Applications and applicants are distinct. Choice counts include every ranked Programme"
-                + " choice."));
+            "Applicants are counted by 1st choice only, so each applicant is counted once, under"
+                + " their 1st-choice Programme. Applications and choice counts include every ranked"
+                + " Programme choice."));
   }
 
   private AdmissionsOperationalReport executive(
@@ -550,6 +576,104 @@ public class AdmissionsOperationalReportService {
         List.of("Movement rows are reconstructed from Envers before-and-after intake snapshots."));
   }
 
+  static final String PAYMENT_NOTE =
+      "Only payments Finance has confirmed as paid are listed; paid dates use Harare time."
+          + " Academic unit and Programme show the applicant's 1st choice.";
+
+  private AdmissionsOperationalReport payments(
+      AdmissionsReportDefinition definition,
+      Instant generatedAt,
+      List<AdmissionsPaymentReceivedRow> evidence) {
+    var paidAt =
+        java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+            .withZone(ZoneId.of("Africa/Harare"));
+    List<List<String>> rows =
+        evidence.stream()
+            .map(
+                row ->
+                    List.of(
+                        paidAt.format(row.paidAt()),
+                        display(row.paymentReference()),
+                        display(row.applicationNumber()),
+                        display(row.applicantName()),
+                        display(row.intakeCode()),
+                        display(row.applicationTypeCode()),
+                        display(row.applicantCategoryCode()),
+                        row.programmeCode() == null
+                            ? display(null)
+                            : row.programmeCode() + " · " + display(row.programmeName()),
+                        display(row.academicUnitName()),
+                        money(row.amount()),
+                        display(row.currencyCode()),
+                        row.baseAmount() == null ? "" : money(row.baseAmount())))
+            .toList();
+    return new AdmissionsOperationalReport(
+        definition,
+        generatedAt,
+        paymentMetrics(evidence),
+        columns(
+            "paidOn",
+            "Paid on",
+            "paymentReference",
+            "Payment reference",
+            "applicationNumber",
+            "Application",
+            "applicant",
+            "Applicant",
+            "intake",
+            "Intake",
+            "route",
+            "Route",
+            "category",
+            "Category",
+            "programme",
+            "1st-choice Programme",
+            "academicUnit",
+            "Academic unit",
+            "amount",
+            "Amount",
+            "currency",
+            "Currency",
+            "baseAmount",
+            "Amount (base currency)"),
+        rows,
+        List.of(),
+        List.of(PAYMENT_NOTE));
+  }
+
+  private static List<Metric> paymentMetrics(List<AdmissionsPaymentReceivedRow> evidence) {
+    var byCurrency = new java.util.TreeMap<String, BigDecimal>();
+    var base = new java.util.TreeMap<String, BigDecimal>();
+    for (var row : evidence) {
+      byCurrency.merge(display(row.currencyCode()), row.amount(), BigDecimal::add);
+      if (row.baseAmount() != null)
+        base.merge(display(row.baseCurrencyCode()), row.baseAmount(), BigDecimal::add);
+    }
+    return List.of(
+        new Metric("Payments", number(evidence.size())),
+        new Metric(
+            "Applications",
+            number(
+                evidence.stream()
+                    .map(AdmissionsPaymentReceivedRow::applicationId)
+                    .distinct()
+                    .count())),
+        new Metric("Total received", totals(byCurrency)),
+        new Metric("Total (base currency)", totals(base)));
+  }
+
+  /** Currency totals such as {@code "USD 1,250.00 · ZWG 300.00"}. */
+  static String totals(Map<String, BigDecimal> totals) {
+    if (totals.isEmpty()) return "0.00";
+    return totals.entrySet().stream()
+        .map(entry -> entry.getKey() + " " + String.format(Locale.ROOT, "%,.2f", entry.getValue()))
+        .collect(java.util.stream.Collectors.joining(" · "));
+  }
+
+  private static String money(BigDecimal value) {
+    return value.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
+  }
+
   private AdmissionsOperationalReport analysis(
       AdmissionsReportDefinition definition,
       Instant generatedAt,
@@ -597,8 +721,8 @@ public class AdmissionsOperationalReportService {
             "accepted",
             "Accepted"),
         List.of(
-            "Each row states its dimension. Applicant and application totals remain distinct;"
-                + " choice totals count ranked choice records."));
+            "Each row states its dimension. Applicants are counted by 1st choice only;"
+                + " application totals are distinct and choice totals count ranked choice records."));
   }
 
   private static void appendAnalysis(
@@ -703,7 +827,7 @@ public class AdmissionsOperationalReportService {
     evidence.forEach(
         row -> {
           applications.add(row.applicationId());
-          applicants.add(row.applicantId());
+          if (firstChoice(row)) applicants.add(row.choiceId());
         });
     return new AdmissionsOperationalReport(
         definition,
@@ -809,6 +933,11 @@ public class AdmissionsOperationalReportService {
         };
   }
 
+  /** ADR-0036: an applicant is counted once, by their 1st choice. */
+  static boolean firstChoice(AdmissionsOperationalReportRow row) {
+    return row.choiceId() != null && row.choiceRank() != null && row.choiceRank() == 1;
+  }
+
   private static final class ExecutiveAggregate {
     private final Set<UUID> applicationIds = new HashSet<>();
     private final Set<UUID> applicantIds = new HashSet<>();
@@ -819,7 +948,7 @@ public class AdmissionsOperationalReportService {
 
     private void add(AdmissionsOperationalReportRow row) {
       applicationIds.add(row.applicationId());
-      applicantIds.add(row.applicantId());
+      if (firstChoice(row)) applicantIds.add(row.choiceId());
       if (row.choiceId() != null) choiceIds.add(row.choiceId());
       if (row.offerId() != null
           && !"DRAFT".equals(row.offerStatus())
@@ -850,13 +979,15 @@ public class AdmissionsOperationalReportService {
 
     private void add(AdmissionsOperationalReportRow row) {
       applicationIds.add(row.applicationId());
-      applicantIds.add(row.applicantId());
       choiceIds.add(row.choiceId());
       if (row.choiceRank() != null)
         ranks.computeIfAbsent(row.choiceRank(), ignored -> new HashSet<>()).add(row.choiceId());
-      genders
-          .computeIfAbsent(display(row.genderCode()), ignored -> new HashSet<>())
-          .add(row.applicantId());
+      if (firstChoice(row)) {
+        applicantIds.add(row.choiceId());
+        genders
+            .computeIfAbsent(display(row.genderCode()), ignored -> new HashSet<>())
+            .add(row.choiceId());
+      }
       if (row.offerId() != null && !Set.of("DRAFT", "WITHDRAWN").contains(row.offerStatus()))
         offered.add(row.applicationId());
       if (ACCEPTED_STATUSES.contains(row.applicationStatus())) accepted.add(row.applicationId());

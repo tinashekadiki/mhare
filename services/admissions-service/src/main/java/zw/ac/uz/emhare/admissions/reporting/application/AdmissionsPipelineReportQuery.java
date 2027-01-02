@@ -1,5 +1,6 @@
 package zw.ac.uz.emhare.admissions.reporting.application;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -13,7 +14,29 @@ public record AdmissionsPipelineReportQuery(
     String categoryCode,
     String genderCode,
     AcademicUnitScope academicUnit,
-    ApplicationStatus applicationStatus) {
+    ApplicationStatus applicationStatus,
+    LocalDate paidFrom,
+    LocalDate paidTo) {
+
+  public AdmissionsPipelineReportQuery(
+      UUID intakeId,
+      UUID programmeId,
+      UUID applicationTypeId,
+      String categoryCode,
+      String genderCode,
+      AcademicUnitScope academicUnit,
+      ApplicationStatus applicationStatus) {
+    this(
+        intakeId,
+        programmeId,
+        applicationTypeId,
+        categoryCode,
+        genderCode,
+        academicUnit,
+        applicationStatus,
+        null,
+        null);
+  }
 
   public record AcademicUnitScope(
       List<UUID> path, boolean hasChildren, String name, List<UUID> ids) {}
@@ -21,7 +44,32 @@ public record AdmissionsPipelineReportQuery(
   public AdmissionsPipelineReportQuery forRegister(
       AcademicUnitScope unit, ApplicationStatus status) {
     return new AdmissionsPipelineReportQuery(
-        intakeId, programmeId, applicationTypeId, categoryCode, genderCode, unit, status);
+        intakeId,
+        programmeId,
+        applicationTypeId,
+        categoryCode,
+        genderCode,
+        unit,
+        status,
+        paidFrom,
+        paidTo);
+  }
+
+  /** The Harare-calendar payment dates for the payments received report, both inclusive. */
+  public AdmissionsPipelineReportQuery paidBetween(LocalDate from, LocalDate to) {
+    if (from != null && to != null && from.isAfter(to))
+      throw new IllegalArgumentException(
+          "The paid-from date must be on or before the paid-to date.");
+    return new AdmissionsPipelineReportQuery(
+        intakeId,
+        programmeId,
+        applicationTypeId,
+        categoryCode,
+        genderCode,
+        academicUnit,
+        applicationStatus,
+        from,
+        to);
   }
 
   public static AdmissionsPipelineReportQuery empty() {

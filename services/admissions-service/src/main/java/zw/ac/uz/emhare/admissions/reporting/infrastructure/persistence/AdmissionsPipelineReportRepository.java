@@ -392,8 +392,8 @@ SELECT application_record.id AS application_id,
     var counts =
         jdbcTemplate.queryForMap(
             sql
-                + "select count(distinct application_id) applications,count(distinct applicant_id)"
-                + " applicants from summary",
+                + "select count(distinct application_id) applications,count(distinct choice_id)"
+                + " filter(where choice_rank=1) applicants from summary",
             values);
     var ranks =
         jdbcTemplate.query(
@@ -406,7 +406,7 @@ SELECT application_record.id AS application_id,
         jdbcTemplate.query(
             sql
                 + """
-select intake_id,min(intake_code),min(intake_name),count(distinct application_id),count(distinct applicant_id),
+select intake_id,min(intake_code),min(intake_name),count(distinct application_id),count(distinct choice_id) filter(where choice_rank=1),
   count(distinct application_id) filter(where application_status='ACCEPTED'),
   count(distinct application_id) filter(where application_status='CONVERTED')
 from summary group by intake_id order by 4 desc,2,intake_id limit 6
@@ -429,7 +429,7 @@ from summary group by intake_id order by 4 desc,2,intake_id limit 6
         jdbcTemplate.query(
             sql
                 + """
-select programme_id,min(programme_code),min(programme_name),min(owning_academic_unit_name),count(distinct application_id),count(distinct applicant_id),count(choice_id),
+select programme_id,min(programme_code),min(programme_name),min(owning_academic_unit_name),count(distinct application_id),count(distinct choice_id) filter(where choice_rank=1),count(choice_id),
   count(distinct application_id) filter(where application_status='ACCEPTED'),
   count(distinct application_id) filter(where application_status='CONVERTED')
 from summary where programme_id is not null group by programme_id order by 7 desc,2,programme_id limit 6

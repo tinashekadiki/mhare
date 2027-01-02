@@ -65,6 +65,7 @@ final class AdmissionsOperationalReportPdfRenderer {
       case "applicant", "value" -> 2.0f;
       case "qualifications", "schools", "reason" -> 2.8f;
       case "applicationNumber", "applicantNumber", "fromIntake", "toIntake" -> 1.45f;
+      case "paidOn", "paymentReference" -> 1.4f;
       case "scope", "dimension", "schedule", "movement", "register", "category" -> 1.55f;
       default -> 0.95f;
     };

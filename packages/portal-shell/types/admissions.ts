@@ -976,7 +976,8 @@ export type AdmissionsReportDefinition = {
     | "SELECTION_SCHEDULES"
     | "INTAKE_MOVEMENTS"
     | "ADMISSIONS_ANALYSIS"
-    | "OFFER_LETTERS";
+    | "OFFER_LETTERS"
+    | "PAYMENTS_RECEIVED";
   family: string;
   title: string;
   description: string;

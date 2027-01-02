@@ -30,8 +30,27 @@ const initialFilters = {
   categoryCode: ALL_FILTER_OPTION_VALUE,
   genderCode: ALL_FILTER_OPTION_VALUE,
   applicationStatus: ALL_FILTER_OPTION_VALUE,
+  paidFrom: ALL_FILTER_OPTION_VALUE,
+  paidTo: ALL_FILTER_OPTION_VALUE,
 };
 const filters = ref({ ...initialFilters });
+/** Reports that narrow by the 1st-choice academic unit (ADR-0036). */
+const unitScoped = computed(
+  () => reportCode.value === "APPLICANT_REGISTERS" || reportCode.value === "PAYMENTS_RECEIVED",
+);
+function dateFilter(key: "paidFrom" | "paidTo") {
+  const value = filters.value[key];
+  return value === ALL_FILTER_OPTION_VALUE ? "" : value;
+}
+function setDateFilter(key: "paidFrom" | "paidTo", value: string | number | null | undefined) {
+  filters.value[key] = value ? String(value) : ALL_FILTER_OPTION_VALUE;
+}
+const invalidPaidRange = computed(
+  () =>
+    filters.value.paidFrom !== ALL_FILTER_OPTION_VALUE &&
+    filters.value.paidTo !== ALL_FILTER_OPTION_VALUE &&
+    filters.value.paidFrom > filters.value.paidTo,
+);
 type ReportUnit = { id: string; hasChildren: boolean };
 const units = ref<ReportUnit[]>([]);
 const academicUnitId = computed(() => units.value.at(-1)?.id);
@@ -530,7 +549,7 @@ function exportIcon(format: "XLSX" | "PDF") {
             aria-label="Report filters"
             class="emhare-panel grid gap-3 p-4 sm:grid-cols-2"
             :class="
-              reportCode === 'APPLICANT_REGISTERS'
+              unitScoped
                 ? unitLevels > 1
                   ? 'lg:grid-cols-3 xl:grid-cols-5'
                   : 'lg:grid-cols-3 xl:grid-cols-4'
@@ -559,7 +578,32 @@ function exportIcon(format: "XLSX" | "PDF") {
                 class="w-full"
               />
             </UFormField>
-            <template v-if="reportCode === 'APPLICANT_REGISTERS'">
+            <template v-if="reportCode === 'PAYMENTS_RECEIVED'">
+              <UFormField label="Paid from">
+                <UInput
+                  type="date"
+                  aria-label="Paid from"
+                  :model-value="dateFilter('paidFrom')"
+                  :max="dateFilter('paidTo') || undefined"
+                  class="w-full"
+                  @update:model-value="setDateFilter('paidFrom', $event)"
+                />
+              </UFormField>
+              <UFormField
+                label="Paid to"
+                :error="invalidPaidRange ? 'Must be on or after the paid-from date' : undefined"
+              >
+                <UInput
+                  type="date"
+                  aria-label="Paid to"
+                  :model-value="dateFilter('paidTo')"
+                  :min="dateFilter('paidFrom') || undefined"
+                  class="w-full"
+                  @update:model-value="setDateFilter('paidTo', $event)"
+                />
+              </UFormField>
+            </template>
+            <template v-if="unitScoped">
               <UFormField
                 v-for="level in unitLevels"
                 :key="units[level - 2]?.id ?? 'root'"
@@ -632,7 +676,7 @@ function exportIcon(format: "XLSX" | "PDF") {
                 class="flex-1 justify-center"
                 :loading="loading"
                 @click="refreshReport"
-                :disabled="Boolean(exportingFormat)"
+                :disabled="Boolean(exportingFormat) || invalidPaidRange"
               />
               <UButton
                 icon="i-lucide-rotate-ccw"

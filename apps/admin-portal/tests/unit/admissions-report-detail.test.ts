@@ -117,6 +117,11 @@ describe("Admissions operational report page", () => {
           USelectMenu: FilterSelectStub,
           EmhareRemoteSelect: FilterSelectStub,
           USkeleton: SkeletonStub,
+          UInput: {
+            props: ["modelValue", "min", "max"],
+            emits: ["update:modelValue"],
+            template: `<input :value="modelValue" :min="min" :max="max" @input="$emit('update:modelValue', $event.target.value)" />`,
+          },
         },
       },
     });
@@ -275,6 +280,32 @@ describe("Admissions operational report page", () => {
     expect(request).toHaveBeenCalledWith("/api/admissions/reports/APPLICANT_REGISTERS/jobs", {
       method: "POST",
     });
+  });
+
+  it("filters payments received by paid dates and 1st-choice academic unit", async () => {
+    vi.stubGlobal("useRoute", () => ({ params: { reportCode: "payments-received" } }));
+    const Page = (await import("../../pages/operations/admissions-reports/[reportCode].vue"))
+      .default;
+    const view = mountReportPage(Page);
+    await flushPromises();
+    const field = (name: string) =>
+      view.findAllComponents(FilterSelectStub).find((c) => c.attributes("aria-label") === name);
+    expect(field("Application status")).toBeUndefined();
+    field("Academic unit 1")!.vm.$emit("selected", { id: "science", hasChildren: false });
+    await view.get('[aria-label="Paid from"]').setValue("2026-08-10");
+    await view.get('[aria-label="Paid to"]').setValue("2026-08-01");
+    const apply = () => view.findAll("button").find((b) => b.text() === "Apply filters")!;
+    expect(apply().attributes("disabled")).toBeDefined();
+    await view.get('[aria-label="Paid to"]').setValue("2026-08-31");
+    expect(view.get('[aria-label="Paid to"]').attributes("min")).toBe("2026-08-10");
+    await apply().trigger("click");
+    await flushPromises();
+    expect(request).toHaveBeenCalledWith(
+      "/api/admissions/reports/PAYMENTS_RECEIVED/jobs?paidFrom=2026-08-10&paidTo=2026-08-31&academicUnitId=science",
+      { method: "POST" },
+    );
+    await view.get('[aria-label="Paid from"]').setValue("");
+    expect((view.get('[aria-label="Paid from"]').element as HTMLInputElement).value).toBe("");
   });
 
   it("restores the full unit path and status when reopening a saved register", async () => {
