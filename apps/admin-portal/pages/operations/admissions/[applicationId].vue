@@ -300,7 +300,11 @@ watch(applicationId, (currentId, previousId) => {
 });
 
 async function loadApplication(
-  options: { background?: boolean; preferredDocumentId?: string | null } = {},
+  options: {
+    background?: boolean;
+    preferredDocumentId?: string | null;
+    decisionSaved?: boolean;
+  } = {},
 ) {
   if (!applicationId.value) return;
   const ticket = ++caseRequest;
@@ -341,6 +345,17 @@ async function loadApplication(
     synchronizeSelectedDocument(options.preferredDocumentId);
   } catch (error) {
     if (ticket !== caseRequest) return;
+    // The last decision can end a faculty member's access to the case.
+    if (
+      options.decisionSaved &&
+      (error as { response?: { status: number } })?.response?.status === 403
+    ) {
+      workspace.value = null;
+      workItem.value = null;
+      await showSuccess("Admission decision recorded");
+      await navigateTo(returnToWorkflowPath.value);
+      return;
+    }
     loadError.value = api.errorMessage(error, "The applicant application could not be loaded.");
   } finally {
     if (ticket === caseRequest) {
@@ -468,7 +483,7 @@ async function runWorkflowAction(path: string, body?: Record<string, unknown>) {
   workflowActionLoading.value = true;
   try {
     await api.request(path, { method: "POST", ...(body ? { body } : {}) });
-    await loadApplication({ background: true });
+    await loadApplication({ background: true, decisionSaved: path.endsWith("/decision") });
   } catch (error) {
     await showError("Admissions action failed", api.errorMessage(error));
   } finally {

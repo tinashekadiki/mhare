@@ -952,6 +952,29 @@ describe("admissions workflow decisions through staff actions", () => {
       }
     },
   );
+  it("returns to the queue when a saved decision closes the last programme in scope", async () => {
+    const navigate = vi.fn();
+    vi.stubGlobal("navigateTo", navigate);
+    enable("RECORD_ADMISSION_DECISION");
+    await render();
+    chooseDecision("ADMIT");
+    context.request.mockResolvedValueOnce({}).mockRejectedValueOnce({ response: { status: 403 } });
+    await clickButton(wrapper, "Record final decision");
+    expect(showSuccess).toHaveBeenCalledWith("Admission decision recorded");
+    expect(navigate).toHaveBeenCalledWith("/operations/admissions");
+    expect(context.showError).not.toHaveBeenCalled();
+  });
+
+  it("does not report a rejected decision request as saved", async () => {
+    enable("RECORD_ADMISSION_DECISION");
+    await render();
+    chooseDecision("ADMIT");
+    context.request.mockRejectedValueOnce({ response: { status: 403 } });
+    await clickButton(wrapper, "Record final decision");
+    expect(showSuccess).not.toHaveBeenCalled();
+    expect(context.showError).toHaveBeenCalled();
+  });
+
   it.each([
     ["RECOMMEND_ADMIT", "ADMIT", "Accept the academic recommendation to admit."],
     ["RECOMMEND_REJECT", "REJECT", "Accept the academic recommendation to reject."],

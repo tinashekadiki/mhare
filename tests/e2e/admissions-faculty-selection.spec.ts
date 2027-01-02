@@ -237,7 +237,22 @@ test("a unit decision maker can select only a permitted programme while another 
   await page.getByRole("button", { name: "Decide on admission" }).click();
   await expect(page.getByRole("radio", { name: /SCI degree/ })).toBeChecked();
   await expect(page.getByRole("radio", { name: /LAW degree/ })).toBeDisabled();
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.route(
+    "**/api/admissions/applications/" + id + "/choices/SCI/decision",
+    async (route) => {
+      expect(route.request().method()).toBe("POST");
+      expect(route.request().postDataJSON().decision).toBe("ADMIT");
+      await page.route("**/api/admissions/work-items/" + id, (read) =>
+        read.fulfill({ status: 403 }),
+      );
+      await route.fulfill({ status: 200, json: {} });
+    },
+  );
+  await page.getByRole("radio", { name: /^Admit/ }).check();
+  await page.getByRole("button", { name: "Save decision" }).click();
+  await expect(page.getByText("Admission decision recorded")).toBeVisible();
+  await page.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(page).toHaveURL(/\/operations\/admissions\/?$/);
 });
 
 test("faculty selection cascades, expands ranked programmes per applicant and downloads the filtered list", async ({
