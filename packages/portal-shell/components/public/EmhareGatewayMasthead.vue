@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Author: Tinashe K
+import { onBeforeUnmount, onMounted, ref } from "vue";
 import { mountedPublicPath } from "../../utils/public-path";
 import {
   portalDestinationUrl,
@@ -9,6 +10,41 @@ import {
 
 const props = defineProps<{ applicant?: boolean }>();
 defineEmits<{ "sign-in": [] }>();
+const auth = props.applicant ? null : useEmhareAuth();
+const signedIn = ref(false);
+if (auth) {
+  let expiryTimer: number | undefined;
+  let revision = 0;
+  const refreshSession = async () => {
+    const current = ++revision;
+    window.clearTimeout(expiryTimer);
+    const user = await auth.loadUser().catch(() => null);
+    if (current !== revision) return;
+    signedIn.value = Boolean(user);
+    if (user?.expires_at) {
+      expiryTimer = window.setTimeout(
+        refreshSession,
+        Math.max(1000, user.expires_at * 1000 - Date.now()),
+      );
+    }
+  };
+  function sessionChanged(event: StorageEvent) {
+    if (event.key?.startsWith("oidc.user:")) void refreshSession();
+  }
+  onMounted(() => {
+    void refreshSession();
+    window.addEventListener("focus", refreshSession);
+    window.addEventListener("pageshow", refreshSession);
+    window.addEventListener("storage", sessionChanged);
+  });
+  onBeforeUnmount(() => {
+    revision++;
+    window.clearTimeout(expiryTimer);
+    window.removeEventListener("focus", refreshSession);
+    window.removeEventListener("pageshow", refreshSession);
+    window.removeEventListener("storage", sessionChanged);
+  });
+}
 const portals = [
   {
     title: "Applicants",
@@ -66,7 +102,10 @@ const portals = [
           </svg>
           <span>Student Email</span>
         </a>
-        <button type="button" popovertarget="gateway-login" class="login">Login</button>
+        <button v-if="signedIn && auth" type="button" class="login" @click="auth.logout()">
+          Logout
+        </button>
+        <button v-else type="button" popovertarget="gateway-login" class="login">Login</button>
       </div>
     </div>
   </header>
@@ -83,7 +122,7 @@ const portals = [
       </a>
     </div>
   </nav>
-  <div v-if="!applicant" popover id="gateway-login" aria-label="Choose your portal">
+  <div v-if="!applicant && !signedIn" popover id="gateway-login" aria-label="Choose your portal">
     <a v-for="portal in portals" :key="portal.title" :href="portal.href">{{ portal.title }}</a>
   </div>
 </template>

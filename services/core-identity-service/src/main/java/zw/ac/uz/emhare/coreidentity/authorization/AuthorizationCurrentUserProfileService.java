@@ -49,16 +49,24 @@ public class AuthorizationCurrentUserProfileService {
             profile.user().id(), authenticationGroups.from(authentication));
     Set<String> effectivePermissions = new LinkedHashSet<>(profile.effectivePermissionCodes());
     effectivePermissions.addAll(authorizationAccess.capabilityCodes());
+    boolean operationalAccess =
+        profile.operationalAccess()
+            || authorizationAccess.grants().stream()
+                .anyMatch(grant -> grant.scopeType() != AuthorizationScopeType.SELF);
+    boolean awaitingApproval =
+        !operationalAccess
+            && "NONE".equals(profile.portalAccess())
+            && Set.of("ACTIVE", "INVITED").contains(profile.user().status())
+            && policyService.hasPendingAssignment(profile.user().id());
     return new CurrentUserProfile(
         profile.user(),
         profile.roleAssignments(),
         profile.realmRoles(),
         Set.copyOf(effectivePermissions),
-        profile.operationalAccess()
-            || authorizationAccess.grants().stream()
-                .anyMatch(grant -> grant.scopeType() != AuthorizationScopeType.SELF),
+        operationalAccess,
         profile.institutionBrandingJson(),
-        authorizationAccess);
+        authorizationAccess,
+        awaitingApproval);
   }
 
   private UUID resolveLocalUserId(EmhareCurrentUser currentUser) {

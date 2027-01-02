@@ -4,6 +4,9 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { computed, ref } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const loadUser = vi.fn();
+const logout = vi.fn();
+vi.stubGlobal("useEmhareAuth", () => ({ loadUser, logout }));
 const refresh = vi.fn();
 const homePayload = {
   urgentNotices: [
@@ -119,9 +122,57 @@ async function renderHome() {
 }
 describe("public gateway", () => {
   beforeEach(() => {
+    loadUser.mockResolvedValue(null);
     publicHome.value = homePayload;
     loadingPublicHome.value = false;
     feedError.value = null;
+  });
+  it("ignores stale session checks and unrelated browser storage changes", async () => {
+    let finish!: (user: object) => void;
+    loadUser.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const page = await renderHome();
+    try {
+      loadUser.mockClear();
+      window.dispatchEvent(new StorageEvent("storage", { key: "unrelated" }));
+      expect(loadUser).not.toHaveBeenCalled();
+      window.dispatchEvent(new StorageEvent("storage", { key: "oidc.user:test:emhare-web" }));
+      await flushPromises();
+      finish({ expires_at: 100 });
+      await flushPromises();
+      expect(loadUser).toHaveBeenCalledOnce();
+      expect(page.get("header .login").text()).toBe("Login");
+    } finally {
+      page.unmount();
+    }
+  });
+  it("offers Logout for a restored session and restores Login on expiry", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    loadUser.mockImplementationOnce(async () => {
+      return { expires_at: Math.floor(Date.now() / 1000) + 2 };
+    });
+    const page = await renderHome();
+    try {
+      expect(page.get("header .login").text()).toBe("Logout");
+      expect(page.find("#gateway-login").exists()).toBe(false);
+      await page.get("header .login").trigger("click");
+      expect(logout).toHaveBeenCalledTimes(1);
+      loadUser.mockImplementationOnce(async () => {
+        return null;
+      });
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(page.get("header .login").text()).toBe("Login");
+      loadUser.mockRejectedValueOnce(new Error("Session unavailable"));
+      window.dispatchEvent(new Event("focus"));
+      await flushPromises();
+      expect(page.get("header .login").text()).toBe("Login");
+    } finally {
+      page.unmount();
+      vi.useRealTimers();
+    }
   });
   it("provides a single header and three direct portal links", async () => {
     const page = await renderHome();

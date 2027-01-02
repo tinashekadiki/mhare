@@ -1910,11 +1910,23 @@ async function saveUser() {
     );
   }
   resetUserForm();
-  if (editingExistingUser) {
+  if (submitRoles && auth.isSystemAdministrator.value) {
+    const review = await confirmAction({
+      title: "Role changes pending approval",
+      text: "Portal access updates automatically when approved roles take effect.",
+      icon: "info",
+      confirmButtonText: "Review requests",
+      cancelButtonText: "Close",
+    });
+    if (review) {
+      await navigateTo("/operations/authorization?tab=approvals");
+      return;
+    }
+  } else if (editingExistingUser) {
     await showSuccess(
-      "User saved",
+      submitRoles ? "Role changes pending approval" : "User saved",
       submitRoles
-        ? "Role changes were submitted for approval."
+        ? "Portal access updates automatically when approved roles take effect."
         : "The Core user catalogue is updated.",
     );
   }

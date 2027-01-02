@@ -119,3 +119,51 @@ for (const [access, destination] of [
     }
   });
 }
+
+test("a signed-in visitor can log out from the public gateway without a portal grant", async ({
+  page,
+}) => {
+  await session(page, "NONE");
+  await page.route("**/api/communications/public/home", (route) =>
+    route.fulfill({
+      json: { latestNews: [], importantLinks: [], upcomingEvents: [], urgentNotices: [] },
+    }),
+  );
+  await page.goto(student + "/");
+  await expect(page.getByRole("button", { name: /^Logout$/i })).toBeVisible();
+  await expect(page.locator("#gateway-login")).toHaveCount(0);
+  await page.route("**/.well-known/openid-configuration", (route) =>
+    route.fulfill({ json: { issuer, end_session_endpoint: issuer + "/logout" } }),
+  );
+  await page.route(issuer + "/logout**", (route) => route.fulfill({ body: "Signed out" }));
+  await page.getByRole("button", { name: /^Logout$/i }).click();
+  await expect(page.locator("body")).toContainText("Signed out");
+  await page.goto(student + "/");
+  await expect(page.getByRole("button", { name: /^Login$/i })).toBeVisible();
+});
+
+test("an approved faculty assignment opens the Staff Portal from the waiting screen", async ({
+  page,
+}) => {
+  let approved = false;
+  await session(page, "NONE");
+  await page.route("**/api/core/me", (route) =>
+    route.fulfill({
+      json: {
+        user: { id: "owner", displayName: "Reviewer", status: "ACTIVE" },
+        roleAssignments: [],
+        realmRoles: ["applicant"],
+        operationalAccess: approved,
+        portalAccess: approved ? "ADMIN" : "NONE",
+        portalApprovalPending: !approved,
+        effectivePermissionCodes: approved ? ["ADMISSIONS_APPLICATION_REVIEW"] : [],
+      },
+    }),
+  );
+  await page.goto(staff + "/operations");
+  await expect(page.getByRole("heading", { name: "Role approval pending" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Logout" })).toBeVisible();
+  approved = true;
+  await expect(page).toHaveURL(staff + "/operations", { timeout: 25000 });
+  await expect(page.locator("[data-emhare-product-brand]:visible").first()).toBeVisible();
+});

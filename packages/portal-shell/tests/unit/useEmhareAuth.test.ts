@@ -105,7 +105,8 @@ describe("useEmhareAuth path-scoped sessions", () => {
     expect(await auth.checkPortal("applicant")).toBe(false);
     expect(replace).toHaveBeenCalledWith("http://localhost:3002/student");
     expect(await auth.checkPortal("staff")).toBe(false);
-    expect(denied).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
+    expect(denied).not.toHaveBeenCalled();
+    expect(replace).toHaveBeenCalledWith("/auth/access");
     expect(auth.operationalAccess.value).toBe(false);
     expect(await auth.checkPortal("staff")).toBe(true);
     expect(await auth.checkPortal("staff")).toBe(true);

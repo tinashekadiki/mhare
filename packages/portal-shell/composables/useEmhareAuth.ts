@@ -23,6 +23,7 @@ type CoreUserSummary = {
 import { assignedPortal } from "@emhare/portal-shell/utils/portal-access";
 type CoreCurrentUserProfile = {
   portalAccess?: string;
+  portalApprovalPending?: boolean;
   user: CoreUserSummary;
   roleAssignments: Array<{
     id: string;
@@ -250,7 +251,8 @@ export function useEmhareAuth() {
     if (import.meta.server) return;
     const portal = assignedPortal(currentUserProfile.value?.portalAccess);
     if (!portal) {
-      showError({ statusCode: 403, statusMessage: "No portal access. Contact the university." });
+      const callback = portalCallbackPath(inferPortalKind(window.location), window.location);
+      window.location.replace(callback.replace(/callback$/, "access"));
       return;
     }
     window.location.replace(portalDestinationUrl(portal));

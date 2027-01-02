@@ -8,6 +8,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationAssignmentStatus;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationPrincipalType;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationScopeType;
 import zw.ac.uz.emhare.coreidentity.authorization.infrastructure.persistence.AuthorizationAssignmentRepository;
 import zw.ac.uz.emhare.coreidentity.authorization.infrastructure.persistence.AuthorizationConflictRuleRepository;
@@ -31,6 +33,15 @@ public class AuthorizationPolicyService {
     this.conflictRuleRepository = conflictRuleRepository;
     this.permissionEpochRepository = permissionEpochRepository;
     this.clock = clock;
+  }
+
+  @Transactional(readOnly = true)
+  public boolean hasPendingAssignment(UUID userId) {
+    return assignmentRepository
+        .existsByPrincipalTypeAndPrincipalReferenceAndStatusInAndDeletedAtIsNull(
+            AuthorizationPrincipalType.USER,
+            userId.toString(),
+            List.of(AuthorizationAssignmentStatus.PENDING_APPROVAL));
   }
 
   @Transactional(readOnly = true)

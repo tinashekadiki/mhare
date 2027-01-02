@@ -85,6 +85,61 @@ class AuthorizationEffectiveAccessPostgresqlTest {
   zw.ac.uz.emhare.coreidentity.provisioning.StudentPortalAccessProvisioningService
       portalProvisioning;
 
+  @Autowired AuthorizationCurrentUserProfileService profiles;
+
+  @Test
+  void academicUnitApprovalOpensOnlyStaffPortalWithoutChangingTheSessionOrAddingLegacyRoles() {
+    var principal =
+        new zw.ac.uz.emhare.common.security.EmhareCurrentUser(
+            UUID.randomUUID(),
+            null,
+            "reviewer@example.test",
+            "reviewer",
+            "Reviewer",
+            Set.of("applicant"));
+    var account = identities.syncAuthenticatedUser(principal).user();
+    var faculty = UUID.randomUUID();
+    var role =
+        register.roles(Map.of("search", "ACADEMIC_UNIT_STAFF", "summary", "true")).items().stream()
+            .filter(item -> item.code().equals("ACADEMIC_UNIT_STAFF"))
+            .findFirst()
+            .orElseThrow();
+    var maker = UUID.randomUUID();
+    var assignment =
+        governanceService.assignDuringProvisioning(
+            account.id(), role.id(), faculty, null, Instant.now(), maker);
+    entities.flush();
+    var applicant = profiles.enrich(identities.syncAuthenticatedUser(principal), null);
+    assertThat(applicant.portalAccess()).isEqualTo("APPLICANT");
+    var original = applicant.roleAssignments().getFirst();
+    governanceService.requestUserChanges(
+        account.id(),
+        new UserAssignmentChanges(List.of(), List.of(), List.of(original.id())),
+        maker);
+    var removal =
+        governanceService.listPendingApprovals().stream()
+            .filter(request -> request.targetId().equals(original.id()))
+            .findFirst()
+            .orElseThrow();
+    governanceService.decideApproval(removal.id(), UUID.randomUUID(), true, "End applicant access");
+    entities.flush();
+    var pending = profiles.enrich(identities.syncAuthenticatedUser(principal), null);
+    assertThat(pending.portalAccess()).isEqualTo("NONE");
+    assertThat(pending.operationalAccess()).isFalse();
+    var mapper = new tools.jackson.databind.ObjectMapper();
+    assertThat(mapper.valueToTree(pending).path("portalApprovalPending").asBoolean(false)).isTrue();
+    approveAssignment(assignment.id(), UUID.randomUUID());
+    entities.flush();
+    var approved = profiles.enrich(identities.syncAuthenticatedUser(principal), null);
+    assertThat(approved.portalAccess()).isEqualTo("ADMIN");
+    assertThat(mapper.valueToTree(approved).path("portalApprovalPending").asBoolean(true))
+        .isFalse();
+    assertThat(approved.roleAssignments()).isEmpty();
+    assertThat(approved.authorizationAccess().grants())
+        .isNotEmpty()
+        .allMatch(grant -> faculty.equals(grant.scopeId()));
+  }
+
   @Test
   void preparedAccessIsInactiveUntilCompletionAndStaleApplicantClaimCannotRestoreIt() {
     var principal =

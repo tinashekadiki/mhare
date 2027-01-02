@@ -27,7 +27,11 @@ vi.stubGlobal("definePageMeta", vi.fn());
 vi.stubGlobal("useHead", vi.fn());
 
 describe("Core user edit access assignments", () => {
+  const confirmAction = vi.fn();
+  const navigate = vi.fn();
+  const administrator = ref(false);
   beforeEach(() => {
+    vi.stubGlobal("navigateTo", navigate);
     vi.stubGlobal("useRoute", () => ({ query: {} }));
     vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn() }));
     vi.clearAllMocks();
@@ -35,9 +39,10 @@ describe("Core user edit access assignments", () => {
     vi.stubGlobal("useEmhareAuth", () => ({
       hasPermission: vi.fn(() => true),
       hasRole: vi.fn(() => true),
+      isSystemAdministrator: administrator,
     }));
     vi.stubGlobal("useEmhareConfirm", () => ({
-      confirmAction: vi.fn(),
+      confirmAction,
       showError: vi.fn(),
       showSuccess: vi.fn(),
     }));
@@ -137,6 +142,9 @@ describe("Core user edit access assignments", () => {
       },
     });
     await viewModel.editUser(row);
+    expect(confirmAction).not.toHaveBeenCalled();
+    administrator.value = true;
+    confirmAction.mockResolvedValueOnce(true);
     viewModel.userForm.displayName = "New name";
     const selections = [
       { roleBundleId: "role", scopeBindings: { institution: "INSTITUTION" }, endsAt: null },
@@ -150,5 +158,14 @@ describe("Core user edit access assignments", () => {
         changes: { selections, removals: [] },
       },
     });
+    expect(confirmAction).toHaveBeenCalledWith(
+      expect.objectContaining({ confirmButtonText: "Review requests" }),
+    );
+    expect(navigate).toHaveBeenCalledWith("/operations/authorization?tab=approvals");
+    await viewModel.editUser(row);
+    viewModel.pendingRoles = { invalid: false, selections, removals: [] };
+    confirmAction.mockResolvedValueOnce(false);
+    await viewModel.saveUser();
+    expect(navigate).toHaveBeenCalledTimes(1);
   });
 });

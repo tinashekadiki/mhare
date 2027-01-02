@@ -11,7 +11,8 @@ public record CurrentUserProfile(
     Set<String> effectivePermissionCodes,
     boolean operationalAccess,
     String institutionBrandingJson,
-    EffectiveAccessSummary authorizationAccess) {
+    EffectiveAccessSummary authorizationAccess,
+    boolean portalApprovalPending) {
 
   @com.fasterxml.jackson.annotation.JsonProperty("portalAccess")
   public String portalAccess() {
@@ -37,6 +38,7 @@ public record CurrentUserProfile(
         effectivePermissionCodes,
         operationalAccess,
         institutionBrandingJson,
-        null);
+        null,
+        false);
   }
 }
