@@ -126,12 +126,13 @@ class CoreProfileGovernanceTest {
                 "student",
                 user.getEmail(),
                 "Official Name",
-                "12345",
+                "077 123 4567",
                 List.of(
                     new ProvisionedRoleAssignmentCommand(
                         studentRole.getId(), null, Instant.now().minusSeconds(60), null))));
     assertEquals("ACTIVE", result.user().status());
     assertEquals("Official Name", result.user().displayName());
+    assertEquals("+263771234567", user.getPhoneNumber());
     assertEquals(assignment.getId(), result.roleAssignments().getFirst().id());
     verify(assignments, never()).save(any());
     verify(users).save(user);
@@ -222,7 +223,7 @@ class CoreProfileGovernanceTest {
   @Test
   void activatingStaffRequiresUsableClassicOrApprovedGovernedAccess() {
     when(users.findById(user.getId())).thenReturn(Optional.of(user));
-    var update = new UpdateUserCommand("Staff member", "123", UserStatus.ACTIVE);
+    var update = new UpdateUserCommand("Staff member", "077 765 4321", UserStatus.ACTIVE);
     assertThrows(IllegalStateException.class, () -> service.updateUser(user.getId(), update));
     when(governance.hasDirectAccess(eq(user.getId()), any())).thenReturn(true);
     assertEquals("ACTIVE", service.updateUser(user.getId(), update).status());
@@ -247,13 +248,16 @@ class CoreProfileGovernanceTest {
     assertEquals(
         "ACTIVE",
         service
-            .updateUser(user.getId(), new UpdateUserCommand("Student", "123", UserStatus.ACTIVE))
+            .updateUser(
+                user.getId(), new UpdateUserCommand("Student", "077 765 4321", UserStatus.ACTIVE))
             .status());
     assertEquals(
         "LOCKED",
         service
-            .updateUser(user.getId(), new UpdateUserCommand("Student", "123", UserStatus.LOCKED))
+            .updateUser(
+                user.getId(), new UpdateUserCommand("Student", "077 765 4321", UserStatus.LOCKED))
             .status());
+    assertEquals("+263777654321", user.getPhoneNumber());
     verify(assignments, never()).findPermissionCodesAcrossScopes(any(), any());
   }
 
