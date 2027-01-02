@@ -13,7 +13,7 @@ type ApplicationStartStepCode = "APPLICATION_ROUTE";
 
 type StartAvailability = Pick<ApplicationStartOptions, "applicantCategories"> & { open: boolean };
 /** Owns the authenticated application-start state machine and governed route selection. */
-export function useApplicationStartJourney() {
+export function useApplicationStartJourney(applicationsPath = "/applications") {
   const auth = useEmhareAuth();
   const api = useEmhareApi();
   const { showError } = useEmhareConfirm();
@@ -210,7 +210,7 @@ export function useApplicationStartJourney() {
           },
         },
       );
-      await navigateTo(`/applications/${application.id}`);
+      await navigateTo(`${applicationsPath}/${application.id}`);
     } catch (error) {
       await showError("Application could not be started", api.errorMessage(error));
     } finally {

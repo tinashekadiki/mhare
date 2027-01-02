@@ -7,7 +7,7 @@ import type {
   ApplicationStartOptions,
   ApplicationTypeOption,
 } from "@emhare/portal-shell/types/admissions";
-import { useApplicationStartJourney } from "../../composables/useApplicationStartJourney";
+import { useApplicationStartJourney } from "@emhare/portal-shell/composables/useApplicationStartJourney";
 
 const request = vi.fn();
 const categoryLookup = vi.fn();

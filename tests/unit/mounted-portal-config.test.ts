@@ -46,6 +46,33 @@ describe("portal deployment URLs", () => {
     },
   );
 
+  it("checks signed-in visitors before displaying private portal content", async () => {
+    vi.resetModules();
+    vi.stubEnv("VITE_EMHARE_MOUNT_PATH", "");
+    vi.stubGlobal("window", { location: new URL("http://localhost:3001/") });
+    vi.stubGlobal("defineNuxtRouteMiddleware", (guard: unknown) => guard);
+    const route = { path: "/", fullPath: "/", meta: { applicantLanding: true } };
+    const auth = {
+      loadUser: vi.fn().mockResolvedValueOnce(null).mockResolvedValue({}),
+      requireUser: vi.fn().mockResolvedValue(true),
+      checkPortal: vi.fn().mockResolvedValue(false),
+    };
+    vi.stubGlobal("useEmhareAuth", () => auth);
+    vi.stubGlobal("abortNavigation", () => false);
+    vi.stubGlobal("useOperationsAccess", () => ({ canAccessNavigationItem: () => true }));
+    const personal = (await import("../../packages/portal-shell/middleware/auth.global")).default;
+    const staff = (await import("../../apps/admin-portal/middleware/auth.global")).default;
+    expect(await personal(route)).toBeUndefined();
+    expect(auth.requireUser).not.toHaveBeenCalled();
+    expect(await personal(route)).toBe(false);
+    expect(auth.checkPortal).toHaveBeenLastCalledWith("applicant");
+    expect(await staff(route)).toBe(false);
+    expect(auth.checkPortal).toHaveBeenLastCalledWith("staff");
+    auth.checkPortal.mockResolvedValue(true);
+    expect(await personal(route)).toBeUndefined();
+    expect(await staff(route)).toBeUndefined();
+  });
+
   it.each(["", "/mhare"])("preserves the original protected URL under '%s'", async (mount) => {
     vi.resetModules();
     vi.stubEnv("VITE_EMHARE_MOUNT_PATH", mount);

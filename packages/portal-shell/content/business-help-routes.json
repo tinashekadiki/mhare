@@ -595,6 +595,16 @@
     "detailRoutes": []
   },
   {
+    "audience": "student",
+    "topic": "student-services",
+    "process": "further-studies",
+    "path": "/student/admissions",
+    "detailRoutes": [
+      "/student/admissions/applications/new",
+      "/student/admissions/applications/[applicationId]"
+    ]
+  },
+  {
     "audience": "staff",
     "topic": "assessment",
     "process": "schemes",

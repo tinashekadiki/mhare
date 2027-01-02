@@ -88,6 +88,30 @@ describe("useEmhareAuth path-scoped sessions", () => {
     fetch.mockResolvedValue(profile());
   });
 
+  it("checks current portal access on every navigation, including stale learner sessions", async () => {
+    const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
+    const auth = useEmhareAuth();
+    auth.oidcUser.value = user();
+    const denied = vi.fn();
+    vi.stubGlobal("showError", denied);
+    const replace = vi.spyOn(window.location, "replace").mockImplementation(() => {});
+    fetch
+      .mockResolvedValueOnce(profile({ portalAccess: "APPLICANT" }))
+      .mockResolvedValueOnce(profile({ portalAccess: "STUDENT" }))
+      .mockResolvedValueOnce(profile({ portalAccess: "NONE", operationalAccess: true }))
+      .mockResolvedValueOnce(profile({ portalAccess: "ADMIN" }))
+      .mockResolvedValueOnce(profile({ operationalAccess: true }));
+    expect(await auth.checkPortal("applicant")).toBe(true);
+    expect(await auth.checkPortal("applicant")).toBe(false);
+    expect(replace).toHaveBeenCalledWith("http://localhost:3002/student");
+    expect(await auth.checkPortal("staff")).toBe(false);
+    expect(denied).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
+    expect(auth.operationalAccess.value).toBe(false);
+    expect(await auth.checkPortal("staff")).toBe(true);
+    expect(await auth.checkPortal("staff")).toBe(true);
+    replace.mockRestore();
+  });
+
   it("reserves self-decisions for Sysadmins under either stored actor identity", async () => {
     const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
     const auth = useEmhareAuth();

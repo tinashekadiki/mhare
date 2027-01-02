@@ -7,7 +7,7 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import InlineFormComponent from "@emhare/portal-shell/components/forms/EmhareInlineRecordForm.vue";
-import ApplicationWorkspace from "../../pages/applications/[applicationId].vue";
+import ApplicationWorkspace from "@emhare/portal-shell/components/self-service/admissions/EmhareApplicationWorkspace.vue";
 import {
   clickButton,
   operationalContext,
@@ -235,8 +235,9 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
-async function render() {
+async function render(study?: import("@emhare/portal-shell/utils/portal-access").FurtherStudy) {
   wrapper = mount(ApplicationWorkspace, {
+    props: { study },
     global: {
       stubs: {
         ...operationalStubs,
@@ -795,6 +796,28 @@ describe("Applicant workspace public actions", () => {
       "Delivery unavailable",
     );
     expect(wrapper.text()).toContain("Dr Referee");
+  });
+  it("saves the permanent number and completed programme dates for a returning student", async () => {
+    await render({
+      eligible: true,
+      studentNumber: "R270123A",
+      completed: [{ name: "Science", code: "BSC", startedOn: "2022-01-03", endedOn: "2026-12-05" }],
+    });
+    await section("Prior UZ study");
+    await clickButton(wrapper, "Save");
+    expect(context.request).toHaveBeenCalledWith(
+      "/api/admissions/applications/application/prior-uz-declaration",
+      {
+        method: "PUT",
+        body: expect.objectContaining({
+          previouslyStudiedAtUz: true,
+          registrationNumber: "R270123A",
+          enrolmentStartedOn: "2022-01-03",
+          enrolmentEndedOn: "2026-12-05",
+          previouslyTookUpPlace: true,
+        }),
+      },
+    );
   });
   it.each([false, true])(
     "saves the prior-UZ declaration with previously-studied=%s",

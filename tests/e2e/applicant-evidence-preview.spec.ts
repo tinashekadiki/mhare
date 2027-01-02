@@ -90,7 +90,11 @@ test("applicants can preview stored PDFs and newly uploaded images in a draft", 
   );
   await page.route("**/api/core/me", (route) =>
     route.fulfill({
-      json: { user: { id: "user", displayName: "Applicant Example" }, roleAssignments: [] },
+      json: {
+        user: { id: "user", displayName: "Applicant Example" },
+        portalAccess: "APPLICANT",
+        roleAssignments: [],
+      },
     }),
   );
   await page.route("**/applications/demo/workspace", (route) => route.fulfill({ json: workspace }));
@@ -262,7 +266,11 @@ test("opens the fee step from a submitted application with only the configured o
   );
   await page.route("**/api/core/me", (route) =>
     route.fulfill({
-      json: { user: { id: "user", displayName: "Applicant Example" }, roleAssignments: [] },
+      json: {
+        user: { id: "user", displayName: "Applicant Example" },
+        portalAccess: "APPLICANT",
+        roleAssignments: [],
+      },
     }),
   );
   await page.route("**/registers/myApplications?**", (route) =>
@@ -395,7 +403,11 @@ test("a returning applicant can start in a different intake without exposing the
   );
   await page.route("**/api/core/me", (route) =>
     route.fulfill({
-      json: { user: { id: "user", displayName: "Applicant Example" }, roleAssignments: [] },
+      json: {
+        user: { id: "user", displayName: "Applicant Example" },
+        portalAccess: "APPLICANT",
+        roleAssignments: [],
+      },
     }),
   );
   await page.route("**/registers/myApplications?**", (route) =>
@@ -579,7 +591,11 @@ test("a fourth A Level pass changes the best three and the declaration warning w
   );
   await page.route("**/api/core/me", (route) =>
     route.fulfill({
-      json: { user: { id: "user", displayName: "Applicant Example" }, roleAssignments: [] },
+      json: {
+        user: { id: "user", displayName: "Applicant Example" },
+        portalAccess: "APPLICANT",
+        roleAssignments: [],
+      },
     }),
   );
   await page.route("**/applications/draft/workspace", (route) =>

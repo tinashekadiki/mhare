@@ -2,7 +2,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { computed, reactive, ref } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import ApplicationStartPage from "../../pages/applications/new.vue";
+import ApplicationStartPage from "@emhare/portal-shell/components/self-service/admissions/EmhareApplicationStart.vue";
 
 let journey: any;
 const stubs = {

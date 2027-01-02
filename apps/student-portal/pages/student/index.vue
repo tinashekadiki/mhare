@@ -808,6 +808,12 @@ function formatDate(value?: string | null) {
           >
             <template #actions>
               <UButton
+                label="Admissions"
+                to="/student/admissions"
+                icon="i-lucide-graduation-cap"
+                variant="outline"
+              />
+              <UButton
                 label="Refresh"
                 icon="i-lucide-refresh-cw"
                 color="neutral"
@@ -842,7 +848,7 @@ function formatDate(value?: string | null) {
 
           <template v-else-if="workspace">
             <UAlert
-              v-if="workspace.status !== 'ACTIVE'"
+              v-if="!['ACTIVE', 'GRADUATED'].includes(workspace.status)"
               color="warning"
               variant="soft"
               icon="i-lucide-shield-alert"
