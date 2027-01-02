@@ -16,3 +16,9 @@ export function expandDocumentEvidence(
       : [requirement],
   );
 }
+
+export function qualificationCertificateLabel(kind: string) {
+  if (kind === "O_LEVEL") return "O level Certificate(s)";
+  if (kind === "A_LEVEL") return "A level Certificate(s)";
+  return "Certificate";
+}

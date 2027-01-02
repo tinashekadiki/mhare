@@ -671,21 +671,27 @@ async function verifyRepeatedApplicantRecordEdits(
   }
 }
 
-async function uploadAutomaticEvidence(page: Page, requirementName: string, filePath: string) {
+async function uploadAutomaticEvidence(
+  page: Page,
+  requirementName: string,
+  filePath: string,
+  qualification = false,
+) {
   const evidenceCard = page
-    .getByRole("heading", { name: new RegExp(`^${requirementName}(?: \\*)?$`) })
+    .getByRole("heading", {
+      name: new RegExp(`^${requirementName.replace(/[()]/g, "\\$&")}(?: \\*)?$`),
+    })
     .locator("xpath=ancestor::section[1]");
   const fileInput = evidenceCard.locator('input[type="file"]');
   const applicationId = new URL(page.url()).pathname.split("/").at(-1);
-  const attachmentResponsePromise =
-    requirementName === "Qualification evidence"
-      ? Promise.resolve(null)
-      : page.waitForResponse(
-          (response) =>
-            new URL(response.url()).pathname ===
-              `/api/admissions/applications/${applicationId}/documents` &&
-            response.request().method() === "POST",
-        );
+  const attachmentResponsePromise = qualification
+    ? Promise.resolve(null)
+    : page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname ===
+            `/api/admissions/applications/${applicationId}/documents` &&
+          response.request().method() === "POST",
+      );
   const [uploadResponse, , attachmentResponse] = await Promise.all([
     page.waitForResponse(
       (response) =>
@@ -751,7 +757,7 @@ async function completeSchoolQualification(
     evidencePath,
     `%PDF-1.4\n% redacted qualification evidence ${fixture.codeSuffix}\n%%EOF\n`,
   );
-  await uploadAutomaticEvidence(page, "Qualification evidence", evidencePath);
+  await uploadAutomaticEvidence(page, "O level Certificate(s)", evidencePath, true);
   await selectOption(page, "Exam body", `ZIMSEC_${fixture.codeSuffix}`);
   await page.getByLabel("School or institution").click();
   await page.getByLabel("School or institution").fill(institutionName);
@@ -1386,7 +1392,7 @@ test.describe("Applicant programme choices", () => {
       const evidencePath = testInfo.outputPath("redacted-a-level-evidence.pdf");
       mkdirSync(dirname(evidencePath), { recursive: true });
       writeFileSync(evidencePath, "%PDF-1.4\n% redacted browser fixture\n%%EOF\n");
-      await uploadAutomaticEvidence(page, "Qualification evidence", evidencePath);
+      await uploadAutomaticEvidence(page, "A level Certificate(s)", evidencePath, true);
       await expect(page.getByLabel("Year written")).toHaveAttribute("aria-valuenow", "2005");
       await expect(page.getByLabel("Country", { exact: true })).toContainText("Zimbabwe");
       await expect(schools).toContainText("South Africa");

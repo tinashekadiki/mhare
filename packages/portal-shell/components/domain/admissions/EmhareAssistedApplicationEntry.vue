@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { qualificationCertificateLabel } from "../../../utils/admissions-document-evidence";
 import { validOptionalPhone } from "../../../utils/phone-number";
 import { registerRecordsById } from "../../../utils/register-page";
 import type { AmendmentProgrammeOption } from "../../../types/admissions";
@@ -342,7 +343,7 @@ async function save() {
         <EmhareEvidenceUploader
           :application-id="workspace.application.id"
           document-type-code="ACADEMIC_QUALIFICATIONS"
-          label="Qualification evidence"
+          :label="qualificationCertificateLabel(qualification.kind)"
           :existing-document-id="qualification.documentId"
           :existing-state="qualification.documentId ? 'PENDING' : 'MISSING'"
           @uploaded="qualification.documentId = $event.id"

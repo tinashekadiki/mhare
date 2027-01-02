@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { qualificationCertificateLabel } from "../../../utils/admissions-document-evidence";
 // Author: Tinashe K
 import { computed, ref, watch } from "vue";
 import type {
@@ -184,7 +185,7 @@ function removeRow(index: number) {
           :linked-document-ids="workspace.qualifications.map((item) => item.documentId)"
           :application-id="workspace.application.id"
           :document-type-code="draft.kind"
-          label="Qualification evidence"
+          :label="qualificationCertificateLabel(draft.kind)"
           :existing-document-id="draft.documentId || null"
           :existing-state="draft.documentId ? 'PENDING' : 'MISSING'"
           :disabled="locked"

@@ -7,6 +7,7 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Swal from "sweetalert2";
+import EmhareStaffSponsorshipFields from "@emhare/portal-shell/components/domain/admissions/EmhareStaffSponsorshipFields.vue";
 import InlineFormComponent from "@emhare/portal-shell/components/forms/EmhareInlineRecordForm.vue";
 import ApplicationWorkspace from "@emhare/portal-shell/components/self-service/admissions/EmhareApplicationWorkspace.vue";
 import { campusStubs } from "../../../../tests/unit/support/campus-page";
@@ -20,6 +21,7 @@ vi.mock("sweetalert2", () => ({ default: { fire: vi.fn() } }));
 const FormField = defineComponent({
   props: [
     "label",
+    "error",
     "type",
     "modelValue",
     "items",
@@ -70,6 +72,7 @@ const Stepper = defineComponent({
 });
 const stubs = {
   ...campusStubs,
+  EmhareStaffSponsorshipFields,
   EmhareFormField: FormField,
   EmhareEvidenceUploader: Evidence,
   EmhareIdentityNameMismatchPanel: Identity,
@@ -728,8 +731,8 @@ describe("applicant evidence-aware qualification edits", () => {
     };
     await render();
     await section("Qualifications");
-    await uploadEvidence("Qualification evidence", "certificate");
-    await extraction("Qualification evidence", "certificate");
+    await uploadEvidence("O level Certificate(s)", "certificate");
+    await extraction("O level Certificate(s)", "certificate");
     expect(field("Exam body").props("modelValue")).toBe("zimsec");
     expect(field("School or institution").props("modelValue")).toBe("Example School");
     expect(field("Year written").props("modelValue")).toBe(2024);
@@ -749,7 +752,7 @@ describe("applicant evidence-aware qualification edits", () => {
     await render();
     await section("Qualifications");
     await setField(wrapper, "Qualification type", "A_LEVEL");
-    await uploadEvidence("Qualification evidence", "certificate");
+    await uploadEvidence("A level Certificate(s)", "certificate");
     await setField(wrapper, "Exam body", "zimsec");
     await setField(wrapper, "School or institution", "My school");
     await setField(wrapper, "Centre number", "MY-CENTRE");
@@ -768,7 +771,7 @@ describe("applicant evidence-aware qualification edits", () => {
       grade: "E",
       confirmationRequired: false,
     }));
-    await extraction("Qualification evidence", "certificate");
+    await extraction("A level Certificate(s)", "certificate");
     expect(field("School or institution").props("modelValue")).toBe("My school");
     expect(field("Centre number").props("modelValue")).toBe("MY-CENTRE");
     expect(field("Candidate number").props("modelValue")).toBe("MY-CANDIDATE");
@@ -784,16 +787,16 @@ describe("applicant evidence-aware qualification edits", () => {
     prefill.personalFields = { countryCode: " bwa " };
     await render();
     await section("Qualifications");
-    await uploadEvidence("Qualification evidence");
-    await extraction("Qualification evidence");
+    await uploadEvidence("O level Certificate(s)");
+    await extraction("O level Certificate(s)");
     expect(field("Country").props("modelValue")).toBe("bw");
   });
   it("keeps unknown exam bodies and countries unselected and rejects nonintegral extracted years", async () => {
     prefill.personalFields = { examBodyCode: "UNKNOWN", countryCode: "ZZZ", yearWritten: 2024.5 };
     await render();
     await section("Qualifications");
-    await uploadEvidence("Qualification evidence");
-    await extraction("Qualification evidence");
+    await uploadEvidence("O level Certificate(s)");
+    await extraction("O level Certificate(s)");
     expect(field("Exam body").props("modelValue")).toBe("");
     expect(field("Country").props("modelValue")).toBe("");
     expect(field("Year written").props("modelValue")).not.toBe(2024.5);
@@ -839,7 +842,7 @@ describe("applicant evidence-aware qualification edits", () => {
     await clickButton(wrapper, "Edit");
     expect(field("Qualification type").props("modelValue")).toBe("MASTERS");
     expect(wrapper.text()).toContain("Upload evidence to continue");
-    await uploadEvidence("Qualification evidence");
+    await uploadEvidence("Certificate");
     expect(field("Qualification title").props("modelValue")).toBe("");
     expect(
       wrapper
@@ -855,6 +858,81 @@ describe("applicant evidence-aware qualification edits", () => {
 });
 
 describe("applicant profile and programme preference contracts", () => {
+  it.each(["University staff member", "Dependant of a University staff member"])(
+    "waits for the required details after selecting Yes for %s",
+    async (label) => {
+      await render();
+      await emitField(label, true);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(writes()).toHaveLength(0);
+      expect(context.showError).not.toHaveBeenCalled();
+      await clickButton(wrapper, "Save");
+      expect(field("Staff employment code number").props("error")).toBeTruthy();
+      await emitField("Staff employment code number", "EC2777");
+      if (label.startsWith("Dependant")) {
+        await emitField("Relationship to the staff member", "  ");
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(writes()).toHaveLength(0);
+        await clickButton(wrapper, "Save");
+        expect(field("Relationship to the staff member").props("error")).toBeTruthy();
+        await emitField("Relationship to the staff member", "Child");
+      }
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(writes()).toHaveLength(1);
+      expect(writes()[0]![1].body.staffSponsorship).toMatchObject({
+        employeeNumber: "EC2777",
+        relationship: label.startsWith("Dependant") ? "Child" : null,
+      });
+    },
+  );
+  it("requires a description only for Other and discards it on a different selection", async () => {
+    await render();
+    expect(field("Support requirements")).toBeUndefined();
+    expect(field("Specify other disability")).toBeUndefined();
+    await emitField("Disability status", "OTHER");
+    await emitField("Specify other disability", "  ");
+    await vi.advanceTimersByTimeAsync(1000);
+    await clickButton(wrapper, "Save");
+    expect(writes()).toHaveLength(0);
+    expect(field("Specify other disability").props("error")).toBeTruthy();
+    await emitField("Specify other disability", "Low vision");
+    await emitField("Disability status", "DECLARED");
+    expect(field("Specify other disability")).toBeUndefined();
+    await clickButton(wrapper, "Save");
+    expect(writes()[0]![1].body.specialNeeds).toBeNull();
+  });
+  it("preserves a saved Other description when reselected and labels it in review", async () => {
+    workspace.profile.disabilityStatusCode = "OTHER";
+    workspace.profile.specialNeeds = "Low vision";
+    await render();
+    await emitField("Disability status", "OTHER");
+    expect(field("Specify other disability").props("modelValue")).toBe("Low vision");
+    await section("Review and declaration");
+    expect(wrapper.get('[data-review="Other disability"]').text()).toContain("Low vision");
+  });
+  it("clears the Other description when the selection is removed", async () => {
+    workspace.profile.disabilityStatusCode = "OTHER";
+    workspace.profile.specialNeeds = "Low vision";
+    await render();
+    await emitField("Disability status", null);
+    await clickButton(wrapper, "Save");
+    expect(writes()[0]![1].body).toMatchObject({ disabilityStatusCode: null, specialNeeds: null });
+  });
+  it("keeps existing support notes on unrelated profile edits", async () => {
+    workspace.profile.disabilityStatusCode = "DECLARED";
+    workspace.profile.specialNeeds = "Accessible room";
+    await render();
+    expect(field("Support requirements")).toBeUndefined();
+    await emitField("Middle names", "Jane");
+    await clickButton(wrapper, "Save");
+    expect(writes()[0]![1].body.specialNeeds).toBe("Accessible room");
+  });
+  it("omits the primary contact toggle on next of kin", async () => {
+    await render();
+    await section("Next of kin");
+    expect(field("Full name")).toBeDefined();
+    expect(field("Primary contact")).toBeUndefined();
+  });
   it("accepts calendar and selector component values while preserving nullable fields", async () => {
     await render();
     await emitField("Date of birth", { toString: () => "2001-02-03" });
@@ -863,8 +941,8 @@ describe("applicant profile and programme preference contracts", () => {
     await emitField("Title", { value: "Ms" });
     await emitField("Postal address", { value: "" });
     await emitField("Marital status", 123);
-    await setField(wrapper, "Disability status", "DECLARED");
-    await setField(wrapper, "Support requirements", "Accessible accommodation");
+    await emitField("Disability status", "OTHER");
+    await setField(wrapper, "Specify other disability", "Low vision");
     await clickButton(wrapper, "Save");
     expect(writes()[0]).toEqual([
       "/api/admissions/applications/application/profile",
@@ -877,8 +955,8 @@ describe("applicant profile and programme preference contracts", () => {
           titleCode: "Ms",
           postalAddress: null,
           maritalStatusCode: null,
-          disabilityStatusCode: "DECLARED",
-          specialNeeds: "Accessible accommodation",
+          disabilityStatusCode: "OTHER",
+          specialNeeds: "Low vision",
           expectedVersion: 4,
         }),
       },
@@ -1431,7 +1509,7 @@ describe("entry type qualification stages", () => {
     field("Country").vm.$emit("selected", { id: "zw", iso2Code: "ZW" });
     await emitField("From", "2020");
     await emitField("To", "2023");
-    await uploadEvidence("Qualification evidence", "doc");
+    await uploadEvidence("O level Certificate(s)", "doc");
     expect(field("Subject", 4)).toBeDefined();
     expect(field("Subject", 5)).toBeUndefined();
     expect(wrapper.text()).not.toContain("Add another sitting");
@@ -1479,13 +1557,13 @@ describe("entry type qualification stages", () => {
   });
 });
 
-async function enterSchool(label = "School attended") {
+async function enterSchool(certificateLabel: string, label = "School attended") {
   await emitField(label, "Riverside");
   await emitField("Country", "zw");
   field("Country").vm.$emit("selected", { id: "zw", iso2Code: "ZW" });
   await emitField("From", "2020");
   await emitField("To", "Present");
-  await uploadEvidence("Qualification evidence", "proof");
+  await uploadEvidence(certificateLabel, "proof");
 }
 describe("applicant qualification stage interactions", () => {
   it("can skip the Mature second stage, add an A Level or cancel incomplete changes", async () => {
@@ -1499,7 +1577,7 @@ describe("applicant qualification stage interactions", () => {
     expect(writes()).toHaveLength(0);
     await section("Second qualification");
     await emitField("Qualification type", "A_LEVEL");
-    await enterSchool();
+    await enterSchool("A level Certificate(s)");
     expect(field("Subject", 2)).toBeDefined();
     expect(field("Grade").props("items")).toEqual(["A", "B", "C", "D", "E"]);
     await clickButton(wrapper, "Cancel");
@@ -1515,7 +1593,7 @@ describe("applicant qualification stage interactions", () => {
     await nextSection();
     expect(wrapper.text()).toContain("Choose a qualification.");
     await emitField("Qualification type", "DIPLOMA");
-    await enterSchool("Institution attended");
+    await enterSchool("Certificate", "Institution attended");
     await emitField("Qualification title", "Accounting");
     await emitField("Award year", "2025");
     await emitField("Duration (months)", 36);
@@ -1546,15 +1624,15 @@ describe("applicant qualification stage interactions", () => {
     };
     await render();
     await section("A Level");
-    await enterSchool();
-    await extraction("Qualification evidence", "proof");
+    await enterSchool("A level Certificate(s)");
+    await extraction("A level Certificate(s)", "proof");
     expect(wrapper.text()).toContain("12 points");
     expect(field("Grade", 4).props("modelValue")).toBe("");
     await wrapper.get('[aria-label="Remove subject 5"]').trigger("click");
     await wrapper.get('[aria-label="Remove subject 1"]').trigger("click");
     await emitField("Grade", "A");
     field("Subject").vm.$emit("selected", { name: "English" });
-    await extraction("Qualification evidence", "proof");
+    await extraction("A level Certificate(s)", "proof");
     expect(wrapper.text()).toContain("10 points");
     expect(wrapper.text()).toContain("English");
     context.request.mockRejectedValueOnce(new Error("Grade mismatch"));
@@ -1585,12 +1663,12 @@ describe("applicant qualification stage interactions", () => {
     await render();
     context.request.mockRejectedValueOnce(new Error("Failed"));
     await section("O Level");
-    await enterSchool();
+    await enterSchool("O level Certificate(s)");
     await clickButton(wrapper, "Retry");
     expect(field("Grade").props("items")).toEqual(["A", "B", "C"]);
-    await extraction("Qualification evidence", "old");
+    await extraction("O level Certificate(s)", "old");
     context.request.mockRejectedValueOnce(new Error("Failed"));
-    await extraction("Qualification evidence", "proof");
+    await extraction("O level Certificate(s)", "proof");
     expect(wrapper.text()).toContain("Enter your results manually");
   });
   it("records a checked declaration after confirmation and checks readiness before submission", async () => {

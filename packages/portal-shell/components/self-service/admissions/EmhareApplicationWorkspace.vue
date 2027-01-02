@@ -21,7 +21,10 @@ import {
 } from "@emhare/portal-shell/utils/applicant-identity";
 import type { StaffSponsorship } from "@emhare/portal-shell/types/admissions";
 import { schoolCountryName } from "@emhare/portal-shell/utils/school-country";
-import { expandDocumentEvidence } from "@emhare/portal-shell/utils/admissions-document-evidence";
+import {
+  expandDocumentEvidence,
+  qualificationCertificateLabel,
+} from "@emhare/portal-shell/utils/admissions-document-evidence";
 // Author: Tinashe K
 import Swal from "sweetalert2";
 import type {
@@ -343,6 +346,27 @@ function updateNationalId(value: unknown) {
   profileForm.nationalIdNumber = formatNationalId(String(value ?? ""));
   delete fieldErrors.value["National ID number"];
 }
+const otherDisability = computed(() => profileForm.disabilityStatusCode === "OTHER");
+
+function updateDisabilityStatus(value: unknown) {
+  const status = nullableString(value) ?? "";
+  if (status !== profileForm.disabilityStatusCode) profileForm.specialNeeds = "";
+  profileForm.disabilityStatusCode = status;
+}
+
+const requiredAdditionalDetails = computed(() => {
+  const sponsorship = profileForm.staffSponsorship;
+  return {
+    ...((sponsorship?.staffMember || sponsorship?.staffDependant) && {
+      "Staff employment code number": sponsorship.employeeNumber,
+    }),
+    ...(sponsorship?.staffDependant && {
+      "Relationship to the staff member": sponsorship.relationship,
+    }),
+    ...(otherDisability.value && { "Specify other disability": profileForm.specialNeeds }),
+  };
+});
+
 const profileReadyForAutosave = computed(() =>
   Boolean(
     nullableString(profileForm.applicantCategoryCode) &&
@@ -357,7 +381,8 @@ const profileReadyForAutosave = computed(() =>
     nullableString(profileForm.nationalityCountryId) &&
     nullableString(profileForm.primaryEmail) &&
     phoneNumber(profileForm.primaryPhone) &&
-    nullableString(profileForm.residentialAddress),
+    nullableString(profileForm.residentialAddress) &&
+    Object.values(requiredAdditionalDetails.value).every((value) => value?.trim()),
   ),
 );
 const completedSectionCount = computed(
@@ -495,6 +520,9 @@ watch(
   () => {
     if (applyingWorkspace || !isDraft.value) return;
     profileSaveState.value = "dirty";
+    for (const [label, value] of Object.entries(requiredAdditionalDetails.value)) {
+      if (value?.trim()) delete fieldErrors.value[label];
+    }
     if (profileSaveTimer) clearTimeout(profileSaveTimer);
     if (!profileReadyForAutosave.value) return;
     profileSaveTimer = setTimeout(saveProfile, 900);
@@ -1251,6 +1279,7 @@ async function saveActiveSectionBeforeLeaving(force = false): Promise<boolean> {
           Email: profileForm.primaryEmail,
           "Phone number": profileForm.primaryPhone,
           "Residential address": profileForm.residentialAddress,
+          ...requiredAdditionalDetails.value,
         });
         if (
           nationalIdRequired.value &&
@@ -1337,7 +1366,8 @@ async function activateNextSection() {
 }
 
 async function saveProfile() {
-  if (!isDraft.value || profileSaveState.value === "saving") return;
+  if (!isDraft.value || profileSaveState.value === "saving" || !profileReadyForAutosave.value)
+    return;
   profileSaveState.value = "saving";
   const submittedProfile = profileRequestBody();
   try {
@@ -2791,10 +2821,12 @@ function formatStatus(value: string) {
                 <EmhareFormSection title="Additional information">
                   <EmhareStaffSponsorshipFields
                     v-model="profileForm.staffSponsorship"
+                    :errors="fieldErrors"
                     :disabled="!isDraft"
                   />
                   <EmhareFormField
-                    v-model="profileForm.disabilityStatusCode"
+                    :model-value="profileForm.disabilityStatusCode"
+                    @update:model-value="updateDisabilityStatus"
                     type="select"
                     label="Disability status"
                     resource="/api/core/lookups/applicantProfile/DISABILITY_STATUSES"
@@ -2802,12 +2834,14 @@ function formatStatus(value: string) {
                     :error="fieldErrors['Disability status']"
                   />
                   <EmhareFormField
+                    v-if="otherDisability"
                     v-model="profileForm.specialNeeds"
                     class="md:col-span-2"
                     type="textarea"
-                    label="Support requirements"
+                    label="Specify other disability"
+                    required
                     :disabled="!isDraft"
-                    :error="fieldErrors['Support requirements']"
+                    :error="fieldErrors['Specify other disability']"
                   />
                 </EmhareFormSection>
               </div>
@@ -2867,12 +2901,6 @@ function formatStatus(value: string) {
                     type="textarea"
                     label="Address"
                     :error="fieldErrors['Address']"
-                  />
-                  <EmhareFormField
-                    v-model="kinForm.primary"
-                    type="toggle"
-                    label="Primary contact"
-                    :error="fieldErrors['Primary contact']"
                   />
                 </div>
               </EmhareInlineRecordForm>
@@ -3546,7 +3574,7 @@ function formatStatus(value: string) {
                     "
                     :application-id="applicationId"
                     :document-type-code="qualificationEvidenceTypeCode()"
-                    label="Qualification evidence"
+                    :label="qualificationCertificateLabel(qualificationForm.kind)"
                     :existing-document-id="qualificationForm.documentId || null"
                     :existing-state="qualificationForm.documentId ? 'PENDING' : 'MISSING'"
                     @uploaded="handleQualificationEvidenceUploaded"
@@ -4319,7 +4347,12 @@ function formatStatus(value: string) {
                     "
                   />
                   <EmhareReviewField
-                    label="Support requirements"
+                    v-if="workspace.profile.specialNeeds"
+                    :label="
+                      workspace.profile.disabilityStatusCode === 'OTHER'
+                        ? 'Other disability'
+                        : 'Support requirements'
+                    "
                     :value="workspace.profile.specialNeeds"
                   />
                 </dl>

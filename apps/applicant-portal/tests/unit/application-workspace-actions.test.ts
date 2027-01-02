@@ -907,7 +907,7 @@ describe("Applicant workspace public actions", () => {
     expect(wrapper.text()).toContain("North · Zimbabwe");
     expect(wrapper.text()).toContain("Excluded");
     await clickButton(wrapper, "Add another qualification");
-    await clickButton(wrapper, "Upload Qualification evidence");
+    await clickButton(wrapper, "Upload O level Certificate(s)");
     await setField(wrapper, "School or institution", "In progress");
     confirmAction.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     await clickButton(wrapper, "Edit");
@@ -923,7 +923,7 @@ describe("Applicant workspace public actions", () => {
     await render();
     await section("Qualifications");
     await setField(wrapper, "Qualification type", "DIPLOMA");
-    await clickButton(wrapper, "Upload Qualification evidence");
+    await clickButton(wrapper, "Upload Certificate");
     await setField(wrapper, "Year written", "2023");
     const schools = wrapper.getComponent({ name: "EmhareSchoolAttendance" });
     const school = {
@@ -971,7 +971,7 @@ describe("Applicant workspace public actions", () => {
     expect(addNext()).toBeDefined();
     expect(addNext()!.attributes("disabled")).toBeDefined();
     await setField(wrapper, "Qualification type", "DIPLOMA");
-    await clickButton(wrapper, "Upload Qualification evidence");
+    await clickButton(wrapper, "Upload Certificate");
     await setField(wrapper, "Qualification title", "Accounting");
     await setField(wrapper, "School or institution", "East College");
     await setField(wrapper, "Year written", "2024");
@@ -1023,7 +1023,7 @@ describe("Applicant workspace public actions", () => {
     ];
     await render();
     await section("Qualifications");
-    await clickButton(wrapper, "Upload Qualification evidence");
+    await clickButton(wrapper, "Upload O level Certificate(s)");
     await setField(wrapper, "School or institution", "Manual");
     await setField(wrapper, "Use a saved school", "north");
     expect(wrapper.text()).toContain("Could not find the school country");
@@ -1057,7 +1057,7 @@ describe("Applicant workspace public actions", () => {
           .find((button) => button.text() === "Save")!
           .attributes("disabled"),
       ).toBeDefined();
-      await clickButton(wrapper, "Upload Qualification evidence");
+      await clickButton(wrapper, "Upload Certificate");
       await setField(wrapper, "Qualification title", "Advanced qualification");
       await setField(wrapper, "School or institution", "University");
       await setField(wrapper, "Year written", "2024");
@@ -1090,7 +1090,10 @@ describe("Applicant workspace public actions", () => {
       await render();
       await section("Qualifications");
       await setField(wrapper, "Qualification type", level);
-      await clickButton(wrapper, "Upload Qualification evidence");
+      await clickButton(
+        wrapper,
+        level === "O_LEVEL" ? "Upload O level Certificate(s)" : "Upload A level Certificate(s)",
+      );
       expect(wrapper.findAll('[data-label="Subject"]')).toHaveLength(level === "O_LEVEL" ? 8 : 3);
       while (wrapper.findAll('[aria-label^="Remove subject"]').length)
         await wrapper.find('[aria-label^="Remove subject"]').trigger("click");
@@ -1129,7 +1132,7 @@ describe("Applicant workspace public actions", () => {
   it("bounds school result rows at twenty and prevents duplicate subject selection", async () => {
     await render();
     await section("Qualifications");
-    await clickButton(wrapper, "Upload Qualification evidence");
+    await clickButton(wrapper, "Upload O level Certificate(s)");
     await setField(wrapper, "Subject", "maths");
     expect(wrapper.findAll('[data-label="Subject"]')[1]!.text()).not.toContain("Mathematics");
     for (let count = 8; count < 20; count++) await clickButton(wrapper, "Add another subject");

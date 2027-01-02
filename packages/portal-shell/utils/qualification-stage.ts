@@ -145,7 +145,7 @@ export function stageRequest(
   const type = types.find((option) => option.value === draft.kind);
   if (!type) return "Choose a qualification.";
   if (!schoolReady(draft)) return "Enter the institution, country and attendance period.";
-  if (!draft.documentId) return "Upload your qualification evidence.";
+  if (!draft.documentId) return "Upload your certificate.";
   const award = Boolean(type.awardTypeCode);
   if (award && (!draft.qualificationName.trim() || !draft.awardYear || !draft.durationMonths))
     return "Enter the qualification title, award year and duration.";

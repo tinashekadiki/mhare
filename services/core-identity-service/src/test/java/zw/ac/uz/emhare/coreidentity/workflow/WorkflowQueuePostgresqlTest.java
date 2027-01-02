@@ -168,7 +168,10 @@ class WorkflowQueuePostgresqlTest {
         .andExpect(jsonPath("$.items[0].id").value("CUSTOM"));
     mvc.perform(get(path, "GENDERS").param("id", "FEMALE"))
         .andExpect(jsonPath("$.items[0].name").value("Female"));
-    mvc.perform(get(path, "DISABILITY_STATUSES")).andExpect(jsonPath("$.totalElements").value(2));
+    mvc.perform(get(path, "DISABILITY_STATUSES"))
+        .andExpect(jsonPath("$.totalElements").value(3))
+        .andExpect(jsonPath("$.items[2].id").value("OTHER"))
+        .andExpect(jsonPath("$.items[2].name").value("Other"));
     mvc.perform(get(path, "NEXT_OF_KIN_RELATIONSHIPS"))
         .andExpect(jsonPath("$.totalElements").value(6));
     mvc.perform(get(path, "APPLICANT_CATEGORIES").param("ids", "CLE,SADC"))

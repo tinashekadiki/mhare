@@ -2,7 +2,7 @@
 import type { StaffSponsorship } from "../../../types/admissions";
 
 const sponsorship = defineModel<StaffSponsorship | null>({ required: true });
-defineProps<{ disabled?: boolean }>();
+defineProps<{ disabled?: boolean; errors?: Record<string, string> }>();
 const choices = [
   { label: "Yes", value: true },
   { label: "No", value: false },
@@ -49,6 +49,7 @@ function changeDetail(field: "employeeNumber" | "relationship", value: unknown) 
     v-if="sponsorship?.staffMember || sponsorship?.staffDependant"
     label="Staff employment code number"
     :model-value="sponsorship.employeeNumber"
+    :error="errors?.['Staff employment code number']"
     required
     :disabled="disabled"
     @update:model-value="changeDetail('employeeNumber', $event)"
@@ -57,6 +58,7 @@ function changeDetail(field: "employeeNumber" | "relationship", value: unknown) 
     v-if="sponsorship?.staffDependant"
     label="Relationship to the staff member"
     :model-value="sponsorship.relationship"
+    :error="errors?.['Relationship to the staff member']"
     required
     :disabled="disabled"
     @update:model-value="changeDetail('relationship', $event)"

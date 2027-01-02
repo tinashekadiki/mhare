@@ -630,7 +630,7 @@ test("a fourth A Level pass changes the best three and the declaration warning w
   );
   await page.goto(portal + "/applications/draft");
   await expect(page.getByRole("heading", { name: "O Level", exact: true })).toBeVisible();
-  await expect(page.getByText("Qualification evidence", { exact: false })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /O level Certificate/ })).toHaveCount(0);
   await page.getByLabel("School attended").fill("Riverside");
   await page.getByRole("button", { name: "Country", exact: true }).click();
   await page.getByRole("option").filter({ hasText: "Zimbabwe" }).click();
@@ -642,6 +642,7 @@ test("a fourth A Level pass changes the best three and the declaration warning w
     await page.getByRole("option", { name: year, exact: true }).click();
     await expect(page.getByRole("option", { name: year, exact: true })).toHaveCount(0);
   }
+  await expect(page.getByRole("heading", { name: "O level Certificate(s)" })).toBeVisible();
   await page.locator('#application-section-editor input[type="file"]').setInputFiles({
     name: "results.pdf",
     mimeType: "application/pdf",
@@ -658,6 +659,7 @@ test("a fourth A Level pass changes the best three and the declaration warning w
   await expect(years.last()).toContainText("2023");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: /A Level/ }).click();
+  await expect(page.getByRole("heading", { name: "A level Certificate(s)" })).toBeVisible();
   await expect(page.getByText("12 points", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Add subject" }).click();
   const field = (name: string) =>
@@ -771,4 +773,139 @@ test("shows online methods without a refresh when programme choices return a new
   await expect(page.getByRole("button", { name: "Pay with ZimSwitch" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Pay with EcoCash" })).toBeVisible();
   await expect(page.getByText("Already paid by bank?")).toBeVisible();
+});
+
+test("staff declarations and Other wait for the required details before autosaving", async ({
+  page,
+}) => {
+  const portal = process.env.APPLICANT_PORTAL_URL ?? "http://localhost:3001";
+  await installApplicantSession(page);
+  const workspace = {
+    application: {
+      id: "details",
+      applicationNumber: "A12345",
+      intakeCode: "AUG2027",
+      applicationTypeName: "Undergraduate",
+      status: "DRAFT",
+      programmeChoices: [],
+      paymentRequired: false,
+    },
+    profile: {
+      applicantCategoryCode: "LOCAL",
+      titleCode: "MR",
+      firstName: "Applicant",
+      lastName: "Example",
+      genderCode: "MALE",
+      nationalIdNumber: "63-1234567-A-01",
+      dateOfBirth: "2000-01-01",
+      countryId: "zw",
+      nationalityCountryId: "zw",
+      primaryPhone: "+263771234567",
+      primaryEmail: "applicant@example.test",
+      residentialAddress: "Harare",
+      version: 0,
+    },
+    sections: [
+      {
+        id: "profile",
+        status: "IN_PROGRESS",
+        code: "PERSONAL_DETAILS",
+        name: "Applicant details",
+        required: true,
+        sortOrder: 1,
+      },
+      {
+        id: "kin",
+        status: "NOT_STARTED",
+        code: "NEXT_OF_KIN",
+        name: "Next of kin",
+        required: true,
+        sortOrder: 2,
+      },
+    ],
+    documents: { requirements: [] },
+    nextOfKin: [],
+    employmentHistory: [],
+    qualifications: [],
+    qualificationTypes: [],
+    referees: [],
+    professionalAchievements: [],
+    programmeEntryPreferences: [],
+    workflowProgress: { stages: [] },
+  };
+  await page.route("**/api/**", (route) =>
+    route.fulfill({ json: { items: [], totalElements: 0 } }),
+  );
+  await page.route("**/api/core/me", (route) =>
+    route.fulfill({
+      json: {
+        user: { id: "user", displayName: "Applicant Example" },
+        portalAccess: "APPLICANT",
+        roleAssignments: [],
+      },
+    }),
+  );
+  await page.route("**/applications/details/workspace", (route) =>
+    route.fulfill({ json: workspace }),
+  );
+  await page.route("**/applicantProfile/DISABILITY_STATUSES?**", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          { id: "NONE", name: "None" },
+          { id: "OTHER", name: "Other" },
+        ],
+        totalElements: 2,
+      },
+    }),
+  );
+  const saves: unknown[] = [];
+  await page.route("**/applications/details/profile", (route) => {
+    const profile = route.request().postDataJSON();
+    saves.push(profile);
+    Object.assign(workspace.profile, profile, { version: saves.length });
+    return route.fulfill({ json: workspace });
+  });
+  await page.clock.install();
+  await page.goto(portal + "/applications/details");
+  const selectYes = async (label: string) => {
+    await page.getByRole("combobox", { name: label, exact: true }).click();
+    await page.getByRole("option", { name: "Yes", exact: true }).click();
+    await expect(page.getByRole("listbox")).toHaveCount(0);
+  };
+  await selectYes("University staff member");
+  const employee = page.getByLabel("Staff employment code number");
+  await expect(employee).toBeVisible();
+  await page.clock.fastForward(1100);
+  expect(saves).toHaveLength(0);
+  await employee.fill("EC2777");
+  await selectYes("Dependant of a University staff member");
+  await page.clock.fastForward(1100);
+  expect(saves).toHaveLength(0);
+  await page.getByLabel("Relationship to the staff member").fill("Child");
+  await expect(page.getByText("Support requirements")).toHaveCount(0);
+  await page.getByRole("button", { name: "Disability status", exact: true }).click();
+  await page.getByRole("option", { name: "Other", exact: true }).click();
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await page.clock.fastForward(1100);
+  expect(saves).toHaveLength(0);
+  await page.getByLabel("Specify other disability").fill("Low vision");
+  await page.clock.fastForward(1100);
+  await expect
+    .poll(() => saves)
+    .toEqual([
+      expect.objectContaining({
+        staffSponsorship: {
+          staffMember: true,
+          staffDependant: true,
+          employeeNumber: "EC2777",
+          relationship: "Child",
+        },
+        disabilityStatusCode: "OTHER",
+        specialNeeds: "Low vision",
+      }),
+    ]);
+  await page.getByRole("button", { name: /Next of kin/ }).click();
+  await expect(page.getByLabel("Full name")).toBeVisible();
+  await expect(page.getByText("Primary contact")).toHaveCount(0);
 });
