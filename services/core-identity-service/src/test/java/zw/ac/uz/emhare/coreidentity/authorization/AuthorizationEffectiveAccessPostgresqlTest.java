@@ -661,8 +661,8 @@ values (?,?,?,?,?, 'ACTIVE',now(),now(),0)
           user,
           i == 7 ? caller : UUID.randomUUID(),
           user.toString(),
-          user + "@example.test",
-          "Officer " + i);
+          "officer" + i + "@example.test",
+          "Officer " + (i == 3 ? 2 : i));
       jdbcTemplate.update(
           """
 insert into user_role_assignments(id,user_id,role_id,starts_at,created_at,updated_at,version)
@@ -674,7 +674,10 @@ from roles where code='ADMISSIONS_OFFICER'
       if (i == 1) jdbcTemplate.update("update users set status='INVITED' where id=?", user);
     }
     assertThat(admissionsStaff(caller, "task=OFFER", 200))
-        .isEqualTo("[\"Officer 2\",\"Officer 3\",\"Officer 4\",\"Officer 5\",\"Officer 6\"]");
+        .isEqualTo(
+            "[\"Officer 2 (officer2@example.test)\",\"Officer 2 (officer3@example.test)\","
+                + "\"Officer 4 (officer4@example.test)\",\"Officer 5 (officer5@example.test)\","
+                + "\"Officer 6 (officer6@example.test)\"]");
     admissionsStaff(caller, "task=UNKNOWN", 400);
     admissionsStaff(UUID.randomUUID(), "task=OFFER", 403);
   }
@@ -818,22 +821,22 @@ values(?,?,?,?,'Admissions test','ACTIVE',now(),now(),0)
             "ADMISSIONS_APPLICATION_REVIEW",
             "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND");
 
+    String staffLabel = "[\"Admissions test (" + subject + "@example.test)\"]";
     assertThat(admissionsStaff(subject, "task=ADMISSION_DECISION&unit=" + facultyId, 200))
-        .isEqualTo("[\"Admissions test\"]");
+        .isEqualTo(staffLabel);
     assertThat(admissionsStaff(subject, "task=ADMISSION_DECISION&unit=" + UUID.randomUUID(), 200))
         .isEqualTo("[]");
     assertThat(admissionsStaff(subject, "task=ADMISSION_DECISION", 200)).isEqualTo("[]");
     var reviewQuery = "task=ACADEMIC_REVIEW&unit=" + facultyId;
-    assertThat(admissionsStaff(subject, reviewQuery, 200)).isEqualTo("[\"Admissions test\"]");
+    assertThat(admissionsStaff(subject, reviewQuery, 200)).isEqualTo(staffLabel);
     assertThat(admissionsStaff(subject, reviewQuery + "&claimant=" + userId, 200))
-        .isEqualTo("[\"Admissions test\"]");
+        .isEqualTo(staffLabel);
     assertThat(admissionsStaff(subject, reviewQuery + "&claimant=" + UUID.randomUUID(), 200))
         .isEqualTo("[]");
     assertThat(admissionsStaff(subject, "task=ACADEMIC_REVIEW&unit=" + UUID.randomUUID(), 200))
         .isEqualTo("[]");
     assertThat(admissionsStaff(subject, "task=ACADEMIC_REVIEW", 200)).isEqualTo("[]");
-    assertThat(admissionsStaff(subject, "task=VERIFICATION", 200))
-        .isEqualTo("[\"Admissions test\"]");
+    assertThat(admissionsStaff(subject, "task=VERIFICATION", 200)).isEqualTo(staffLabel);
 
     var row =
         register.roles(Map.of("summary", "true", "ids", role.id().toString())).items().getFirst();

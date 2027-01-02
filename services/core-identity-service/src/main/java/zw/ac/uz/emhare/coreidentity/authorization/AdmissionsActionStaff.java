@@ -66,7 +66,7 @@ public class AdmissionsActionStaff {
           and (s.scope_type='INSTITUTION' or (s.scope_type='ACADEMIC_UNIT'
                and pg_input_is_valid(a.scope_bindings ->> s.slot_key, 'uuid')))
       ), staff as (
-        select u.display_name, u.id,
+        select u.display_name, u.email, u.id,
                bool_or(code='ADMISSIONS_APPLICATION_REVIEW') as reviewer,
                bool_or(code='ADMISSIONS_CASE_READ' or (:research and code='ADMISSIONS_RESEARCH_CASE_READ')) as reader,
                bool_or(unit_role and unit_id=:unit and code='ADMISSIONS_ACADEMIC_UNIT_RECOMMEND') as academic,
@@ -78,7 +78,7 @@ public class AdmissionsActionStaff {
           and (cast(:claimant as uuid) is null or u.id=:claimant)
         group by u.id
       )
-      select display_name from staff
+      select concat(display_name, ' (', email, ')') from staff
       where case when :task='ACADEMIC_REVIEW' then academic
         else (reviewer or reader) and case :task
           when 'VERIFICATION' then reviewer or 'ADMISSIONS_QUALIFICATION_VERIFY'=any(permissions)
@@ -91,6 +91,6 @@ public class AdmissionsActionStaff {
           when 'ADMISSION_DECISION' then decision_maker
           when 'OFFER' then 'ADMISSIONS_OFFER_MANAGE'=any(permissions)
           else false end end
-      order by lower(display_name), id limit 5
+      order by lower(display_name), lower(email), id limit 5
       """;
 }

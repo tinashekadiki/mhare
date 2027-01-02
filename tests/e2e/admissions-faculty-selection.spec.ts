@@ -24,7 +24,9 @@ test("verification opens academic review directly while lower preferences remain
   );
   await page.route("**/api/core/admissions/action-staff?**", (route) => {
     expect(new URL(route.request().url()).searchParams.get("unit")).toBe(id);
-    return route.fulfill({ json: ["Science Reviewer"] });
+    return route.fulfill({
+      json: ["Science Reviewer (faculty@example.test)", "Science Reviewer (chair@example.test)"],
+    });
   });
   const reason = "Verification completed.";
   let resolved = false;
@@ -137,7 +139,10 @@ test("verification opens academic review directly while lower preferences remain
   await action.getByRole("button", { name: "Recheck verification" }).click();
   await expect(current).toContainText("Academic review");
   await expect(tracker).not.toContainText("Eligibility");
-  await expect(action).toContainText("Science Reviewer");
+  await expect(action.getByRole("listitem")).toHaveText([
+    "Science Reviewer (faculty@example.test)",
+    "Science Reviewer (chair@example.test)",
+  ]);
   await expect(page.getByText("Processing blockers")).toHaveCount(0);
 });
 
